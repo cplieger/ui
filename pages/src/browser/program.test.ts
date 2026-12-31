@@ -388,7 +388,7 @@ describe("an app", () => {
     open("/nothing/here");
     await until(() => expect(main().textContent).toBe("There is no such page"));
     expect(document.title).toBe("There is no such page · Reel");
-    press("Films");
+    host.querySelector<HTMLElement>(".cp-nav-item")!.click();
     await until(() => expect(main().textContent).toContain("Heat"));
   });
 

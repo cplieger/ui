@@ -8,6 +8,7 @@ import { firstStart, type FirstStartOptions } from "@cplieger/ui/setup";
 
 import type { FirstPlan } from "../../plan.ts";
 import { mayWith, type Door, type SetupAt } from "../door.ts";
+import { missingOf } from "../missing.ts";
 import type { PlainSend } from "../plain.ts";
 import { namesIn, sectionsOf, type SectionsSite } from "./sections.ts";
 
@@ -16,8 +17,9 @@ interface FirstSite {
   readonly name: string;
   readonly plan: FirstPlan;
   readonly site: SectionsSite;
-  /** Whoever is signed in. */
+  /** Whoever is signed in, and what the app lacks. */
   readonly door?: Door | undefined;
+  readonly missing?: readonly (readonly string[])[];
   /** Before anybody is: what makes the account. */
   readonly account?: SetupAt;
   /** Another `fetch`, for tests. */
@@ -31,24 +33,31 @@ type Read = FirstStartOptions["read"];
 /** Fills `panel` with the first start. */
 export function firstIn(
   panel: HTMLElement,
-  { name, plan, site, door, account, fetchFn = fetch, done, signal }: FirstSite,
+  { name, plan, site, door, missing = [], account, fetchFn = fetch, done, signal }: FirstSite,
 ): void {
   const { words, plan: app } = site;
-  const { steps, why, end, command, backups } = plan;
-  const may = steps.some((step) =>
-    mayWith(door, app.calls[`settings.${step}.save`]?.access?.right),
+  const { why, end, command, backups } = plan;
+  // Whoever makes the first account owns the app, so no right is missing.
+  const steps = plan.steps.filter((step) =>
+    ["get", "save"].every((part) =>
+      mayWith(door, app.calls[`settings.${step}.${part}`]?.access?.right),
+    ),
   );
+  const alone = backups?.alone === true && app.data?.backups && site.plain(app.data.backups.path);
   firstStart(panel, {
     app: name,
-    // Whoever makes the first account owns the app, so no right is missing.
     sections: sectionsOf(site, door, undefined),
     steps,
     why: Object.fromEntries(Object.entries(why).map(([step, key]) => [step, words[key] ?? ""])),
-    may,
+    may: missing.every((group) => group.some((one) => steps.includes(one))),
     read: async (until) => {
       await account?.learn();
-      const answer = await site.send("settings.sections", {}, { signal: until });
-      return answer as Awaited<ReturnType<Read>>;
+      const answer = (await site.send("settings.sections", {}, { signal: until })) as Awaited<
+        ReturnType<Read>
+      >;
+      return answer.ok
+        ? { ...answer, data: { ...answer.data, missing: missingOf(answer.data, plan.steps) } }
+        : answer;
     },
     ...(account && {
       account: {
@@ -56,15 +65,19 @@ export function firstIn(
         ...(command !== undefined && { token: { command } }),
         onSetupComplete: account.done,
       },
-      ...(backups && {
-        backups: {
-          send: (code) => withCode(backups.path, code, app.wire, fetchFn),
-          ...(backups.alone === true &&
-            app.data?.backups && { signedIn: site.plain(app.data.backups.path) }),
-          words: namesIn(site),
-          ...(backups.mount !== undefined && { mount: backups.mount }),
-        },
-      }),
+    }),
+    ...(backups && {
+      backups: {
+        send: (code) => withCode(backups.path, code, app.wire, fetchFn),
+        ...(alone && {
+          signedIn: async (call) => {
+            await account?.learn();
+            return alone(call);
+          },
+        }),
+        words: namesIn(site),
+        ...(backups.mount !== undefined && { mount: backups.mount }),
+      },
     }),
     end: { text: words[end] ?? "", run: done },
     signal,
@@ -79,6 +92,7 @@ const withCode =
     const answer = await fetchFn(path + below, {
       method,
       signal,
+      mode: "same-origin",
       credentials: "omit",
       redirect: "error",
       headers: {

@@ -1151,6 +1151,17 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       const told: string[] = [];
       if (isOther) {
         others += 1;
+        // Nobody can tell whether theirs has another secret than was tested.
+        const isStored = (one: Secret | undefined): boolean =>
+          one !== undefined && one.state !== "not_set" && !wants(one);
+        if (
+          shownNow().list.some(
+            ({ field, path }) =>
+              field.kind === "secret" && isStored(at(now, path) as Secret | undefined),
+          )
+        ) {
+          stopTest();
+        }
         for (const { stand } of wanted(now, allNow())) {
           elsewhere.set(stand, words.unseen);
         }

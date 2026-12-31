@@ -6,7 +6,7 @@
 
 import type { FirstPlan, SectionPlan } from "../plan.ts";
 import type { AppFile } from "./format.ts";
-import { type App, trim } from "./scope.ts";
+import { type App, trim, useRead } from "./scope.ts";
 import type { Say } from "./shape.ts";
 
 const AT = "/first_start";
@@ -27,6 +27,11 @@ export function firstOf(
     return undefined;
   }
   const { steps, command, mount } = file;
+  // It says what the app cannot do without.
+  useRead(app, "settings.sections", AT, say);
+  for (const step of new Set(steps.filter((one, i) => steps.indexOf(one) !== i))) {
+    say(AT, `the section "${step}" stands there twice`);
+  }
   const names = sections.map(({ name }) => name);
   for (const step of steps.filter((one) => !names.includes(one))) {
     say(AT, `the app has no section "${step}" in its settings, only ${names.join(", ")}`);
@@ -35,6 +40,9 @@ export function firstOf(
     const key = `first_start.why.${step}`;
     return app.words.has(key) ? [[step, app.words.need(key, AT, say)] as const] : [];
   });
+  if (command !== undefined && pathOf("auth.state") === undefined) {
+    say(`${AT}/command`, "the app has no accounts, so nobody is asked for a code");
+  }
   if (mount !== undefined && path === undefined) {
     say(`${AT}/mount`, "the API brings no backup back at the first start, so none is mounted");
   }

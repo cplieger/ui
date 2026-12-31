@@ -78,7 +78,8 @@ export interface SetupAt {
   readonly trusted: TrustedDevice;
   readonly run: Runner;
   readonly signal: AbortSignal;
-  /** Finds out who has just made the account, for the calls of the steps. */
+  /** Finds out who has just made the account, whom every call of the steps is
+   *  for. It throws where the server does not say it. */
   readonly learn: () => Promise<void>;
   /** The way into the app. */
   readonly done: () => void;
@@ -235,10 +236,20 @@ export function door(
         if (isNew && setup !== undefined) {
           isSettingUp = true;
           const learn = async (): Promise<void> => {
-            const now = me === undefined ? await client.me() : undefined;
-            if (now?.ok === true) {
-              isHere(now);
+            if (me !== undefined) {
+              return;
             }
+            const now = await client.me();
+            if (now.ok) {
+              isHere(now);
+              return;
+            }
+            if (isLost(now)) {
+              isSettingUp = false;
+              isAsked = false;
+              ask();
+            }
+            throw new Error("pages: the server does not say who has made the account");
           };
           setup(panel, { client, trusted, run, signal: life, learn, done: onSignedIn });
         } else if (isNew) {
@@ -275,17 +286,19 @@ export function door(
     if (signal.aborted || nth !== looks) {
       return;
     }
+    if (now.ok && me !== undefined && me.user.id !== now.data.user.id) {
+      // It stands there when a browser asks whether to leave, and one stays.
+      standWith(WORDS.another, WORDS.reload, reload);
+      reload();
+      return;
+    }
+    if (isSettingUp && (now.ok || !isLost(now))) {
+      // The steps go on, and say themselves when the server is away.
+      hide(false);
+      return;
+    }
     if (now.ok) {
-      if (me !== undefined && me.user.id !== now.data.user.id) {
-        // It stands there when a browser asks whether to leave, and one stays.
-        standWith(WORDS.another, WORDS.reload, reload);
-        reload();
-        return;
-      }
       isHere(now);
-      if (isSettingUp) {
-        return;
-      }
       close();
       leavePlace();
       hide(false);

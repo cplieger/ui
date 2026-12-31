@@ -116,8 +116,9 @@ A new app asks for the first account, and then for what it cannot do without. `f
 
 - A step can be skipped while your app can do without it. The server says what is missing, in `missing` of `settings.sections`. Of several sections in one group, one is enough.
 - Where your API can bring a backup back before there is an account, the first page asks for the setup code and offers a backup. Such an app needs `first_start`.
-- When your app comes to lack something it cannot do without, the steps for it stand in front of it again. Who may not change the settings reads whom to ask.
-- Nothing is kept of a step but its settings. A person who closes the window goes on where they were.
+- When your app comes to lack something it cannot do without, the steps for it stand in front of it the next time somebody opens it. Who may not change these settings reads whom to ask.
+- What no step can set keeps nobody out. Name it as a [condition](app.md#what-is-wrong-in-the-app).
+- Nothing is kept of a step but its settings. Who closes the window is asked again for what your app cannot do without. The rest stands in the settings.
 
 ## Their words
 

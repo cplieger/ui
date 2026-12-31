@@ -505,7 +505,8 @@ describe("the first start", () => {
     expect(gate()!.textContent).toContain("Mail");
     expect(gate()!.textContent).toContain("Without it nobody hears of anything.");
     expect(gate()!.textContent).not.toContain("Days");
-    expect(host.querySelector<HTMLElement>(".cp-app")!.closest("[hidden]")).not.toBeNull();
+    // Nothing of the page is there, so nothing of it is read or said.
+    expect(host.querySelector(".cp-app")).toBeNull();
     server.missing = [];
     await userEvent.fill(field("host"), "mail.example");
     await press(/^Save/u);
@@ -516,8 +517,9 @@ describe("the first start", () => {
     await press(/./u);
     await until(() => {
       expect(gate()).toBeNull();
-      expect(host.querySelector<HTMLElement>(".cp-app")!.closest("[hidden]")).toBeNull();
+      expect(host.querySelector(".cp-app")).not.toBeNull();
     });
+    expect(document.activeElement?.id).toBe("main");
     expect(host.querySelector("main h1")?.textContent).toBe("Films");
   });
 

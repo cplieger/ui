@@ -1,7 +1,8 @@
 // A new app behind the real door: a backup or the first account, and then what the
 // app cannot do without.
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
-import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
+import { accountChanged } from "@cplieger/reactive/fetch";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { trustedDevice } from "../../../src/screens/account/account.js";
@@ -9,6 +10,7 @@ import {
   everyMethod,
   Fake,
   meWith,
+  noAnswer,
   noSSO,
   ok,
   refuse,
@@ -39,8 +41,13 @@ const plan: Plan = {
     why: {},
     end: "end",
     command: "docker exec reel reel admin setup-token",
-    backups: { path: "/api/backups/setup", mount: "-v /mnt/nas/backups:/backups/nas" },
+    backups: {
+      path: "/api/backups/setup",
+      alone: true,
+      mount: "-v /mnt/nas/backups:/backups/nas",
+    },
   },
+  data: { backups: { path: "/api/backups", can: { see: {}, settings: {} } } },
   menu: [],
   pages: [],
   calls: {
@@ -78,14 +85,18 @@ let host: HTMLElement;
 let life: AbortController;
 let requests: Request[];
 let mail: string | undefined;
+/** What the app cannot do without besides the mail server. */
+let lacks: readonly (readonly string[])[];
 let backups: ReturnType<typeof backupsOf>;
 beforeEach(() => {
   sessionStorage.clear();
   host = document.createElement("div");
+  host.className = "cp";
   document.body.append(host);
   life = new AbortController();
   requests = [];
   mail = undefined;
+  lacks = [];
   backups = backupsOf();
 });
 afterEach(() => {
@@ -119,10 +130,18 @@ const fetchFn: typeof fetch = async (input, init) => {
     });
     return reply(answer.status, answer.body);
   }
+  if (pathname === "/api/backups/settings") {
+    return reply(202, { attempt: "s1" });
+  }
+  if (pathname === "/api/backups/attempts/s1") {
+    return reply(200, { attempt: "s1", began: "x", ended: "y", settings: {} });
+  }
   if (pathname === "/api/settings/sections") {
     return reply(200, {
-      sections: [{ name: "mail", title: "Mail" }],
-      missing: mail === undefined ? [["mail"]] : [],
+      sections: [
+        { name: "mail", title: "Mail", ...(mail !== undefined && { saved: { at: "now" } }) },
+      ],
+      missing: [...(mail === undefined ? [["mail"]] : []), ...lacks],
     });
   }
   if (request.method === "PUT") {
@@ -131,20 +150,30 @@ const fetchFn: typeof fetch = async (input, init) => {
   return reply(200, { value: { host: mail ?? "" }, tag: "1", secrets: {} });
 };
 
-/** Opens the app before anybody has an account there. */
-function open(): Fake {
+/** Whoever has made the first account. */
+const owner = (more: Parameters<typeof meWith>[1] = { owner: true }) => ({
+  ...ok(meWith({}, more)),
+  headers: new Headers({ "Account-Hint": '"ada"' }),
+});
+/** Opens the app, before anybody has an account there. */
+function open({
+  first = plan.first,
+  me = refuse(401, "auth_required") as never,
+  calls = plan.calls,
+  needsCode = true,
+} = {}): Fake {
   history.replaceState(null, "", "/settings/mail");
   const fake = new Fake()
-    .always("me", refuse(401, "auth_required"))
+    .always("me", me)
     .always("setupPassword", ok({ signed_in: true } as never))
     .always(
       "state",
-      ok({ ...noSSO(everyMethod), setup_required: true, setup_token_required: true }),
+      ok({ ...noSSO(everyMethod), setup_required: true, setup_token_required: needsCode }),
     );
   start(
     host,
     {
-      plan,
+      plan: { ...plan, calls, ...(first && { first }) },
       endpoints,
       makers: {},
       own: {
@@ -168,50 +197,182 @@ const press = (name: string): Promise<void> =>
 const code = (text: string): Promise<void> =>
   userEvent.fill(page.getByRole("textbox", { name: "Setup code (Required)" }), text);
 
-test("a new app asks for the code, the account and what it needs, and opens", async () => {
-  const fake = open();
-  await says("How do you want to begin?");
-  expect(host.textContent).toContain("docker exec reel reel admin setup-token");
-  await code("first");
-  await press("Go on");
+const account = async (fake: Fake): Promise<void> => {
   await until(() => {
     expect(host.querySelector("input[name=username]")).not.toBeNull();
   });
   await userEvent.fill(host.querySelector("input[name=username]")!, "ada@films.example");
   await userEvent.fill(host.querySelector("input[name=password]")!, "made-up sentinel phrase");
-  fake.always("me", ok(meWith({}, { owner: true })));
+  fake.always("me", owner());
   await press("Create account");
-  await until(() => {
-    expect(host.querySelector('[data-field="host"] input')).not.toBeNull();
-  });
-  await userEvent.fill(host.querySelector('[data-field="host"] input')!, "mx.example");
-  await press("Save and go on");
-  await says("The first run begins now.");
-  expect(mail).toBe("mx.example");
-  await press("Open Reel");
-  await until(() => {
+};
+const field = (): HTMLInputElement | null => host.querySelector('[data-field="host"] input');
+const gone = (): Promise<void> =>
+  until(() => {
     expect(host.querySelector("main.cp-gate")).toBeNull();
+    expect(host.querySelector(".cp-app")).not.toBeNull();
   });
-  expect(location.pathname).toBe("/settings/mail");
+const to = (path: string): readonly Request[] =>
+  requests.filter(({ url }) => new URL(url).pathname === path);
+
+describe("a new app", () => {
+  test("asks for the code, the account and what it needs, and opens", async () => {
+    const fake = open();
+    await says("How do you want to begin?");
+    expect(host.textContent).toContain("docker exec reel reel admin setup-token");
+    await code("first");
+    await press("Go on");
+    await account(fake);
+    await until(() => {
+      expect(field()).not.toBeNull();
+    });
+    await userEvent.fill(field()!, "mx.example");
+    await press("Save and go on");
+    await says("The first run begins now.");
+    expect(mail).toBe("mx.example");
+    await press("Open Reel");
+    await gone();
+    expect(location.pathname).toBe("/settings/mail");
+    expect(document.activeElement?.id).toBe("main");
+  });
+
+  test("lists its backups to whoever has the code, and is not told who that is", async () => {
+    open();
+    await says("How do you want to begin?");
+    await page.getByText("Bring back a backup", { exact: true }).click();
+    await code("second");
+    await press("Go on");
+    await until(() => {
+      expect(requests).not.toHaveLength(0);
+    });
+    await code("first");
+    await press("Go on");
+    await says("Choose a backup");
+    expect(requests.map(({ headers }) => headers.get("X-Auth-Setup-Token"))).toContain("second");
+    for (const { headers, credentials } of requests) {
+      expect(headers.get("X-Auth-Setup-Token")).not.toBeNull();
+      expect(headers.get("Wire-Version")).toBe("1.0");
+      expect(headers.has("Account-Expect")).toBe(false);
+      expect(credentials).toBe("omit");
+    }
+  });
+
+  test("brings the settings of a backup back for whoever has just made the account", async () => {
+    const fake = open();
+    await says("How do you want to begin?");
+    await page.getByText("Bring back a backup", { exact: true }).click();
+    await code("first");
+    await press("Go on");
+    await says("Choose a backup");
+    await page.getByText("The settings only", { exact: true }).click();
+    await press("Next");
+    await press("Bring it back");
+    await account(fake);
+    await until(() => {
+      expect(field()).not.toBeNull();
+    });
+    expect(host.textContent).toMatch(/The settings of .* are back\./u);
+    const [sent] = to("/api/backups/settings");
+    expect(sent?.headers.get("Account-Expect")).toBe('"ada"');
+    expect(sent?.headers.has("X-Auth-Setup-Token")).toBe(false);
+  });
+
+  test("needs no step to have an account", async () => {
+    mail = "mx.example";
+    const fake = open({ first: { steps: [], why: {}, end: "end" }, needsCode: false });
+    await account(fake);
+    await says("The first run begins now.");
+    await press("Open Reel");
+    await gone();
+  });
+
+  test("asks nothing for an account that the server does not name, and tries again", async () => {
+    const fake = open({ needsCode: false });
+    fake.answer("me", refuse(401, "auth_required"), noAnswer as never);
+    await account(fake);
+    await says("The app did not answer.");
+    expect(requests).toHaveLength(0);
+    await press("Try again");
+    await until(() => {
+      expect(field()).not.toBeNull();
+    });
+  });
 });
 
-test("a new app lists its backups to whoever has the code, and is not told who that is", async () => {
-  open();
-  await says("How do you want to begin?");
-  await page.getByText("Bring back a backup", { exact: true }).click();
-  await code("second");
-  await press("Go on");
-  await until(() => {
-    expect(requests).not.toHaveLength(0);
+describe("an app that was set up before", () => {
+  const CHOICE = "cp-setup-settings";
+  const chosen = JSON.stringify({ run: "28", agreed: [], title: "28 December, 02:00" });
+
+  test("opens where no step can set what it lacks", async () => {
+    mail = "mx.example";
+    lacks = [["disks"]];
+    open({ me: owner() as never });
+    await gone();
+    await until(() => {
+      expect(field()?.value).toBe("mx.example");
+    });
   });
-  await code("first");
-  await press("Go on");
-  await says("Choose a backup");
-  expect(requests.map(({ headers }) => headers.get("X-Auth-Setup-Token"))).toContain("second");
-  for (const { headers, credentials } of requests) {
-    expect(headers.get("X-Auth-Setup-Token")).not.toBeNull();
-    expect(headers.get("Wire-Version")).toBe("1.0");
-    expect(headers.has("Account-Expect")).toBe(false);
-    expect(credentials).toBe("omit");
-  }
+
+  test("is not in sight while nobody is signed in, and asks the same person again", async () => {
+    const fake = open({ me: owner() as never });
+    await until(() => {
+      expect(field()).not.toBeNull();
+    });
+    await userEvent.fill(field()!, "mx.example");
+    fake.always("me", refuse(401, "auth_required")).always("state", ok(noSSO(everyMethod)));
+    accountChanged();
+    await until(() => {
+      expect(host.querySelector("main.cp-gate:not([hidden]) h1")?.textContent).toBe("Sign in");
+    });
+    expect(field()!.checkVisibility()).toBe(false);
+    fake.always("me", owner());
+    accountChanged();
+    await until(() => {
+      expect(field()?.checkVisibility()).toBe(true);
+    });
+    expect(field()?.value).toBe("mx.example");
+  });
+
+  test("goes on with the settings of a backup after a reload", async () => {
+    mail = "mx.example";
+    sessionStorage.setItem(CHOICE, chosen);
+    open({ me: owner() as never });
+    await says("The first run begins now.");
+    expect(to("/api/backups/settings")).toHaveLength(1);
+    expect(sessionStorage.getItem(CHOICE)).toBeNull();
+  });
+
+  test("forgets them where somebody has to sign in", async () => {
+    mail = "mx.example";
+    sessionStorage.setItem(CHOICE, chosen);
+    const fake = open();
+    fake.always("state", ok(noSSO(everyMethod)));
+    await until(() => {
+      expect(host.querySelector("h1")?.textContent).toBe("Sign in");
+    });
+    fake.always("me", owner());
+    accountChanged();
+    await gone();
+    expect(to("/api/backups/settings")).toHaveLength(0);
+    expect(sessionStorage.getItem(CHOICE)).toBeNull();
+  });
+
+  test("tells whoever may not set what it needs to ask its owner", async () => {
+    const reads = { name: "view", counts: true } as never;
+    const calls: Plan["calls"] = {
+      ...plan.calls,
+      "settings.mail.get": {
+        run: "get",
+        reads: true,
+        access: { class: "scoped", right: "view" },
+      },
+    };
+    const { user } = meWith();
+    open({
+      me: owner({ owner: false, user: { ...user, rights: [reads] } }) as never,
+      calls,
+    });
+    await says("Ask its owner");
+    expect(field()).toBeNull();
+  });
 });

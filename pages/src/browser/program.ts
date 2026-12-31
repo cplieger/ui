@@ -12,6 +12,7 @@ import { installAnnouncer } from "@cplieger/ui/announce";
 import { ask } from "@cplieger/ui/ask";
 import { closeDialog, installDialogs } from "@cplieger/ui/dialog";
 import { leavePage } from "@cplieger/ui/form";
+import { forgetBringing, isBringing } from "@cplieger/ui/setup";
 import { toast } from "@cplieger/ui/toast";
 import { installTooltips } from "@cplieger/ui/tooltip";
 
@@ -29,6 +30,7 @@ import { lostIn, ownPage, type Own } from "./own.ts";
 import type { firstIn as FirstIn } from "./own/first.ts";
 import type { Waits } from "./own/needs.ts";
 import type { SectionsSite } from "./own/sections.ts";
+import { missingOf } from "./missing.ts";
 import { pageOf, type Makers, type Page } from "./page.ts";
 import { plainOf } from "./plain.ts";
 import { fillIn, showOnce } from "./question.ts";
@@ -38,7 +40,6 @@ import { senderOf, type Endpoint, type Send, type Watch } from "./send.ts";
 import type { App } from "./shown.ts";
 import { teller, type Teller } from "./tell.ts";
 import { toolsOf } from "./tools.ts";
-import { at } from "./values.ts";
 
 export interface Program {
   readonly plan: Plan;
@@ -66,6 +67,8 @@ const WORDS = {
   reload: "Reload",
 };
 
+/** How long the page waits to hear whether the app lacks something, in ms. */
+const PATIENCE_MS = 3000;
 /** How often it is looked whether the app is shown again, in ms. */
 const HIDDEN_MS = 250;
 /** An answer that comes faster than this has no message that one waits, in ms. */
@@ -124,9 +127,14 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
       door?.other();
     },
   };
+  installDialogs({ signal });
+  installTooltips({ signal });
+  installAnnouncer({ signal });
   const { first } = program.plan;
-  /** What the app cannot do without is asked for there, in place of its page. */
+  /** What the app cannot do without is asked for there, before its page. */
   let steps: HTMLElement | undefined;
+  /** Something stood in front of the app, and took the focus along. */
+  let wasGated = false;
   const loadFirst = program.own.first;
   /** What the first start is made from, before the app is open. */
   const siteOf = (by: Door | undefined): SectionsSite => {
@@ -162,31 +170,38 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
       }
     }
   };
-  /** Asks for what the app cannot do without, in place of its page. */
+  /** Asks for what the app cannot do without. Where the server does not say in
+   *  time what that is, the page itself says what is wrong. */
   const complete = async (): Promise<void> => {
     if (first === undefined) {
       return;
     }
-    const answer = await siteOf(door).send("settings.sections", {}, { signal, passive: true });
-    const missing = answer?.ok === true ? at(answer.data, "/missing") : undefined;
-    if (!Array.isArray(missing) || missing.length === 0 || signal.aborted) {
+    if (wasGated) {
+      // Whoever has just signed in may be somebody else than chose it.
+      forgetBringing();
+    }
+    const answer = await siteOf(door).send(
+      "settings.sections",
+      {},
+      { signal: AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]) },
+    );
+    const missing = answer?.ok === true ? missingOf(answer.data, first.steps) : [];
+    if (signal.aborted || (missing.length === 0 && !isBringing())) {
       return;
     }
     const life = new AbortController();
     const { root, panel } = gateOf(name, true);
     steps = root;
-    shell.hidden = true;
-    titled(title);
+    root.hidden = shell.hidden;
     host.append(root);
-    const done = (): void => {
-      life.abort();
-      root.remove();
-      steps = undefined;
-      shell.hidden = false;
-      titled(title);
-      again();
-    };
-    await setUp(panel, { door, done, signal: AbortSignal.any([signal, life.signal]) });
+    await new Promise<void>((done) => {
+      const until = AbortSignal.any([signal, life.signal]);
+      void setUp(panel, { door, missing, done, signal: until });
+    });
+    life.abort();
+    root.remove();
+    steps = undefined;
+    wasGated = true;
   };
   const door = program.door?.({
     name,
@@ -198,7 +213,8 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
         },
       }),
     hide: (isHidden) => {
-      shell.hidden = isHidden || steps !== undefined;
+      wasGated ||= isHidden;
+      shell.hidden = isHidden;
       if (steps !== undefined) {
         steps.hidden = isHidden;
       }
@@ -240,18 +256,18 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     forget();
     shell.remove();
   });
-  if (door === undefined) {
-    again = open(shell, program, { messages, titled, signal });
-    complete().catch(reportError);
-    return;
-  }
-  door
-    .admit()
-    .then(() => {
-      again = open(shell, program, { messages, titled, door, watch, signal });
-      return complete();
-    })
-    .catch(reportError);
+  const come = async (): Promise<void> => {
+    await door?.admit();
+    await complete();
+    if (signal.aborted) {
+      return;
+    }
+    again = open(shell, program, { messages, titled, ...(door && { door, watch }), signal });
+    if (wasGated) {
+      shell.querySelector<HTMLElement>("#main")?.focus({ preventScroll: true });
+    }
+  };
+  come().catch(reportError);
 }
 
 /** `send`, once more after a fresh sign-in where the server wants one. It gives no
@@ -319,9 +335,6 @@ function open(
   let isTaken = false;
   const { routes, placeOf, routeOf, href } = addressesOf(plan.pages, plan.own);
   const app: App = { words: plan.words, looks: plan.looks, href };
-  installDialogs({ signal });
-  installTooltips({ signal });
-  installAnnouncer({ signal });
   /** What the page is drawn into. What nobody may miss stands above it. */
   const stage = el("div");
   const main = el("main", { className: "cp-main", id: "main", tabIndex: -1 });
