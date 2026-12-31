@@ -123,6 +123,11 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   const door = program.door?.({
     name,
     host,
+    ...(program.plan.home === true && {
+      home: (address: string) => {
+        location.replace(address);
+      },
+    }),
     hide: (isHidden) => {
       shell.hidden = isHidden;
       titled(title);
