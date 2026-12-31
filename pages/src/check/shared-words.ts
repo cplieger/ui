@@ -124,6 +124,10 @@ const CONDITIONS = {
   key_file_gone:
     "The key file {path} went away while the app runs. Write it again before the app stops, or stored passwords cannot be read any more.",
   key_file_missing: "The key file {path} is gone, so stored passwords cannot be read.",
+  second_factor_off:
+    "Nobody has to have a second factor, so a password alone gets in. This is for an app that only your home network reaches. Turn the second factor on under Security.",
+  second_factor_off_outside:
+    "{person} signed in from the internet while nobody has to have a second factor. Turn it on, or close the way in from outside.",
   store_damaged: "The stored data is damaged. Bring back a backup.",
   store_disk_low:
     "The disk is nearly full: {disk_free_bytes} are left, and an update or a backup can need {needed_bytes}.",
