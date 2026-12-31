@@ -66,6 +66,8 @@ const ERRORS = {
   settings_file_too_old: "This file is too old for this version of the app.",
   stale_version: "Somebody else was faster. Look at it again.",
   store_corrupt: "The stored data is damaged. Restore a backup.",
+  settings_invalid:
+    "This version does not take a setting that is stored. Look at it and save it again.",
   store_damaged: "The stored data is damaged. Restore a backup.",
   store_full: "The disk is full. Nothing was saved.",
   store_unavailable: "The stored data cannot be reached right now. Try again.",
@@ -118,6 +120,33 @@ const CONDITIONS = {
   key_file_foreign:
     "The key file {path} is of another installation, so stored passwords cannot be read.",
   key_file_missing: "The key file {path} is gone, so stored passwords cannot be read.",
+  store_damaged: "The stored data is damaged. Bring back a backup.",
+  store_disk_low:
+    "The disk is nearly full: {disk_free_bytes} are left, and an update or a backup can need {needed_bytes}.",
+  store_end_unknown: "Nobody knows whether the last change was saved. Restart the app.",
+  store_gone:
+    "The data folder is not in its place, so nothing can be saved. Bring the disk or the folder back.",
+  store_limit_near: "The stored data is near its limit: {in_use_bytes} of {max_bytes}.",
+  store_limit_reached:
+    "The stored data has reached its limit: {in_use_bytes} of {max_bytes}. Soon nothing more can be saved.",
+  store_log_long:
+    "The disk is slow, or something reads without an end: {log_bytes} wait to be put in order.",
+  store_saves_failing: "Nothing can be saved. Look at the disk.",
+  store_unavailable: "The stored data does not open. The app's log says why.",
+  tls_candidate_root_invalid: "The new certificate authority cannot be read.",
+  tls_files_expiring: "Your own certificate runs out: {not_after_at}.",
+  tls_files_failing:
+    "Your own certificate cannot be used ({reason}). The last good one counts until it runs out.",
+  tls_leaf_file_unwritten: "The certificate could not be written to its file.",
+  tls_reissue_failed: "A new certificate could not be made. The old one is still used.",
+  tls_root_expiring:
+    "The app's own certificate authority runs out: {not_after_at}. Trust the next one on your devices.",
+  trusted_proxies_refused: "One of the trusted proxies is not an address, so it does not count.",
+  trusted_proxies_unverifiable:
+    "The network of this server cannot be read, so no trusted network counts. Single addresses do.",
+  host_list_empty: "The app has no valid name, so it opens only by its IP address.",
+  host_list_refused: "One of the app's addresses is not valid, so it does not count.",
+  host_setting_refused: "One of the app's names is not valid, so it does not count.",
   settings_unconfirmed:
     "The app waits with some of its work until somebody has looked at what it does by itself.",
   open_to_strangers:
