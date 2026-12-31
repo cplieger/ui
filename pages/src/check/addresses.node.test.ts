@@ -46,6 +46,20 @@ describe("an address in Go", () => {
     );
   });
 
+  it("is that of the home where there is one, and of no page then", () => {
+    const own = { pages: [page("films", "/films")], menu: [], home: true } as const;
+    const menu = [{ page: "films", icon: "", label: "" }];
+    expect(addressesOf({ ...own, menu }, [], never)).toEqual([
+      { name: "films", pattern: "/films", shell: "index.html" },
+      { name: "$home", pattern: "/{$}", shell: "home.html" },
+    ]);
+    for (const at of ["/", "/:id?"]) {
+      expect(() => addressesOf({ ...own, pages: [page("films", at)] }, [], never)).toThrow(
+        "films: / is the home that app.json names",
+      );
+    }
+  });
+
   it("is left out for a page that only opens from another", () => {
     expect(addressesOf({ pages: [page("part")], menu: [] }, [], never)).toEqual([]);
   });
@@ -60,6 +74,7 @@ describe("an address in Go", () => {
     ["/api/x", "the server answers /api itself"],
     ["/licenses", "the server answers /licenses itself"],
     ["/index.html", "the server answers /index.html itself"],
+    ["/home.html", "the server answers /home.html itself"],
     ["/favicon.ico", "the server answers /favicon.ico itself"],
   ])("%s is refused", (at, why) => {
     expect(() => patterns(at)).toThrow(`p0: ${why}`);

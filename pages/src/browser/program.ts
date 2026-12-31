@@ -364,6 +364,6 @@ function open(
   };
 }
 
-/** The first page of the menu, which `/` opens where no page has it. */
+/** The first page of the menu, which `/` opens where nothing else has it. */
 const homeOf = (plan: Plan): string | undefined =>
-  plan.pages.some((page) => page.at === "/") ? undefined : plan.menu[0]?.page;
+  plan.home === true || plan.pages.some((page) => page.at === "/") ? undefined : plan.menu[0]?.page;

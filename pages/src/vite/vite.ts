@@ -10,7 +10,8 @@ import { extname, resolve } from "node:path";
 import { type HotUpdateOptions, normalizePath, type Plugin, type ResolvedConfig } from "vite";
 
 import { appOf, type App, type Places } from "./app.ts";
-import { ENTRY, entryOf, ICONS, iconsOf } from "./entry.ts";
+import { ENTRY, entryOf, HOME, homeEntryOf, ICONS, iconsOf } from "./entry.ts";
+import { fontOf, loadedBy } from "./loaded.ts";
 import { writeNotices } from "./notices.ts";
 import { ownOnly, shippedIn } from "./packages.ts";
 import { classicScripts, type Script, WORKER } from "./scripts.ts";
@@ -114,10 +115,13 @@ export function pages(options: PagesOptions = {}): Plugin {
           this.error({ message: app.message, stack: "" });
         }
         scripts = await classicScripts(config);
+        if (app.home !== undefined) {
+          this.emitFile({ type: "chunk", id: HOME, name: "home" });
+        }
       }
     },
 
-    resolveId: (id) => (id === ENTRY || id === ICONS ? id : undefined),
+    resolveId: (id) => ([ENTRY, HOME, ICONS].includes(id) ? id : undefined),
     load(id) {
       switch (id) {
         case ENTRY:
@@ -126,6 +130,8 @@ export function pages(options: PagesOptions = {}): Plugin {
             places,
             scripts.flatMap(({ name, path }) => (name === WORKER ? [`/${path}`] : [])).join(""),
           );
+        case HOME:
+          return homeEntryOf(right());
         case ICONS:
           return iconsOf(right().plan);
         default:
@@ -136,7 +142,7 @@ export function pages(options: PagesOptions = {}): Plugin {
     generateBundle: {
       order: "post",
       handler(_options, bundle, isWrite) {
-        const { plan, brand } = right();
+        const { plan, brand, home } = right();
         const shipped = [
           ...shippedIn(bundle, config.root),
           ...own().flatMap(({ files }) => files),
@@ -145,12 +151,9 @@ export function pages(options: PagesOptions = {}): Plugin {
         const wantedBy = (id: string): string | undefined => this.getModuleInfo(id)?.importers[0];
         ownOnly([...this.getModuleIds(), ...shipped], bundle, wantedBy, config.root);
 
-        const entry = Object.values(bundle).find((one) => one.type === "chunk" && one.isEntry);
-        const [style, ...more] =
-          entry?.type === "chunk" ? (entry.viteMetadata?.importedCss ?? []) : [];
-        if (entry === undefined || style === undefined || more.length > 0) {
-          throw new Error("the entry was not built into one script and one stylesheet");
-        }
+        const start = home && loadedBy(HOME, `app.json /home: ${home.module}`, bundle);
+        const pages = loadedBy(ENTRY, "the described pages", bundle);
+        const named = { title: plan.name, brand };
         const files = [
           ...brand.files,
           ...own(),
@@ -158,13 +161,24 @@ export function pages(options: PagesOptions = {}): Plugin {
           {
             path: "index.html",
             body: shellOf({
-              title: plan.name,
-              brand,
+              ...named,
+              ...pages,
               scripts: scripts.filter(({ inHead }) => inHead).map(({ path }) => `/${path}`),
-              style: `/${style}`,
-              entry: `/${entry.fileName}`,
             }),
           },
+          ...(home === undefined || start === undefined
+            ? []
+            : [
+                {
+                  path: "home.html",
+                  body: shellOf({
+                    ...named,
+                    ...start,
+                    scripts: [],
+                    home: { fonts: home.ahead.map((name) => fontOf(name, start, bundle)) },
+                  }),
+                },
+              ]),
         ];
         for (const { path, body } of files) {
           this.emitFile({ type: "asset", fileName: path, source: body });
@@ -198,17 +212,26 @@ export function pages(options: PagesOptions = {}): Plugin {
         res.setHeader("Content-Type", TYPES[extname(file.path)] ?? "text/javascript");
         res.end(file.body);
       });
-      // Behind Vite's own files and the app's proxy, every page is the shell.
+      // Behind Vite's own files and the app's proxy, every page is a shell.
       return () => {
         server.middlewares.use((req, res, next) => {
           if (req.headers.accept?.includes("text/html") !== true) {
             next();
             return;
           }
+          const isHome =
+            !(app instanceof Error) &&
+            app.home !== undefined &&
+            req.originalUrl?.split("?")[0] === "/";
           const shell = shellOf({
             ...(app instanceof Error ? { title: web } : { title: app.plan.name, brand: app.brand }),
-            scripts: scripts.filter(({ inHead }) => inHead).map(({ path }) => `/${path}`),
-            entry: `/@id/${ENTRY}`,
+            imports: [],
+            ...(isHome
+              ? { scripts: [], entry: `/@id/${HOME}`, home: { fonts: [] } }
+              : {
+                  scripts: scripts.filter(({ inHead }) => inHead).map(({ path }) => `/${path}`),
+                  entry: `/@id/${ENTRY}`,
+                }),
           });
           server.transformIndexHtml(req.originalUrl ?? "/", shell).then((html) => {
             res.setHeader("Content-Type", "text/html").end(html);
@@ -225,7 +248,7 @@ export function pages(options: PagesOptions = {}): Plugin {
         return [];
       }
       const { moduleGraph } = this.environment;
-      for (const id of [ENTRY, ICONS]) {
+      for (const id of [ENTRY, HOME, ICONS]) {
         const module = moduleGraph.getModuleById(id);
         if (module !== undefined) {
           moduleGraph.invalidateModule(module);

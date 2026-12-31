@@ -313,6 +313,24 @@ describe("an app", () => {
     expect(main().querySelector("dl")?.textContent).toBe("TitleHeat");
   });
 
+  test("leads from its name to the other program that stands at /, by a load of the page", async () => {
+    open("/films", { plan: { ...plan, home: true } });
+    const name = (): HTMLElement | null => host.querySelector(".cp-wordmark");
+    await expect.poll(name).not.toBeNull();
+    expect(name()?.getAttribute("href")).toBe("/");
+    let isTaken: boolean | undefined;
+    addEventListener(
+      "click",
+      (event) => {
+        isTaken = event.defaultPrevented;
+        event.preventDefault();
+      },
+      { once: true },
+    );
+    await userEvent.click(name() ?? host);
+    expect(isTaken).toBe(false);
+  });
+
   test("says that there is no such page", async () => {
     open("/nothing/here");
     await until(() => expect(main().textContent).toBe("There is no such page"));
