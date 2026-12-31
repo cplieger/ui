@@ -85,6 +85,8 @@ const ERRORS = {
   internal_not_run: "Something went wrong in the server. Nothing was done.",
   invalid_body: "Something here is not right yet.",
   invalid_path: "This address leads nowhere.",
+  key_file_missing:
+    "The app's key file is gone, so no password can be saved now. Put it back and start the app again. What has no password in it can be saved.",
   loopback_only: "This works only on the server itself.",
   method_not_allowed: "The server cannot do this. Reload the page.",
   non_canonical_path: "This address leads nowhere.",
