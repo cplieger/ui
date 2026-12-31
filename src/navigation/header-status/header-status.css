@@ -76,13 +76,19 @@
 }
 
 /* All good: a dot in the success tone, ringed so it reads on any shell. */
-.cp-header-status[data-state="ok"]::before {
+.cp-header-status[data-state="ok"]::before,
+.cp-header-status[data-state="unsaid"]::before {
   inline-size: 0.5rem;
   block-size: 0.5rem;
   border-radius: 50%;
   background: var(--cp-success-9);
   box-shadow: 0 0 0 2px oklch(from var(--cp-shell-ink) l c h / 60%);
   mask: none;
+}
+
+/* Nobody has said yet how the app is: the ring with nothing in it. */
+.cp-header-status[data-state="unsaid"]::before {
+  background: transparent;
 }
 
 @keyframes cp-status-breathe {
@@ -105,8 +111,18 @@
     padding-inline: 0;
   }
 
-  .cp-header-status > [data-part="detail"] {
+  .cp-header-status:not([data-link]) > [data-part="detail"] {
     display: none;
+  }
+
+  /* The words are out of sight, so the glyph says that the stream is down. */
+  .cp-header-status[data-link="lost"]::before {
+    inline-size: var(--cp-icon-ui);
+    block-size: var(--cp-icon-ui);
+    border-radius: 0;
+    background: currentcolor;
+    box-shadow: none;
+    mask: url("../icons/svg/wifi-off.svg") center / contain no-repeat;
   }
 }
 

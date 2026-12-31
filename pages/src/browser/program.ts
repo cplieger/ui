@@ -15,26 +15,34 @@ import { leavePage } from "@cplieger/ui/form";
 import { toast } from "@cplieger/ui/toast";
 import { installTooltips } from "@cplieger/ui/tooltip";
 
-import type { PagePlan, Plan } from "../plan.ts";
+import type { OwnName, PagePlan, Plan } from "../plan.ts";
 import { runnerOf } from "./acts.ts";
 import { addressesOf } from "./address.ts";
 import type { Behind, Door } from "./door.ts";
-import type { Answer } from "./calls.ts";
+import { hasReached, type Answer } from "./calls.ts";
 import { choicesBy } from "./choices.ts";
 import { frameOf } from "./frame.ts";
 import { still, type Live } from "./live.ts";
+import { lookOf } from "./look.ts";
+import { ownPage, type Own } from "./own.ts";
+import type { Waits } from "./own/needs.ts";
 import { pageOf, type Makers, type Page } from "./page.ts";
+import { plainOf } from "./plain.ts";
 import { fillIn, showOnce } from "./question.ts";
+import { signOf } from "./sign.ts";
 import { readsOf, type Depths } from "./reads.ts";
-import { senderOf, type Endpoint, type Watch } from "./send.ts";
+import { senderOf, type Endpoint, type Send, type Watch } from "./send.ts";
 import type { App } from "./shown.ts";
 import { teller, type Teller } from "./tell.ts";
+import { toolsOf } from "./tools.ts";
 
 export interface Program {
   readonly plan: Plan;
   /** Each call of the plan, by its name. */
   readonly endpoints: Readonly<Record<string, Endpoint>>;
   readonly makers: Makers;
+  /** What loads the pages that ui draws by itself. */
+  readonly own: Own;
   /** What keeps the lists right that the server speaks of, told to call the
    *  first of its two when somebody else may be there. All other calls, and all
    *  without it, are read at the start, after an act and when it is asked. */
@@ -56,8 +64,12 @@ const WORDS = {
 
 /** How often it is looked whether the app is shown again, in ms. */
 const HIDDEN_MS = 250;
+/** An answer that comes faster than this has no message that one waits, in ms. */
+const QUIET_MS = 400;
 /** How long a message stays that something can be taken back by, in ms. */
 const UNDO_MS = 10_000;
+/** How often what waits is looked for while no news come, in ms. */
+const PEEK_MS = 60_000;
 
 /** Fills `host` with the app, until `signal` ends, once somebody is there. */
 export function start(host: HTMLElement, program: Program, signal: AbortSignal): void {
@@ -66,14 +78,34 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   const messages = teller();
   /** Reads what the page shows once more. */
   let again: () => void = () => undefined;
-  /** Closes what stands over the page, and takes the messages away. */
+  /** The dialogs that stood over the page. They are away while nobody is signed
+   *  in, and come back for the same person, with what was typed and with a
+   *  secret that is shown once. */
+  const aside = new Set<HTMLDialogElement>();
+  /** Takes what stands over the page away, and the messages. */
   const quiet = (): void => {
     messages.clear();
     for (const dialog of document.querySelectorAll<HTMLDialogElement>(
       "dialog[open]:not(#app-failed)",
     )) {
+      aside.add(dialog);
+      dialog.remove();
+    }
+  };
+  const bringBack = (): void => {
+    for (const dialog of aside) {
+      dialog.open = false;
+      document.body.append(dialog);
+      dialog.showModal();
+    }
+    aside.clear();
+  };
+  /** Nobody comes back to them. */
+  const forget = (): void => {
+    for (const dialog of aside) {
       closeDialog(dialog);
     }
+    aside.clear();
   };
   const { name } = program.plan;
   /** The title of the page. While it is hidden, nobody reads what it is of. */
@@ -83,22 +115,36 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     document.title = shell.hidden ? name : text;
   };
   const watch: Watch = {
+    account: () => door?.account(),
     changed: () => {
-      door?.ask();
+      door?.other();
     },
   };
   const door = program.door?.({
     name,
     host,
+    ...(program.plan.home === true && {
+      home: (address: string) => {
+        location.replace(address);
+      },
+    }),
     hide: (isHidden) => {
       shell.hidden = isHidden;
       titled(title);
       if (isHidden) {
         quiet();
       } else {
-        watch.who = undefined;
+        bringBack();
         again();
       }
+    },
+    reload: () => {
+      forget();
+      location.reload();
+    },
+    leave: (address) => {
+      forget();
+      location.assign(address);
     },
     signal,
   });
@@ -119,6 +165,7 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   });
   signal.addEventListener("abort", () => {
     quiet();
+    forget();
     shell.remove();
   });
   if (door === undefined) {
@@ -135,10 +182,12 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
 
 /** The page that is open, with what the program keeps of it. */
 interface Shown {
-  readonly plan: PagePlan;
+  readonly name: string;
   readonly page: Page;
   readonly life: AbortController;
   readonly fresh: () => Promise<boolean>;
+  /** What the person may do can be something else now. */
+  readonly renewed?: () => void;
   /** The path of the thing it is about, as a text. */
   about: string;
   address: string;
@@ -170,15 +219,33 @@ function open(
   const live: Live = {
     show: (options) => (plan.calls[options.call]?.live === true ? lists : still).show(options),
   };
-  const { routes, placeOf, routeOf, href } = addressesOf(plan.pages);
+  // The router leaves in the address only what a page knows.
+  const came = { path: location.pathname, search: location.search };
+  let isTaken = false;
+  const { routes, placeOf, routeOf, href } = addressesOf(plan.pages, plan.own);
   const app: App = { words: plan.words, looks: plan.looks, href };
   installDialogs({ signal });
   installTooltips({ signal });
   installAnnouncer({ signal });
+  /** What the page is drawn into. What nobody may miss stands above it. */
+  const stage = el("div");
   const main = el("main", { className: "cp-main", id: "main", tabIndex: -1 });
   const home = homeOf(plan);
   const router = startRouter({ routes, confirmLeave: leavePage, signal });
-  const send = senderOf(plan.calls, program.endpoints, messages, watch, signal);
+  const sender = senderOf(plan.calls, program.endpoints, messages, watch, signal);
+  /** The server was away, and what the page shows is read again without anybody
+   *  asking for it. */
+  let isByItself = false;
+  const isSeen = (): boolean => !host.hidden && document.visibilityState === "visible";
+  const send: Send = async (call, args, how) => {
+    const isPassive = isByItself && plan.calls[call]?.reads === true;
+    const answer = await sender(call, args, { ...how, ...(isPassive && { passive: true }) });
+    const isCancelled = !answer.ok && answer.failure === "cancelled";
+    if (!isCancelled) {
+      sign.heard(hasReached(answer));
+    }
+    return answer;
+  };
 
   const choices = choicesBy(send);
 
@@ -222,13 +289,10 @@ function open(
       }),
     fillIn: (asking) => fillIn(asking, signal),
     showOnce: async (once) => {
-      // A sign-in that ends takes it away, and nobody could read it again.
-      do {
-        while (host.hidden && !signal.aborted) {
-          await new Promise((over) => setTimeout(over, HIDDEN_MS));
-        }
-        await showOnce(once, signal);
-      } while (host.hidden && !signal.aborted);
+      while (host.hidden && !signal.aborted) {
+        await new Promise((over) => setTimeout(over, HIDDEN_MS));
+      }
+      await showOnce(once, signal);
     },
     say: ({ kind, title, undo }) => {
       const back = (): void => {
@@ -257,8 +321,169 @@ function open(
     copy: (text) => navigator.clipboard.writeText(text),
   });
 
-  const frame = frameOf(plan, app, home, main, { live, send, signal });
+  /** For the calls that ui's own pages name by their address. */
+  const plain = (heard: (isReached: boolean) => void): ReturnType<typeof plainOf> =>
+    plainOf({ wire: plan.wire, door, fetchFn: program.fetchFn, heard });
+  /** Whether the server says its version. */
+  const reach = (path: string) => async (): Promise<boolean> => {
+    let isReached = false;
+    const ask = plain((is) => {
+      isReached = is;
+    })(path);
+    await ask({ method: "GET", path: "", passive: true, signal }).catch(() => undefined);
+    return isReached;
+  };
+  const sign = signOf({
+    plan,
+    app,
+    live,
+    // It hears by itself what comes of its own call.
+    send: sender,
+    reach: plan.version === undefined ? undefined : reach(plan.version),
+    again: async () => {
+      isByItself = true;
+      try {
+        await (host.hidden ? undefined : (shown?.fresh ?? around)());
+      } finally {
+        isByItself = false;
+      }
+    },
+    isSeen,
+    signal,
+  });
+  const look = lookOf(signal);
+  let isSigningOut = false;
+  const signOut = async (from: Door): Promise<void> => {
+    if (isSigningOut) {
+      return;
+    }
+    isSigningOut = true;
+    let left: Door | undefined;
+    try {
+      // What is typed stays until the server has said yes.
+      await leavePage("/sign-in", signal, async () => {
+        let waiting: ReturnType<Teller["tell"]> | undefined;
+        const quietly = setTimeout(() => {
+          waiting = messages.tell({ title: WORDS.waiting, busy: true });
+        }, QUIET_MS);
+        // Nobody types on while it is not known whether that is lost.
+        frame.root.inert = true;
+        const why = await from.signOut().finally(() => {
+          frame.root.inert = false;
+          clearTimeout(quietly);
+          waiting?.dismiss();
+        });
+        if (why !== undefined) {
+          messages.tell({ kind: "danger", title: why });
+          return false;
+        }
+        left = from;
+        return true;
+      });
+    } finally {
+      isSigningOut = false;
+    }
+    left?.gone({ reason: "signed-out" });
+  };
+  const tools = toolsOf({
+    sign: sign.tools,
+    look,
+    door,
+    signOut: () => {
+      if (door !== undefined) {
+        signOut(door).catch(reportError);
+      }
+    },
+    renewed: () => {
+      shown?.renewed?.();
+    },
+    signal,
+  });
+  const frame = frameOf(plan, app, home, main, { live, send, tools, signal });
+  main.append(sign.banner, stage);
   host.replaceChildren(frame.root);
+  const around = (): Promise<unknown> =>
+    Promise.all([
+      frame.now(),
+      sign.now(),
+      waits?.then(
+        ({ now }) => now(),
+        () => undefined,
+      ),
+    ]);
+
+  /** What waits for the person, for the numbers and for its page. */
+  const waitsIn = async (
+    { path, mute }: NonNullable<Plan["needs"]>,
+    file: NonNullable<Own["needs"]>,
+  ): Promise<Waits> => {
+    const { waitsOf } = await file();
+    let news: ReturnType<Live["show"]> | undefined;
+    /** The reading that the last news have begun. */
+    let last: Promise<unknown> | undefined;
+    const isLive = plan.calls["needs.list"]?.live === true;
+    const moved = (): void => {
+      last = made.now();
+      last.catch(reportError);
+    };
+    /** News that do not come any more are looked for. */
+    const listen = (its: AbortSignal): void => {
+      let isDeaf = false;
+      news = lists.show({
+        call: "needs.list",
+        // It is read for the news alone. What came is read once more by its page.
+        read: (reading) => send("needs.list", { limit: 1 }, { ...reading, passive: true }),
+        draw: moved,
+        clear: moved,
+        onState: ({ is }) => {
+          isDeaf = is === "behind";
+        },
+      });
+      const peek = (): void => {
+        if (isDeaf && isSeen()) {
+          moved();
+        }
+      };
+      const timer = setInterval(peek, PEEK_MS);
+      document.addEventListener("visibilitychange", peek, { signal: its });
+      its.addEventListener("abort", () => {
+        clearInterval(timer);
+        news?.stop();
+      });
+    };
+    const made: Waits = waitsOf({
+      plan,
+      app,
+      send: plain((isReached) => {
+        sign.heard(isReached);
+      })(path),
+      on: isLive
+        ? (_, its) => {
+            listen(its);
+          }
+        : undefined,
+      mayMute: () => {
+        const me = door?.person();
+        const { right } = mute ?? {};
+        return (
+          mute !== undefined &&
+          (right === undefined ||
+            door === undefined ||
+            me?.owner === true ||
+            me?.user.rights.some(({ name, counts }) => name === right && counts) === true)
+        );
+      },
+      signal,
+    });
+    return {
+      ...made,
+      now: async () => {
+        // They end with a sign-in, and begin again when they are asked for.
+        const came = await news?.now();
+        await (came?.ok === true ? last : made.now());
+      },
+    };
+  };
 
   /** How far each address was read, for whoever comes back to it. */
   const depths = new Map<string, Depths>();
@@ -276,11 +501,64 @@ function open(
     }
   };
 
+  const shownAs = (text: string, isReady: boolean): void => {
+    const title = `${text} · ${plan.name}`;
+    titled(title);
+    hear?.(title, isReady);
+  };
+
+  const waits = plan.needs && program.own.needs && waitsIn(plan.needs, program.own.needs);
+  waits
+    ?.then(({ count }) => {
+      count(({ waiting }) => {
+        sign.waits(waiting);
+        frame.waits(waiting);
+      }, signal);
+    })
+    .catch(reportError);
+
+  const makeOwn = (name: OwnName): Shown => {
+    const life = new AbortController();
+    const root = el("div");
+    stage.replaceChildren(root);
+    const page = ownPage(root, name, {
+      name: plan.name,
+      version: plan.version,
+      look,
+      door,
+      own: program.own,
+      waits,
+      arrived: () => {
+        // They are for the page the window came to, as long as it is there.
+        const isHere = !isTaken && location.pathname === came.path;
+        isTaken = true;
+        return isHere ? came.search : undefined;
+      },
+      query: (section, params, isInPlace) => {
+        const here = placeOf(router.current.value.route);
+        if (here?.page === name && here.path["section"] === section) {
+          const terms = Object.fromEntries(
+            Object.keys(here.terms).map((term) => [term, params.get(term)]),
+          );
+          router.go(routeOf({ ...here, terms }), { replace: isInPlace }).catch(reportError);
+        }
+      },
+      titled: shownAs,
+      signal: AbortSignal.any([signal, life.signal]),
+    });
+    const fresh = async (): Promise<boolean> => {
+      page.again();
+      await around();
+      return true;
+    };
+    return { name, page, life, fresh, renewed: page.renewed, about: "", address: "" };
+  };
+
   const make = (next: PagePlan): Shown => {
     const life = new AbortController();
     const own = AbortSignal.any([signal, life.signal]);
     const root = el("div");
-    main.replaceChildren(root);
+    stage.replaceChildren(root);
     let fresh: Shown["fresh"] = () => Promise.resolve(true);
     const page = pageOf(root, next, {
       app,
@@ -290,7 +568,7 @@ function open(
       reads: (changed, moved) => {
         const reads = readsOf(next, { app, live, send, changed, moved, signal: own });
         fresh = async () => {
-          const [hasCome] = await Promise.all([reads.now(), frame.now()]);
+          const [hasCome] = await Promise.all([reads.now(), around()]);
           return hasCome;
         };
         return reads;
@@ -301,24 +579,22 @@ function open(
           router.go(routeOf({ ...here, terms }), { replace: !isNewStep }).catch(reportError);
         }
       },
-      titled: (text, isReady) => {
-        const title = `${text} · ${plan.name}`;
-        titled(title);
-        hear?.(title, isReady);
-      },
+      titled: shownAs,
       signal: own,
     });
-    return { plan: next, page, life, fresh, about: "", address: "" };
+    return { name: next.page, page, life, fresh, about: "", address: "" };
   };
 
   const end = effect(() => {
     const { route, cause } = router.current.value;
     const place = placeOf(route);
+    const mine = plan.own.find((name) => name === place?.page);
     const next = plan.pages.find(({ page }) => page === place?.page);
     if (shown !== undefined) {
       depths.set(shown.address, shown.page.depths());
     }
-    if (place === undefined || next === undefined) {
+    const page = next ?? mine;
+    if (place === undefined || page === undefined) {
       shown?.life.abort();
       shown = undefined;
       if (home !== undefined && "path" in route && route.path === "/") {
@@ -328,17 +604,19 @@ function open(
         return;
       }
       const root = el("div", { className: "cp-stack" }, el("h1", { tabIndex: -1 }, WORDS.nowhere));
-      main.replaceChildren(root);
+      stage.replaceChildren(root);
       const title = `${WORDS.nowhere} · ${plan.name}`;
       router.shown({ root, title });
       titled(title);
       return;
     }
-    if (shown?.plan !== next) {
+    isTaken ||= mine === undefined;
+    if (shown?.name !== place.page) {
       shown?.life.abort();
-      shown = make(next);
+      shown = typeof page === "string" ? makeOwn(page) : make(page);
     }
-    const about = JSON.stringify(place.path);
+    // The settings stay one page, and look after the focus in it themselves.
+    const about = mine ?? JSON.stringify(place.path);
     const inPlace = shown.about === about;
     // Whoever comes back finds the same rows and the same place, so the place
     // is given back once the rows are there.
@@ -362,7 +640,7 @@ function open(
   });
   signal.addEventListener("abort", end);
   return () => {
-    (shown?.fresh ?? frame.now)().catch(reportError);
+    (shown?.fresh ?? around)().catch(reportError);
   };
 }
 

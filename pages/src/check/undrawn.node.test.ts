@@ -23,14 +23,6 @@ describe("what is not drawn yet", () => {
     expect(said(name).waits).toEqual([]);
   });
 
-  it("has no home in an app where people sign in", () => {
-    const { waits } = said("tasks", (app) => {
-      app.app.home = "@cplieger/moon/page";
-      app.api.paths["/api/auth/state"] = { get: { operationId: "auth.state" } };
-    });
-    expect(waits).toContain("app.json /home: a home in an app with accounts cannot be drawn yet");
-  });
-
   it("tells what is left out without harm", () => {
     expect(said("films").notes).toEqual(
       expect.arrayContaining(["pages/entry.json /stands: it opens as a whole page for now"]),
@@ -109,16 +101,11 @@ describe("what is not drawn yet", () => {
     expect(waits).toEqual([]);
   });
 
-  it("names a way to a page of ui, from the menu, a head and a page", () => {
+  it("names no way to a page of ui, which is drawn", () => {
     const { waits } = said("tasks", (app) => {
-      app.pages["task"].pieces.needs.go = { page: "settings" };
+      app.pages["task"].pieces.needs.go = { page: "settings", with: { section: { is: "about" } } };
       app.pages["task"].pieces.head.back = { page: "settings" };
-      app.app.menu.push({ page: "settings", icon: "settings" });
     });
-    expect(waits).toEqual([
-      expect.stringMatching(/^app\.json \/menu\/\d: "settings" is a page of ui/),
-      "pages/task.json /pieces/head/back",
-      "pages/task.json /pieces/needs/go",
-    ]);
+    expect(waits).toEqual([]);
   });
 });

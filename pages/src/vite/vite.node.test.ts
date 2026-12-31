@@ -60,6 +60,15 @@ const change = (root: string, path: string, from: string, to: string): void => {
   }
   write(root, path, text.replace(from, to));
 };
+/** People sign in to the app. */
+const withAccounts = (root: string): void => {
+  change(
+    root,
+    "openapi.json",
+    '"paths": {',
+    '"paths": { "/api/auth/state": { "get": { "operationId": "auth.state" } },',
+  );
+};
 const packageIn = (root: string, name: string, files: Record<string, string>): void => {
   const all = {
     "package.json": JSON.stringify({ name, version: "2.1.0", main: "index.js" }),
@@ -192,6 +201,8 @@ describe("a built app", () => {
       ["app", "style"],
     ]);
     expect(list.pages).toEqual([
+      { name: "$settings", pattern: "/settings/{section}", shell: "index.html" },
+      { name: "$settings$", pattern: "/settings", shell: "index.html" },
       { name: "film", pattern: "/films/{id}", shell: "index.html" },
       { name: "films", pattern: "/films", shell: "index.html" },
       { name: "films$", pattern: "/{$}", shell: "index.html" },
@@ -204,7 +215,17 @@ describe("a built app", () => {
     expect(script).not.toContain("films.hide");
     // The classes of the facts, which a page has, and of the figures, which none has.
     expect(script).toContain("cp-facts");
-    expect(script).not.toMatch(/\bcp-figure\b/u);
+    expect(script).not.toMatch(/["'`]cp-figure["'`]/u);
+  });
+
+  it("leaves the settings, and the account an app does not have, out of its script", () => {
+    const script = read(folder, pathOf(list, "module"));
+    expect(script).not.toContain("THIRD_PARTY_NOTICES");
+    const all = Object.keys(list.files)
+      .filter((path) => path.endsWith(".js"))
+      .map((path) => read(folder, path));
+    expect(all.filter((one) => one.includes("THIRD_PARTY_NOTICES"))).toHaveLength(1);
+    expect(all.filter((one) => one.includes("Sign out everywhere else"))).toEqual([]);
   });
 
   it("has ui's stylesheet whole, with its files beside it", () => {
@@ -213,10 +234,13 @@ describe("a built app", () => {
     expect(style).not.toContain("url(data:");
   });
 
-  it("has the drawing of each icon its menu names", () => {
+  it.each(["film", "monitor"])("has the drawing %s, of its menu or of the settings", (icon) => {
     const style = read(folder, pathOf(list, "style"));
     const [, file] =
-      /data-cp-icon="?film"?\]\)\s*\{\s*--cp-icon-image:\s*url\("?\/([^")]+)/u.exec(style) ?? [];
+      new RegExp(
+        `data-cp-icon="?${icon}"?\\]\\)\\s*\\{\\s*--cp-icon-image:\\s*url\\("?/([^")]+)`,
+        "u",
+      ).exec(style) ?? [];
     expect(Object.keys(list.files)).toContain(file);
   });
 
@@ -253,12 +277,7 @@ describe("a built app", () => {
   it("has the sign-in in front of it only where the app has accounts", async () => {
     expect(read(folder, pathOf(list, "module"))).not.toContain("cp-gate");
     const root = reel();
-    change(
-      root,
-      "openapi.json",
-      '"paths": {',
-      '"paths": { "/api/auth/state": { "get": { "operationId": "auth.state" } },',
-    );
+    withAccounts(root);
     const own = await built(root);
     expect(listIn(own).pages).toEqual(
       expect.arrayContaining([{ name: "$invite", pattern: "/invite", shell: "index.html" }]),
@@ -363,6 +382,8 @@ describe("a home that is a program", () => {
 
   it("stands at /, and the pages stay at theirs", () => {
     expect(list.pages).toEqual([
+      { name: "$settings", pattern: "/settings/{section}", shell: "index.html" },
+      { name: "$settings$", pattern: "/settings", shell: "index.html" },
       { name: "film", pattern: "/films/{id}", shell: "index.html" },
       { name: "films", pattern: "/films", shell: "index.html" },
       { name: "$home", pattern: "/{$}", shell: "home.html" },
@@ -396,7 +417,11 @@ describe("a home that is a program", () => {
   it("leaves the pages with the head they have without it", async () => {
     const alone = await built(reel());
     const headOf = (of: string): string =>
-      read(of, "index.html").replace(pathOf(listIn(of), "module"), "the pages' own script");
+      read(of, "index.html")
+        .replace(pathOf(listIn(of), "module"), "the pages' own script")
+        // Vite's own few lines for a part that is loaded later, which stand in
+        // the script itself while no other one needs them.
+        .replace(/\n[^\n]*"\/assets\/preload-helper-[^\n]*/u, "");
     expect(headOf(folder)).toBe(headOf(alone));
     const [style, without] = [folder, alone].map((of) => read(of, pathOf(listIn(of), "style")));
     expect(style).toBe(without);
@@ -407,6 +432,75 @@ describe("a home that is a program", () => {
     const notices = read(folder, "licenses/THIRD_PARTY_NOTICES.txt");
     expect(notices).toContain("@cplieger/moon 2.1.0: LICENSE\n=====");
     expect(notices).toContain("@cplieger/moon 2.1.0: fonts/LICENSE-moon\n=====");
+  });
+
+  it("gets the calls it names, and the sign-in only when somebody needs it", async () => {
+    const root = reel();
+    withHome(root, `{ "module": "@cplieger/moon/page.js", "calls": ["films"] }`, {
+      "page.js": `import "./page.css"; export const start = (root, options, server) => root.append(Object.keys(server.client).join(), server.account.ended);`,
+    });
+    withAccounts(root);
+    change(
+      root,
+      "openapi.json",
+      '"paths": {',
+      '"paths": { "/api/films/watch": { "get": { "operationId": "films.watch" } },',
+    );
+    write(
+      root,
+      "web/api/client.gen.ts",
+      `${read(root, "web/api/client.gen.ts")}
+export function filmsList(opts?: object) { return ["all films", opts]; }
+export function filmsGet(args: object, opts?: object) { return [args, opts]; }
+export function filmsWatchAddress(args: object, account: string | undefined) { return [args, account]; }
+export function tidesList(opts?: object) { return ["all tides", opts]; }
+`,
+    );
+    const own = await built(root);
+    const all = listIn(own);
+    const script = read(
+      own,
+      all.entries.find((one) => one.name === "home" && one.kind === "module")?.path ?? "",
+    );
+    expect(script).toMatch(/filmsList:(\w+)=>\w+\(\w+\.opts\(\1\)\)/u);
+    expect(script).toMatch(/filmsWatchAddress:(\w+)=>\w+\(\1,\w+\.account\(\)\)/u);
+    const scripts = Object.keys(all.files).filter((path) => path.endsWith(".js"));
+    expect(scripts.map((path) => read(own, path)).join("")).not.toContain("all tides");
+    expect(script).not.toContain("cp-wordmark");
+    expect(script).toMatch(/import\([`"']\.\/door-/u);
+  });
+
+  it("gets the live lists, also where it names no calls", async () => {
+    const root = reel();
+    withHome(root, `"@cplieger/moon/page.js"`, {
+      "page.js": `import "./page.css"; export const start = (root, options, server) => server.lists.show(root);`,
+    });
+    change(
+      root,
+      "openapi.json",
+      '"paths": {',
+      `"paths": { "/api/lists/live": { "get": { "operationId": "lists.live" } },
+        "/api/lists/now": { "get": { "operationId": "lists.now" } },`,
+    );
+    const own = await built(root);
+    const { path = "" } =
+      listIn(own).entries.find((one) => one.name === "home" && one.kind === "module") ?? {};
+    expect(read(own, path)).toContain("/api/lists/live");
+  });
+
+  it("can be all there is, in an app without described pages", async () => {
+    const root = reel();
+    for (const folder of ["pages", "words"]) {
+      rmSync(join(root, "web", folder), { recursive: true });
+    }
+    withHome(root, `"@cplieger/moon/page.js"`);
+    const app = JSON.parse(read(root, "web/app.json")) as Record<string, unknown>;
+    delete app["looks"];
+    delete app["errors"];
+    write(root, "web/app.json", JSON.stringify({ ...app, menu: [] }));
+    const pages = listIn(await built(root)).pages as readonly { readonly name: string }[];
+    expect(pages).toContainEqual({ name: "$home", pattern: "/{$}", shell: "home.html" });
+    expect(pages.filter(({ name }) => !name.startsWith("$"))).toEqual([]);
   });
 
   it("loads ahead what it imports from a script that the pages have too", async () => {
@@ -523,8 +617,8 @@ describe("a build is stopped by", () => {
       },
     ],
     [
-      "a page in the menu that nothing draws yet",
-      /\/menu\/0: "settings" .*cannot be drawn yet/u,
+      "a page of ui in the menu",
+      /\/menu\/0: "settings" stands at the end of the header by itself/u,
       (root) => {
         change(
           root,

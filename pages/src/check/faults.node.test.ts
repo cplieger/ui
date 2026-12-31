@@ -604,6 +604,32 @@ describe("a way to a page", () => {
   ]);
 });
 
+describe("the title of a page", () => {
+  named("tasks", "pages/tasks.json", [
+    ["has a word", (a) => delete a.words.pages.tasks.title, 'no word "pages.tasks.title"'],
+  ]);
+});
+
+describe("a way to a page of ui", () => {
+  named("tasks", "pages/task.json", [
+    [
+      "to a section that is not there",
+      (a) => (task(a).pieces.head.back = { page: "settings", with: { section: { is: "poeple" } } }),
+      'the settings have no section "poeple"',
+    ],
+    [
+      "with something it does not take",
+      (a) => (task(a).pieces.head.back = { page: "settings", with: { tab: { is: "about" } } }),
+      '"settings" takes no "tab"',
+    ],
+    [
+      "with search terms",
+      (a) => (task(a).pieces.head.back = { page: "settings", terms: "/filter" }),
+      '"settings" takes no search terms',
+    ],
+  ]);
+});
+
 describe("where a page stands", () => {
   named("reviews", "pages/pull.json", [
     [
@@ -625,11 +651,11 @@ describe("where a page stands", () => {
       (a) => (pull(a).stands.as = "drawer"),
       'no page stands as "drawer"',
     ],
-    ["as a part of a page of the app", (a) => (pull(a).stands.as = "part"), "ready pages"],
+    ["as a part of a page of the app", (a) => (pull(a).stands.as = "part"), "in the settings"],
     [
-      "beside a ready page of ui",
+      "beside a page of ui",
       (a) => (pull(a).stands = { in: "settings", as: "beside" }),
-      "ready pages",
+      "in the settings",
     ],
     ["at the address of another", (a) => (pull(a).at = "/"), "answers some of the same addresses"],
     ["at an address without its slash", (a) => (pull(a).at = "pull/:id"), "begins with /"],
@@ -640,11 +666,6 @@ describe("where a page stands", () => {
     ],
   ]);
   named("reviews", "pages/needs.json", [
-    [
-      "without the word for its title",
-      (a) => delete a.words.pages.needs.title,
-      'no word "pages.needs.title"',
-    ],
     [
       "with an act that nobody presses and nothing starts",
       (a) => (needs(a).acts = [{ call: "pulls.close", with: { id: { is: "1" } } }]),
@@ -798,6 +819,19 @@ describe("app.json", () => {
       "whose home gets another name than the app",
       (a) => (a.app.home = { module: "@cplieger/moon/page", with: { name: "Moon" } }),
       "the name of the app is given to the home by itself",
+    ],
+    [
+      "whose home makes calls that there are none of",
+      (a) => (a.app.home = { module: "@cplieger/moon/page", calls: ["films", "tides"] }),
+      'the API has no call of the area "tides"',
+    ],
+    [
+      "whose home makes a call that the client has no function for",
+      (a) => {
+        a.api.paths["/api/tides"] = { get: { operationId: "tides.list" } };
+        a.app.home = { module: "@cplieger/moon/page", calls: ["tides"] };
+      },
+      'the generated client has no function for "tides.list"',
     ],
     ["whose home names no module", (a) => (a.app.home = {}), 'a home needs "module"'],
     ["has a tone ui does not have", (a) => (a.app.looks.Band.broken.tone = "purple"), "no tone"],
@@ -1025,7 +1059,6 @@ describe("the name of the app", () => {
 describe("several faults", () => {
   it("are all named at once, sorted by their file", () => {
     const { faults } = checked("reviews", (a) => {
-      delete a.words.pages.needs.title;
       pull(a).pieces = [];
       items(a).colour = "red";
       items(a).row.end = "/nothing";
@@ -1034,11 +1067,9 @@ describe("several faults", () => {
     expect(faults.map((one) => `${one.file} ${one.at}`)).toEqual([
       "app.json /color",
       "app.json /looks/words",
-      "app.json /menu/0",
       "pages/needs.json /pieces/list",
       "pages/needs.json /pieces/list/colour",
       "pages/needs.json /pieces/list/row/end/0",
-      "pages/needs.json /title",
       "pages/pull.json /pieces",
     ]);
   });

@@ -9,7 +9,7 @@ import { actsOf } from "./acts.ts";
 import type { ApiCall } from "./api.ts";
 import type { ActFile, PageFile } from "./format.ts";
 import { list } from "./format.ts";
-import { fromAll, isReady, sayNoPage } from "./go.ts";
+import { fromAll, sayNoPage } from "./go.ts";
 import { pieceOf } from "./piece.ts";
 import { type Reads, readsOf } from "./reads.ts";
 import type { App, Scope } from "./scope.ts";
@@ -88,8 +88,8 @@ function standsOf(
   const pages = list(around);
   for (const name of pages) {
     sayNoPage(app, name, at, say);
-    if (isReady(name) !== (as === "part")) {
-      say(at, 'a page stands as "part" in one of ui\'s ready pages, and only there');
+    if ((name === "settings") !== (as === "part")) {
+      say(at, 'a page stands as "part" in the settings, and only there');
     }
   }
   // Opened by its address, it has the first of them around it.

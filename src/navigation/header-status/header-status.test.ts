@@ -334,6 +334,59 @@ describe("the stream", () => {
   });
 });
 
+describe("while nobody has said how the app is", () => {
+  const unsaid = (more: Partial<StatusModel> = {}) => model({ unsaid: "Looking…", ...more });
+
+  it("shows those words and not that all is good, and says nothing aloud", () => {
+    const { button, panel, status } = mount();
+    status.update(unsaid());
+    expect(button.dataset["state"]).toBe("unsaid");
+    expect(words(button)).toBe("Looking…");
+    expect(heading(panel)).toBe("Looking…");
+    expect(getComputedStyle(button, "::before").backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    status.update(model({ conditions: [problem("p")] }));
+    expect(words(button)).toBe("1 problem");
+    expect(said()).toBe("");
+    status.update(unsaid());
+    status.update(model({ conditions: [problem("p")] }));
+    expect(said()).toBe("");
+    status.update(model({ conditions: [problem("p"), problem("q")] }));
+    expect(said()).toBe("2 problems: q failed");
+    status.update(unsaid());
+    status.update(model({}));
+    expect(said()).toBe("All good");
+  });
+
+  it("reads Reconnecting… alone, and Offline after that", () => {
+    const { button, status } = mount();
+    status.update(unsaid());
+    status.connection("lost");
+    expect(words(button)).toBe("Reconnecting…");
+    expect(detail(button)).toBeUndefined();
+    vi.advanceTimersByTime(10_000);
+    expect(words(button)).toBe("Offline");
+    status.connection("live");
+    expect(words(button)).toBe("Looking…");
+  });
+
+  it("offers Retry, whose answer is said in the panel", () => {
+    const { panel, status } = mount();
+    const reconnect = vi.fn();
+    status.update(unsaid());
+    expect(panel.querySelector("[data-cp-retry]")).toBeNull();
+    status.update(unsaid({ reconnect }));
+    panel.querySelector<HTMLElement>("[data-cp-retry]")?.click();
+    expect(reconnect).toHaveBeenCalledOnce();
+    status.connection("lost");
+    vi.advanceTimersByTime(10_000);
+    status.connection("live");
+    expect(panelSaid(panel)).toBe("");
+    status.update(model({ reconnect }));
+    expect(panelSaid(panel)).toBe("All good");
+    expect(panel.querySelector("[data-cp-retry]")).toBeNull();
+  });
+});
+
 describe("what it says", () => {
   it("says nothing at the first update", () => {
     const { status } = mount();
@@ -418,6 +471,24 @@ describe("at compact width", () => {
     await expect
       .element(page.getByRole("button", { name: "1 problem", exact: true }))
       .toBeInTheDocument();
+  });
+
+  it("shows by its glyph that the stream is lost, and has it in its name", async () => {
+    const { button, status } = mount();
+    status.update(model({}));
+    await page.viewport(390, 800);
+    const glyph = (): string => getComputedStyle(button, "::before").maskImage;
+    expect(glyph()).toBe("none");
+    status.connection("lost");
+    const lost = glyph();
+    await expect
+      .element(page.getByRole("button", { name: /All good.*Reconnecting…/u }))
+      .toBeInTheDocument();
+    vi.advanceTimersByTime(10_000);
+    expect(button.dataset["state"]).toBe("offline");
+    expect(glyph()).toBe(lost);
+    status.connection("live");
+    expect(glyph()).toBe("none");
   });
 });
 

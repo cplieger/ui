@@ -21,11 +21,12 @@ export const joined = (things: readonly Thing[]): Thing =>
   things.every((one) => typeof one === "string") ? things.join("") : [things];
 
 /** `sentence` with what is shown at each name in `fill`, and the number that
- *  chooses the form in `numbers`. */
+ *  chooses the form in `numbers`. `missing` stands where there is neither. */
 export function say(
   sentence: string,
   fill: Readonly<Record<string, Thing>> = {},
   numbers: Readonly<Record<string, number>> = {},
+  missing?: Thing,
 ): Thing {
   let at = 0;
   const to = (sign: string): number => {
@@ -55,7 +56,7 @@ export function say(
       } else if (sign === "#" && n !== undefined) {
         things.push(sentence.slice(begun, at));
         at += 1;
-        put(number(n));
+        put(Number.isNaN(n) ? missing : number(n));
       } else {
         at += 1;
       }
@@ -69,11 +70,11 @@ export function say(
     const isPlain = to("}") < to(",");
     const name = upTo(Math.min(to("}"), to(",")));
     if (isPlain) {
-      return [fill[name]];
+      return [(Object.hasOwn(fill, name) ? fill[name] : undefined) ?? missing];
     }
     // The one kind of forms there is, "plural".
     upTo(to(","));
-    const n = numbers[name] ?? Number.NaN;
+    const n = (Object.hasOwn(numbers, name) ? numbers[name] : undefined) ?? Number.NaN;
     const forms = new Map<string, readonly Thing[]>();
     while (to("{") < to("}")) {
       forms.set(upTo(to("{")), text(n));

@@ -10,11 +10,17 @@ import {
   authCode,
   createAuthClient,
   type AuthClient,
+  type MeResponse,
   type Settled,
 } from "@cplieger/access";
 import { defineAction } from "@cplieger/reactive/actions";
 import { el } from "@cplieger/reactive/dom";
-import { accountChanged, createFetch, onAccountChanged } from "@cplieger/reactive/fetch";
+import {
+  accountChanged,
+  accountHintOf,
+  createFetch,
+  onAccountChanged,
+} from "@cplieger/reactive/fetch";
 import { codec } from "@cplieger/reactive/router";
 import {
   accountRunner,
@@ -24,11 +30,15 @@ import {
   mountSignIn,
   stepUp,
   trustedDevice,
+  type Runner,
+  type SignedOutReason,
   type TrustedDevice,
 } from "@cplieger/ui/account";
 
 import { PLACES } from "../plan.ts";
 import type { Answer } from "./calls.ts";
+import { keepOnlyFor } from "./kept.ts";
+import { naming } from "./naming.ts";
 
 export interface Door {
   /** The codes that say that nobody is signed in any more. */
@@ -37,9 +47,25 @@ export interface Door {
   admit(): Promise<void>;
   /** Asks who is there: the sign-in has ended, or another one began. */
   ask(): void;
+  /** The account of the person who was let in, as the server names it. */
+  account(): string | undefined;
+  /** Told that the server has named another account than the page was made for. */
+  other(): void;
   /** Sends by `send`, once more after a fresh sign-in where the server wants
    *  one. `undefined` where the person gave none, or a sentence why not. */
   confirm(send: (signal: AbortSignal) => Promise<Answer>): Promise<Answer | string | undefined>;
+  /** What the screens of access send with. */
+  readonly client: AuthClient;
+  readonly run: Runner;
+  /** Who was let in last, as the server said it last. */
+  person(): MeResponse | undefined;
+  /** Asks the server again how that person is called and what they may do. */
+  renew(): Promise<void>;
+  /** Signs this browser out, or answers why the person is still signed in. The
+   *  page is left by `gone` then. */
+  signOut(): Promise<string | undefined>;
+  /** Told that the sign-in is over, and why. */
+  readonly gone: (why: { readonly reason: SignedOutReason }) => void;
 }
 
 /** What the door needs of the app behind it. */
@@ -51,25 +77,46 @@ export interface Behind {
   readonly signal: AbortSignal;
   /** Another person is there: everything begins anew. */
   readonly reload?: () => void;
+  /** Goes to an address and leaves nothing of the page. */
+  readonly leave?: (address: string) => void;
+  /** Who was let in already, and their account as the server names it. */
+  readonly there?: { readonly me: MeResponse; readonly account: string | undefined };
+  /** Goes to the home at `/`, which the server answers with a shell of its own,
+   *  in place of the address there is. */
+  readonly home?: (address: string) => void;
 }
+
+/** What `me` may do, to be compared. */
+export const mayOf = (me: MeResponse | undefined): string =>
+  JSON.stringify([me?.owner, me?.single_user, me?.user.rights]);
+
+const isLost = (answer: Parameters<typeof authCode>[0]): boolean =>
+  AUTH_LOST_CODES.some((code) => code === authCode(answer));
 
 const WORDS = {
   unreachable: "The server cannot be reached.",
   retry: "Try again",
   recent: "This needs a recent sign-in.",
+  another: "Somebody else is signed in now.",
+  reload: "Reload",
+  out: "You are signed out.",
+  signIn: "Sign in",
+  stillIn: "You are still signed in, since the server gave no answer. Try again.",
+  refused: "You are still signed in, since the server refused to sign you out. Try again.",
 };
 
 /** The door of an app where access's calls lie below `path`, such as
  *  `/api/auth`. */
 export function doorOf(path: string) {
   const trusted = trustedDevice();
+  let own: Door | undefined;
   const client = createAuthClient({
     prefix: path,
     oidcPrefix: `${path}/oidc`,
-    fetch: createFetch({ redirect: "error" }),
+    fetch: naming(createFetch({ redirect: "error" }), () => own),
     trustedDevice: trusted.is,
   });
-  return (behind: Behind): Door => door(client, trusted, behind);
+  return (behind: Behind): Door => (own = door(client, trusted, behind));
 }
 
 /** @internal */
@@ -84,17 +131,29 @@ export function door(
     reload = () => {
       location.reload();
     },
+    leave = (address) => {
+      location.assign(address);
+    },
+    there,
+    home,
   }: Behind,
 ): Door {
   const run = accountRunner(defineAction);
   /** The person the app was shown to. */
-  let who: number | undefined;
+  let me = there?.me;
+  let account = there?.account;
+  /** Why nobody is signed in any more. */
+  let arrived: SignedOutReason = "session-ended";
   /** What stands in front of the app now. */
   let gate: { readonly root: HTMLElement; readonly life: AbortController } | undefined;
   /** A screen to sign in on stands there, with what was typed into it. */
   let isAsked = false;
   /** Only the newest question of who is there counts. */
   let looks = 0;
+  /** How many of them are on their way. */
+  let looking = 0;
+  /** The page is being left for good. */
+  let isLeft = false;
   let admitted: () => void = () => undefined;
 
   const close = (): void => {
@@ -125,6 +184,15 @@ export function door(
     fill(panel, AbortSignal.any([signal, life.signal]));
   };
 
+  const standWith = (words: string, label: string, run: () => void): void => {
+    stand((panel) => {
+      panel.append(
+        el("p", { role: "alert" }, words),
+        el("button", { type: "button", className: "cp-button", onclick: run }, label),
+      );
+    });
+  };
+
   const screen = async (nth: number): Promise<void> => {
     const state = await client.state();
     if (signal.aborted || nth !== looks) {
@@ -150,7 +218,7 @@ export function door(
           ...every,
           onSignedIn,
           ...(state.ok && { state: state.data }),
-          ...(who !== undefined && { arrived: "session-ended" }),
+          ...(me !== undefined && { arrived }),
           ...(!isPlace(place) && { next: place + location.search }),
         });
       }
@@ -161,42 +229,71 @@ export function door(
   const look = async (): Promise<void> => {
     looks += 1;
     const nth = looks;
-    const me = await client.me();
+    looking += 1;
+    const now = await client.me().finally(() => {
+      looking -= 1;
+    });
     if (signal.aborted || nth !== looks) {
       return;
     }
-    if (me.ok) {
-      const { id } = me.data.user;
-      if (who !== undefined && who !== id) {
+    if (now.ok) {
+      if (me !== undefined && me.user.id !== now.data.user.id) {
+        // It stands there when a browser asks whether to leave, and one stays.
+        standWith(WORDS.another, WORDS.reload, reload);
         reload();
         return;
       }
-      who = id;
+      me = now.data;
+      account = accountHintOf(now.headers);
+      keepOnlyFor(account);
+      arrived = "session-ended";
+      const next = nextOf();
+      if (home && next !== undefined && new URL(next, location.origin).pathname === "/") {
+        home(next); // which loads another page, and this one is over
+        return;
+      }
       close();
-      leavePlace();
+      if (next !== undefined) {
+        history.replaceState(null, "", next);
+      }
       hide(false);
       admitted();
-    } else if (AUTH_LOST_CODES.some((code) => code === authCode(me))) {
+    } else if (isLost(now)) {
+      keepOnlyFor(undefined);
       if (!isAsked) {
         await screen(nth);
       }
     } else if (!isAsked) {
-      stand((panel) => {
-        panel.append(
-          el("p", { role: "alert" }, WORDS.unreachable),
-          el("button", { type: "button", className: "cp-button", onclick: ask }, WORDS.retry),
-        );
-      });
+      standWith(WORDS.unreachable, WORDS.retry, ask);
     }
   };
   function ask(): void {
-    if (who !== undefined) {
+    if (me !== undefined) {
       // Until it is known who is there, nobody sees what the last one did.
       hide(true);
     }
-    look().catch(reportError);
+    if (!isLeft) {
+      look().catch(reportError);
+    }
   }
 
+  const gone: Door["gone"] = ({ reason }) => {
+    arrived = reason;
+    isLeft = reason === "signed-out";
+    // Every tab finds out, this one first.
+    accountChanged();
+    if (isLeft) {
+      // Nothing of this person stays behind the sign-in, and no answer that is
+      // still on its way shows the page again.
+      looks += 1;
+      keepOnlyFor(undefined);
+      const go = (): void => {
+        leave(`/sign-in?arrived=${reason}`);
+      };
+      standWith(WORDS.out, WORDS.signIn, go);
+      go();
+    }
+  };
   const off = onAccountChanged(ask);
   signal.addEventListener("abort", () => {
     off();
@@ -210,6 +307,34 @@ export function door(
         ask();
       }),
     ask,
+    account: () => account,
+    other: () => {
+      if (looking === 0) {
+        ask();
+      }
+    },
+    client,
+    run,
+    person: () => me,
+    renew: async () => {
+      const now = await client.me();
+      if (now.ok && now.data.user.id === me?.user.id) {
+        me = now.data;
+      } else if (now.ok || isLost(now)) {
+        ask();
+      }
+    },
+    signOut: async () => {
+      const left = await client.logout();
+      if (left.ok || isLost(left)) {
+        return undefined;
+      }
+      if (left.code === "account_mismatch") {
+        ask();
+      }
+      return left.status === 0 ? WORDS.stillIn : WORDS.refused;
+    },
+    gone,
     confirm: async (send) => {
       let last: Answer | undefined;
       const answer = await stepUp(
@@ -229,13 +354,11 @@ export function door(
 
 const isPlace = (path: string): boolean => PLACES.some((place) => place === path);
 
-/** Goes from an address in front of the app to the one a person wanted. */
-function leavePlace(): void {
-  if (isPlace(location.pathname)) {
-    const next = new URLSearchParams(location.search).get("next") ?? "";
-    history.replaceState(null, "", codec.localPath().parse(next) ?? "/");
-  }
-}
+/** The address a person wanted, on one in front of the app. */
+const nextOf = (): string | undefined =>
+  isPlace(location.pathname)
+    ? (codec.localPath().parse(new URLSearchParams(location.search).get("next") ?? "") ?? "/")
+    : undefined;
 
 /** `answer` as access reads one: by its code and its reason. */
 function settled(answer: Answer): Settled<unknown> {

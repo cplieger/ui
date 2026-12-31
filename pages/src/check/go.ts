@@ -3,18 +3,32 @@
  * @module
  */
 
-import type { From, Go } from "../plan.ts";
+import type { From, Go, OwnName } from "../plan.ts";
 import type { GoFile, PageFile, Sources } from "./format.ts";
-import { READY } from "./pieces.ts";
 import { type App, type Here, namesUnder, type Scope, trim } from "./scope.ts";
 import { partsOf, sourceOf } from "./sources.ts";
 import type { Say } from "./shape.ts";
 
-export const isReady = (page: string): boolean => (READY as readonly string[]).includes(page);
+/** What can be given to a page of ui's own, for its address. */
+const TAKES: Readonly<Record<OwnName, readonly string[]>> = {
+  account: [],
+  needs: [],
+  settings: ["section", "item"],
+};
+
+/** The sections of the settings by their part of the address. */
+const sectionsOf = ({ own }: App): readonly string[] => [
+  "general",
+  ...(own.includes("account") ? ["people", "security"] : []),
+  "about",
+];
+
+export const isOwn = ({ own }: App, page: string): page is OwnName =>
+  (own as readonly string[]).includes(page);
 
 /** Says when the app has no page `name`. */
 export function sayNoPage(app: App, name: string, at: string, say: Say): void {
-  if (!app.pages.has(name) && !isReady(name)) {
+  if (!app.pages.has(name) && !isOwn(app, name)) {
     say(at, `the app has no page "${name}"`);
   }
 }
@@ -26,6 +40,22 @@ export function goOf(file: GoFile, here: Here, at: string, scope: Scope): Go {
   const { page: name, with: given = {}, terms } = file;
   sayNoPage(scope.app, name, at, scope.say);
   const page = scope.app.pages.get(name);
+  if (isOwn(scope.app, name)) {
+    for (const key of Object.keys(given).filter((one) => !TAKES[name].includes(one))) {
+      scope.say(`${at}/with/${key}`, `"${name}" takes no "${key}"`);
+    }
+    if (terms !== undefined) {
+      scope.say(`${at}/terms`, `"${name}" takes no search terms`);
+    }
+    const section = given["section"] as { readonly is?: unknown } | undefined;
+    const known = sectionsOf(scope.app);
+    if (typeof section?.is === "string" && !known.includes(section.is)) {
+      scope.say(
+        `${at}/with/section`,
+        `the settings have no section "${section.is}", only ${known.join(", ")}`,
+      );
+    }
+  }
   if (page !== undefined) {
     holdParts(page, given, at, scope);
     if (terms !== undefined) {

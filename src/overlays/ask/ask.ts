@@ -172,7 +172,7 @@ export function ask(
   current?.settle();
 
   const input = opts.input === true ? {} : opts.input;
-  const dialog = h("dialog", { class: "cp-dialog" });
+  const dialog = h("dialog", { class: "cp cp-dialog" });
   dialog.dataset["variant"] = "confirm";
   if (opts.tone === "danger") {
     dialog.dataset["tone"] = "danger";

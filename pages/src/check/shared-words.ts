@@ -1,6 +1,6 @@
 /**
  * shared-words.ts — the words that come with ui: a sentence for each code that
- * every app's API can answer, and the names of ui's ready pages. An app that
+ * every app's API can answer, and the names of the pages ui draws. An app that
  * has its own word under the same key keeps it.
  * @module
  */
@@ -71,11 +71,9 @@ const ERRORS = {
 };
 
 const TITLES = {
+  needs: "What waits for you",
   settings: "Settings",
-  jobs: "Jobs",
-  account: "Account",
-  notifications: "Notifications",
-  backup: "Backup",
+  account: "Account and security",
 };
 
 export const SHARED_WORDS: ReadonlyMap<string, string> = new Map([

@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { Fault, PagePlan, Plan } from "../plan.ts";
+import { type Fault, type PagePlan, type Plan, type OwnName } from "../plan.ts";
 import { type Address, addressesOf } from "./addresses.ts";
 import { type ApiDocument, readApi } from "./api.ts";
 import { againOf, looksOf, menuOf } from "./app.ts";
@@ -17,6 +17,8 @@ import type { AppFiles } from "./read-app.ts";
 import type { App } from "./scope.ts";
 import { fileOf, isObject, type Say } from "./shape.ts";
 import * as shapes from "./shapes.ts";
+import { needsOf, signOf, WAITS } from "./sign.ts";
+import { partsOf } from "./sources.ts";
 import { sayUndrawn } from "./undrawn.ts";
 import { readWords } from "./words.ts";
 
@@ -60,11 +62,31 @@ export function check(files: AppFiles): {
     return { faults: all() };
   }
   const file = files.app as AppFile;
+  const pathOf = (name: string): string | undefined =>
+    Object.entries(document.paths).find(([, calls]) => calls["get"]?.operationId === name)?.[0];
+  // access and httpwire name their calls alike in every app.
+  const accounts = pathOf("auth.state")?.replace(/\/state$/u, "");
+  const version = pathOf("document.version");
+  const written = pagesOf(files.pages, sayIn);
+  const waits = pathOf(WAITS);
+  // A page of the app that shows what waits stands in the place of ui's.
+  const theirs = [...written].find(
+    ([, page]) =>
+      page?.at !== undefined &&
+      !partsOf(page.at).some(({ needed }) => needed) &&
+      Object.values(page.data ?? {}).some(({ call }) => call === WAITS),
+  )?.[0];
+  const own: readonly OwnName[] = [
+    ...(accounts === undefined ? [] : (["account"] as const)),
+    ...(waits === undefined || theirs !== undefined ? [] : (["needs"] as const)),
+    "settings",
+  ];
   const app: App = {
     api: readApi(document),
     client: readClient(files.client),
     words: readWords(files.words, sayIn(WORDS)),
-    pages: pagesOf(files.pages, sayIn),
+    pages: written,
+    own,
     looks: file.looks ?? {},
     calls: new Map(),
     codes: new Set(),
@@ -91,27 +113,42 @@ export function check(files: AppFiles): {
     );
   }
 
+  for (const name of own) {
+    if (app.pages.has(name)) {
+      sayIn(fileOf(name))("/page", `"${name}" is the name of a page that ui draws in every app`);
+    }
+  }
   const pages: PagePlan[] = [];
   for (const [name, page] of app.pages) {
     if (page !== undefined) {
       pages.push(pageOf(page, app, sayIn(fileOf(name))));
     }
   }
-  const pathOf = (name: string): string | undefined =>
-    Object.entries(document.paths).find(([, calls]) => calls["get"]?.operationId === name)?.[0];
-  // access and httpwire name their calls alike in every app.
-  const accounts = pathOf("auth.state")?.replace(/\/state$/u, "");
   const [live, now] = [pathOf("lists.live"), pathOf("lists.now")];
-  const home = homeOf(file.home, sayApp);
+  const home = homeOf(
+    file.home,
+    Object.values(document.paths).flatMap((calls) =>
+      Object.values(calls).flatMap(({ operationId }) => operationId ?? []),
+    ),
+    app.client.functions,
+    sayApp,
+  );
+  const sign = signOf(file.conditions ?? {}, app, sayApp);
+  const needs = waits === undefined ? undefined : needsOf(waits, theirs, app, sayApp);
   const plan: Plan = {
     name: file.name,
     ...(home !== undefined && { home: true }),
     ...(accounts !== undefined && { accounts }),
     ...(live !== undefined && now !== undefined && { lists: { live, now } }),
+    wire: app.api.version,
+    ...(needs !== undefined && { needs }),
+    own,
+    ...(version !== undefined && { version }),
     menu: menuOf(file.menu, app, sayApp),
     pages,
     calls: Object.fromEntries(app.calls),
     looks: looksOf(app, sayApp),
+    ...sign,
     again: againOf(file.errors ?? {}, app, sayApp),
     words: app.words.used(),
   };
@@ -122,6 +159,11 @@ export function check(files: AppFiles): {
   const addresses = addressesOf(plan, Object.keys(document.paths), (page, why) => {
     sayIn(fileOf(page))("/at", why);
   });
+  for (const name of own) {
+    if (Object.keys(document.paths).some((path) => path.split("/")[1] === name)) {
+      sayApp("", `the API answers below /${name}, where a page stands that ui draws in every app`);
+    }
+  }
   sayUndrawn(plan, sayIn);
   const faults = all();
   return faults.every((fault) => fault.note)

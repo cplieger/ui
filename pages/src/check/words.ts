@@ -19,6 +19,10 @@ export interface Words {
   /** The key under which each value of a fixed list has its word: `own`, where
    *  one of them has a word there, else the list's. */
   readonly needValues: (type: Type, own: string, at: string, say: Say) => string;
+  /** The names that the word `key` has. */
+  readonly namesOf: (key: string) => readonly string[];
+  /** The last parts of the app's own keys that stand right below `part`. */
+  readonly under: (part: string) => readonly string[];
   /** Every word that was needed, by its key. */
   readonly used: () => Readonly<Record<string, string>>;
   /** Says which words of the app nobody needed. */
@@ -107,6 +111,12 @@ export function readWords(file: unknown, say: Say): Words {
     counted: (key) =>
       [...(names.get(key) ?? [])].flatMap(([name, isCounted]) => (isCounted ? [name] : [])),
     needValues,
+    namesOf: (key) => [...(names.get(key)?.keys() ?? [])],
+    under: (part) =>
+      [...own.keys()].flatMap((key) => {
+        const last = key.slice(part.length + 1);
+        return key.startsWith(`${part}.`) && !last.includes(".") ? [last] : [];
+      }),
     used: () => Object.fromEntries([...used].sort(([a], [b]) => (a < b ? -1 : 1))),
     sayLeftOver: (sayHere) => {
       for (const [key, { at }] of own) {

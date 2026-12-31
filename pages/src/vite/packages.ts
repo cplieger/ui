@@ -9,7 +9,7 @@ import { isAbsolute, join } from "node:path";
 import { normalizePath, type Rolldown } from "vite";
 
 const MODULES = "/node_modules/";
-const OURS = "@cplieger/";
+const OURS = /^@(?:cplieger|escarcelle)\//u;
 
 export interface Package {
   readonly name: string;
@@ -67,9 +67,9 @@ export function ownOnly(
     if (name === undefined && !file.startsWith(`${root}/`)) {
       throw new Error(`${by} imports ${file}, which is outside of the app`);
     }
-    if (name?.startsWith(OURS) === false) {
+    if (name !== undefined && !OURS.test(name)) {
       throw new Error(
-        `${by} imports the package "${name}", and only those of ${OURS}* may be used`,
+        `${by} imports the package "${name}", and only those of @cplieger/* and @escarcelle/* may be used`,
       );
     }
   }

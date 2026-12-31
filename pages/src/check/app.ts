@@ -7,7 +7,7 @@
 import type { Plan } from "../plan.ts";
 import { argsOf } from "./args.ts";
 import type { AppFile, MenuFile } from "./format.ts";
-import { isReady, sayNoPage } from "./go.ts";
+import { isOwn, sayNoPage } from "./go.ts";
 import type { App, Scope } from "./scope.ts";
 import { trim, useRead } from "./scope.ts";
 import type { Say } from "./shape.ts";
@@ -21,9 +21,13 @@ export const menuOf = (files: readonly MenuFile[], app: App, say: Say): Plan["me
 
 function entryOf(file: MenuFile, app: App, at: string, say: Say): Entry {
   const { page: name, icon, words = `${name}.title`, count } = file;
+  // What waits has its number in the menu, where an app wants it there.
+  if (isOwn(app, name) && name !== "needs") {
+    say(at, `"${name}" stands at the end of the header by itself, so no menu names it`);
+  }
   sayNoPage(app, name, at, say);
   const page = app.pages.get(name);
-  if (page !== undefined && !isReady(name)) {
+  if (page !== undefined) {
     const needed = page.at === undefined ? undefined : partsOf(page.at).find((one) => one.needed);
     if (page.at === undefined || needed !== undefined) {
       const why = needed === undefined ? "has no address" : `needs "${needed.name}"`;

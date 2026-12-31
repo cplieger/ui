@@ -62,6 +62,9 @@ export interface SecurityScreen {
   /** Reads the security log's page again, as `mountSecurityLog`'s
    *  `refresh` does. */
   refreshLog(): Promise<void>;
+  /** Puts the focus where a password is changed or a passkey is added, once
+   *  the screen is drawn: for an address that a password manager opens. */
+  open(what: "password" | "passkeys"): Promise<void>;
 }
 
 /** What every section of the screen shares. */
@@ -290,7 +293,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
     }
     const me = got.data;
     const webauthn = support.webauthn && passkeysWork("get");
-    if (has("passkeys") && webauthn) {
+    if (has("passkeys") && state.data.passkeys && webauthn) {
       void sendSignals(client);
     }
     const c: Ctx = {
@@ -346,6 +349,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
           search: options.search ?? location.search,
           user: everyone ? undefined : me.user.id,
           viewer: me.user.id,
+          single: me.single_user,
           rights: rights.data,
           life,
           over: (r) => x.over(r),
@@ -417,6 +421,21 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
     },
     refreshLog: async () => {
       await logView?.refresh();
+    },
+    open: async (what) => {
+      while (loading !== undefined) {
+        await loading;
+      }
+      const methodsNow = account.drawn()?.me.methods;
+      if (methodsNow !== undefined) {
+        await refresh(
+          what === "passkeys"
+            ? "passkey-add"
+            : methodsNow.password
+              ? "password-change"
+              : "password-set",
+        );
+      }
     },
   };
 }

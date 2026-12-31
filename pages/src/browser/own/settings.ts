@@ -1,0 +1,188 @@
+/**
+ * settings.ts — the settings, one section for each address: how the app looks
+ * in this browser, who may come in, and what the app is.
+ * @module
+ */
+
+import { el } from "@cplieger/reactive/dom";
+import { settings as settingsOf, type OwnSection } from "@cplieger/ui/settings";
+import { viewTransition } from "@cplieger/ui/view-transition";
+
+import { lostIn, type OwnMaker, type OwnSite } from "../own.ts";
+import type { Section } from "./account.ts";
+
+const WORDS = {
+  theme: "Theme",
+  system: (isDark: boolean) => `System (now ${isDark ? "dark" : "light"})`,
+  light: "Light",
+  dark: "Dark",
+  version: (name: string, version: string) => `${name}, version ${version}`,
+  licences: "The licences of what it is built with",
+  missing: "There is no such page in the settings, or you may not see it.",
+};
+const LICENCES = "/licenses/THIRD_PARTY_NOTICES.txt";
+
+/** A section's place in the address: `media_servers` stands at `media-servers`. */
+const segmentOf = (section: string): string => section.replaceAll("_", "-");
+const sectionOf = (segment: string): string => segment.replaceAll("-", "_");
+
+export const settings: OwnMaker = (host, site) => {
+  const { door, own, signal } = site;
+  const me = door?.person();
+  const rest = own.account;
+  const manages =
+    me?.single_user === false &&
+    (me.owner || me.user.rights.some(({ name, counts }) => name === "users" && counts));
+  /** Those of access that somebody has opened. */
+  const opened = new Map<string, Section>();
+  const ofAccess = (
+    name: "people" | "security",
+    label: string,
+    terms: readonly string[],
+  ): readonly OwnSection[] =>
+    manages && rest !== undefined && door !== undefined
+      ? [
+          {
+            name,
+            label,
+            terms,
+            open: async (box, at) => {
+              const all = await rest().catch((error: unknown) => {
+                reportError(error);
+                return undefined;
+              });
+              if (at.signal.aborted) {
+                return undefined;
+              }
+              if (all === undefined) {
+                lostIn(box);
+                return undefined;
+              }
+              const section = all[name](box, site, door, at.signal);
+              opened.set(name, section);
+              return { changed: section.again };
+            },
+          },
+        ]
+      : [];
+  const sections: readonly OwnSection[] = [
+    {
+      name: "general",
+      label: "General",
+      terms: [WORDS.theme, "System", WORDS.light, WORDS.dark],
+      open: (box) => {
+        box.append(themeOf(site));
+        return {
+          point: () => {
+            box.querySelector<HTMLElement>("input:checked")?.focus();
+          },
+        };
+      },
+    },
+    ...ofAccess("people", "People", ["Users", "Permissions", "Invites", "API keys"]),
+    ...ofAccess("security", "Security", ["Single sign-on", "Security log"]),
+    {
+      name: "about",
+      label: "About",
+      terms: ["Version", "Licences"],
+      open: (box) => {
+        box.append(aboutOf(site));
+        return undefined;
+      },
+    },
+  ];
+  const page = settingsOf(host, {
+    sections,
+    href: ({ section, item }) =>
+      `/settings/${segmentOf(section)}${item === undefined ? "" : `?item=${encodeURIComponent(item)}`}`,
+    words: { missing: WORDS.missing },
+    signal,
+  });
+  return {
+    go: ({ section }, terms) => {
+      const { item } = terms;
+      const name = section === undefined ? undefined : sectionOf(section);
+      page.show({
+        ...(name !== undefined && { section: name }),
+        ...(typeof item === "string" && { item }),
+      });
+      // The section's own link has none of the filters that were set in it.
+      const set = Object.entries(terms).filter(([, value]) => typeof value === "string");
+      opened.get(name ?? "")?.show(String(new URLSearchParams(set as [string, string][])));
+      return sections.find((one) => one.name === name)?.label;
+    },
+    again: () => {
+      for (const { again } of opened.values()) {
+        again();
+      }
+    },
+  };
+};
+
+function themeOf({ look: { theme, follow }, signal }: OwnSite): HTMLElement {
+  const id = "app-theme";
+  const choices = (["system", "light", "dark"] as const).map((choice) => {
+    const radio = el("input", { type: "radio", name: id, value: choice }) as HTMLInputElement;
+    const words = el("span", {}, choice === "system" ? "" : WORDS[choice]);
+    const icon = { system: "monitor", light: "sun", dark: "moon" }[choice];
+    const label = el(
+      "label",
+      {},
+      radio,
+      el("span", { className: "cp-icon", "data-cp-icon": icon, "aria-hidden": "true" }),
+      words,
+    );
+    radio.addEventListener("change", () => {
+      viewTransition(
+        () => {
+          theme.set(choice);
+        },
+        { from: label },
+      ).catch(reportError);
+    });
+    return { choice, radio, words, label };
+  });
+  follow(() => {
+    for (const { choice, radio, words } of choices) {
+      radio.checked = theme.get() === choice;
+      if (choice === "system") {
+        words.textContent = WORDS.system(theme.getSystem() === "dark");
+      }
+    }
+  }, signal);
+  return el(
+    "div",
+    { className: "cp-panel" },
+    el(
+      "div",
+      { className: "cp-setting" },
+      el("div", {}, el("span", { className: "cp-label", id }, WORDS.theme)),
+      el(
+        "div",
+        { className: "cp-segmented", role: "radiogroup", "aria-labelledby": id },
+        ...choices.map(({ label }) => label),
+      ),
+    ),
+  );
+}
+
+function aboutOf({ name, version: path, signal }: OwnSite): HTMLElement {
+  const says = el("p", {}, name);
+  const read = async (from: string): Promise<void> => {
+    const answer = await fetch(from, { signal });
+    const said = (await answer.json()) as { readonly app?: unknown };
+    if (answer.ok && typeof said.app === "string" && said.app !== "") {
+      says.textContent = WORDS.version(name, said.app);
+    }
+  };
+  if (path !== undefined) {
+    // Without it the name stands there alone, which is no fault to tell anybody.
+    read(path).catch(() => undefined);
+  }
+  return el(
+    "div",
+    { className: "cp-stack" },
+    says,
+    el("p", {}, el("a", { href: LICENCES, target: "_blank", rel: "noopener" }, WORDS.licences)),
+  );
+}
