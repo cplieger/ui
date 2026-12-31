@@ -21,9 +21,8 @@ const WORDS = {
   about: "The app does this without asking, and nobody can take it back.",
   /** What waits, such as "deletes nothing by age or number". */
   waiting: (what: string) => `Somebody has to look at this first. Until then the app ${what}.`,
-  /** A yes gives no day to think it over, so it says what is gone. */
-  deletes: "By tomorrow this deletes {count}.",
-  deletesSince: "By tomorrow this deletes {count}, the oldest from {oldest_at}.",
+  deletes: "A day after your yes this deletes {count}.",
+  deletesSince: "A day after your yes this deletes {count}, the oldest from {oldest_at}.",
   deletesNone: "Nothing is old enough yet.",
   invalid: "This version does not take the stored value. Save another one, or it goes on waiting.",
   /** Of a section without a form here, whose fields have only their names. */
@@ -33,6 +32,7 @@ const WORDS = {
   right: "These are right",
   owner: "Ask the owner of the app to look at it.",
   thanks: "From now on the app goes by these settings.",
+  spared: (time: string) => `Nothing is deleted before tomorrow, ${time}.`,
   faster: "Somebody has changed one of these meanwhile. Look at them again.",
   failed: "This cannot be read right now.",
   again: "Try again",
@@ -46,6 +46,9 @@ const EFFECTS: Readonly<Record<string, { readonly title: string; readonly waits:
   shares: { title: "It shares", waits: "shares nothing" },
   starts: { title: "It starts", waits: "starts nothing that changes something elsewhere" },
 };
+
+/** How long the app deletes nothing after a yes, in ms: storewire's `SpareTime`. */
+const SPARE_MS = 86_400_000;
 
 interface ConfirmSite {
   readonly site: SectionsSite;
@@ -100,6 +103,8 @@ export function confirmIn(
   let drawn: string | undefined;
   /** The tag it was read under. */
   let tag: string | undefined;
+  /** What the app leaves alone until somebody says yes. */
+  let waits: readonly string[] = [];
 
   const button = (label: string, run: () => Promise<void>, look = "primary"): HTMLElement => {
     const one = el(
@@ -122,6 +127,8 @@ export function confirmIn(
   };
   const confirm = async (): Promise<void> => {
     const account = site.account();
+    // Of the press: the server counts from a moment after it.
+    const until = new Date(Date.now() + SPARE_MS);
     const answer = await site.send(
       "settings.confirm",
       { ifMatch: tag },
@@ -132,9 +139,12 @@ export function confirmIn(
     }
     const { code } = answer as { readonly code?: string };
     may &&= code !== "right_missing";
+    const spared = waits.includes("deletes")
+      ? ` ${WORDS.spared(until.toLocaleTimeString(undefined, { timeStyle: "short" }))}`
+      : "";
     await read();
     said.textContent = answer.ok
-      ? WORDS.thanks
+      ? WORDS.thanks + spared
       : code === "stale_version"
         ? WORDS.faster
         : (site.words[`errors.${code ?? ""}`] ?? WORDS.failed);
@@ -146,7 +156,7 @@ export function confirmIn(
   /** One for as long as the section stands, so a press outlives what is drawn anew. */
   const yes = button(WORDS.right, confirm);
   const draw = (state: unknown, lines: readonly Line[]): void => {
-    const waits = at(state, "/confirmed") === false ? textsOf(at(state, "/waits")) : [];
+    waits = at(state, "/confirmed") === false ? textsOf(at(state, "/waits")) : [];
     const now = at(state, "/tag");
     tag = typeof now === "string" ? now : undefined;
     const isMine = may && tag !== undefined;

@@ -1,7 +1,16 @@
 // "What it does by itself" in the settings, over a server that waits until somebody
 // has said that its settings are right.
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
-import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import { page } from "vitest/browser";
 
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
@@ -207,13 +216,23 @@ describe("what the app does by itself", () => {
 
   test("goes on once somebody has said that these are right, by the values they saw", async () => {
     await open();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    vi.setSystemTime(new Date(2026, 11, 31, 19, 50));
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    held = promise;
     await press();
+    // An answer that takes long gives nobody more time than the server does.
+    vi.setSystemTime(new Date(2026, 11, 31, 19, 58));
+    resolve(undefined);
     await until(() => {
       expect(shown().querySelector(".cp-notice")).toBeNull();
     });
     expect(tags).toEqual(["t1"]);
-    expect(shown().querySelector("[role=status]")?.textContent).toBe(
-      "From now on the app goes by these settings.",
+    expect(shown().querySelector("[role=status]")?.textContent).toMatch(
+      /^From now on the app goes by these settings\. Nothing is deleted before tomorrow, (?:19|7):50(?:\sPM)?\.$/u,
     );
     expect(document.activeElement).toBe(shown().querySelector("[role=status]"));
     // The list stays, to be looked at whenever somebody wants to know it.
@@ -253,7 +272,9 @@ describe("what the app does by itself", () => {
     };
     await open();
     const [days, people] = [...shown().querySelectorAll(".cp-setting")];
-    expect(days?.textContent).toMatch(/By tomorrow this deletes 1,212, the oldest from .*3/u);
+    expect(days?.textContent).toMatch(
+      /A day after your yes this deletes 1,212, the oldest from .*3/u,
+    );
     expect(days?.textContent).toContain("does not take the stored value");
     expect(people?.textContent).not.toContain("deletes");
   });
@@ -339,7 +360,7 @@ describe("what the app does by itself", () => {
       ["z", ["Its value is not shown here."]],
       ["Open to others", ["No"]],
     ]);
-    expect(shown().textContent).toContain("By tomorrow this deletes 3.");
+    expect(shown().textContent).toContain("A day after your yes this deletes 3.");
   });
 
   test("sends one yes, however often it is pressed", async () => {

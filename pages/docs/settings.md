@@ -101,7 +101,7 @@ Where your API has backups or the history of its settings, the settings have a s
 Where your API has [`settings.confirm`](https://github.com/cplieger/go/blob/dev/storewire/docs/settings.md), the settings have a section "What it does by itself". It lists each setting by which your app deletes, trusts, shares or starts something, with its value and the way to it. You write nothing for it: the server names them as `effects` in `settings.sections`.
 
 - While the app waits for a yes, the section says what it leaves alone until then, and has the button "These are right". The yes is about the values the person saw. When one of them has changed since, the page shows them anew and nothing is said.
-- Where it deletes, the section says how much is gone by tomorrow, and from when the oldest is. Write `Losses` in your section for it.
+- Where it deletes, the section says how much goes a day after the yes, and from when the oldest is. Write `Losses` in your section for it. After the yes it says until when nothing is deleted.
 - Each effect stands there, since one yes is for all of them. What has no form in the page is named, and its value is not shown.
 - The condition `settings_unconfirmed` stands above every page meanwhile and leads there. Its sentence comes with the package, and `conditions` in `app.json` can say another way.
 - Who may not read and save every section reads that the owner has to look.
