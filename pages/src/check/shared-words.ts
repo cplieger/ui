@@ -57,7 +57,9 @@ const ERRORS = {
   precondition_failed: "Somebody else was faster. Look at it again.",
   rate_limited: "That was too much at once. Try again in a moment.",
   right_missing: "You may not do this.",
-  save_deletes: "If you save this, the app deletes what is older.",
+  save_deletes: "A day from now this deletes what is older. Until then you can set it back.",
+  save_deletes_count:
+    "A day from now this deletes {count} of them, the oldest from {oldest_at}. Until then you can set it back.",
   sealing_key_unavailable: "The server cannot read its own key. Its log says why.",
   secret_in_the_open: "Leave this out. It is a secret, and here it would be stored in the open.",
   settings_file_breaks_rule: "Something in this file breaks a rule of the app.",

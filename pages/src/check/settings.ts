@@ -70,6 +70,11 @@ export function sectionOf(
     useCall(app, check, at, say);
     for (const code of warns) {
       app.words.need(`errors.${code}`, at, say);
+      // It is said with its numbers where the check has them.
+      const counted = `errors.${code}_count`;
+      if (app.words.has(counted)) {
+        app.words.need(counted, at, say, app.words.namesOf(counted));
+      }
     }
   }
   const test = `settings.${name}.test`;

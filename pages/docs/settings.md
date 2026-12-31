@@ -142,6 +142,7 @@ A new app asks for the first account, and then for what it cannot do without. `f
 | one row of a list, such as "Site" | `one.<call>.<name>` |
 | the button for another row, such as "Add a site" | `add.<call>.<name>` |
 | what the app refuses, and what it warns of | `errors.<code>` |
+| a warning with its numbers, where the check gives `count` and `oldest_at` | `errors.<code>_count`, such as "This deletes {count} runs, the oldest from {oldest_at}." The package has both for `save_deletes` |
 | what happens now, on the last page of the first start | `first_start.end` |
 | why the app needs a section | `first_start.why.<name>`, if you want one |
 

@@ -15,6 +15,7 @@ import type { PlainSend } from "../plain.ts";
 import { mayWith, type Door } from "../door.ts";
 import { fieldsOf, sentOf } from "../fields.ts";
 import type { Send } from "../send.ts";
+import { sentenceOf } from "../facts.ts";
 import { at } from "../values.ts";
 
 const CLOSED = "You may look at this, and you may not change it.";
@@ -168,10 +169,10 @@ export function formOf(
         ReturnType<Calls["save"]>
       >,
     ...(check === true && {
-      check: async ({ body: one }, { signal } = {}) =>
-        (await ask("save.check", { body: body(one) }, signal)) as Awaited<
-          ReturnType<NonNullable<Calls["check"]>>
-        >,
+      check: async ({ body: one }, { signal } = {}) => {
+        const answer = await ask("save.check", { body: body(one) }, signal);
+        return withNumbers(answer, words) as Awaited<ReturnType<NonNullable<Calls["check"]>>>;
+      },
     }),
     ...(test === true && {
       test: async ({ body: one }, { signal } = {}) =>
@@ -188,6 +189,21 @@ export function formOf(
     texts: textsIn(words),
     ...(mayNot && { closed: CLOSED }),
   };
+}
+
+/** `answer` of a check, with a sentence for each warning that says how much it is
+ *  about: "212 runs, the oldest from 3 March". */
+function withNumbers(answer: Answer, words: Plan["words"]): Answer {
+  const warnings = answer.ok ? at(answer.data, "/warnings") : undefined;
+  if (!answer.ok || !Array.isArray(warnings)) {
+    return answer;
+  }
+  const told = warnings.map((one: Readonly<Record<string, unknown>>) => {
+    const sentence = words[`errors.${String(one["code"])}_count`];
+    const hasBoth = one["count"] !== undefined && one["oldest_at"] !== undefined;
+    return sentence === undefined || !hasBoth ? one : { ...one, text: sentenceOf(sentence, one) };
+  });
+  return { ...answer, data: { ...(answer.data as object), warnings: told } };
 }
 
 /** The sentence of each code. */
