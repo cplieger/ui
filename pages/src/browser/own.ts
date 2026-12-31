@@ -11,6 +11,7 @@ import type { Terms } from "./address.ts";
 import { mayOf, type Door } from "./door.ts";
 import type { Look } from "./look.ts";
 import type * as ofAccess from "./own/account.ts";
+import type * as ofConfirm from "./own/confirm.ts";
 import type * as ofData from "./own/data.ts";
 import type * as ofFirst from "./own/first.ts";
 import type * as ofNeeds from "./own/needs.ts";
@@ -50,6 +51,8 @@ export interface OwnSite {
   /** Puts search terms into the address of a section, as long as that one is
    *  open, in place of the last ones or as a new step for Back. */
   readonly query: (section: string, terms: URLSearchParams, isInPlace: boolean) => void;
+  /** Has the sign ask at once how the app is. */
+  readonly signAgain: () => void;
   /** Told what the page is about, for its title, and whether it is drawn. */
   readonly titled: (title: string, isReady: boolean) => void;
   readonly signal: AbortSignal;
@@ -74,6 +77,8 @@ export interface Own {
   readonly needs?: (() => Promise<typeof ofNeeds>) | undefined;
   /** The first start of the app. */
   readonly first?: (() => Promise<typeof ofFirst>) | undefined;
+  /** What the app does by itself, for somebody to say that it is right. */
+  readonly confirm?: (() => Promise<typeof ofConfirm>) | undefined;
   /** The backups and the history of the settings. */
   readonly data?: (() => Promise<typeof ofData>) | undefined;
 }

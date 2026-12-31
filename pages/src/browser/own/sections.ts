@@ -20,7 +20,7 @@ import { at } from "../values.ts";
 const CLOSED = "You may look at this, and you may not change it.";
 
 export interface SectionsSite {
-  readonly plan: Pick<Plan, "sections" | "calls" | "data" | "accounts" | "wire">;
+  readonly plan: Pick<Plan, "sections" | "confirms" | "calls" | "data" | "accounts" | "wire">;
   readonly words: Plan["words"];
   /** Sends it once more after a fresh sign-in, where the server wants one. No
    *  answer where the person gave none. */
@@ -198,7 +198,8 @@ const textsIn = (words: Plan["words"]): Readonly<Record<string, string>> =>
     ),
   );
 
-const allIn = ({ fields }: FormSection): readonly Field[] =>
+/** The fields of a section, without their headings. */
+export const allIn = ({ fields }: FormSection): readonly Field[] =>
   fields.flatMap((entry) => ("group" in entry ? entry.fields : [entry]));
 
 /** What the search finds the fields of a section by. */

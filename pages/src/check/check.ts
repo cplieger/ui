@@ -17,7 +17,7 @@ import { type Home, homeOf } from "./home.ts";
 import { pageOf } from "./page.ts";
 import type { AppFiles } from "./read-app.ts";
 import type { App } from "./scope.ts";
-import { sectionsOf } from "./settings.ts";
+import { confirmsIn, sectionsOf } from "./settings.ts";
 import { fileOf, isObject, type Say } from "./shape.ts";
 import * as shapes from "./shapes.ts";
 import { needsOf, signOf, WAITS } from "./sign.ts";
@@ -152,6 +152,7 @@ export function check(files: AppFiles): {
     ...(sections.length > 0 && { sections }),
     ...(data !== undefined && { data }),
     ...(first !== undefined && { first }),
+    ...(confirmsIn(app, sayApp) === true && { confirms: true }),
     ...(version !== undefined && { version }),
     menu: menuOf(file.menu, app, sayApp),
     pages,

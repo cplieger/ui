@@ -480,6 +480,8 @@ export interface Plan {
   readonly sections?: readonly SectionPlan[];
   readonly data?: DataPlan;
   readonly first?: FirstPlan;
+  /** The app waits until somebody has looked at what it does by itself. */
+  readonly confirms?: true;
   /** The path of the call that says the app's version. */
   readonly version?: string;
   readonly menu: readonly {

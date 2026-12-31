@@ -96,6 +96,15 @@ Where your API has backups or the history of its settings, the settings have a s
 - The way to it is the section `data`. A [condition](app.md#what-is-wrong-in-the-app) that says that a backup is late, has failed or has no folder leads there by itself.
 - There is no file to save or to upload. Who moves to another server puts a backup into its folder there and brings back the settings only.
 
+## What the app does by itself
+
+Where your API has [`settings.confirm`](https://github.com/cplieger/go/blob/dev/storewire/docs/settings.md), the settings have a section "What it does by itself". It lists each setting by which your app deletes, trusts, shares or starts something, with its value and the way to it. You write nothing for it: the server names them as `effects` in `settings.sections`.
+
+- While the app waits for a yes, the section says what it leaves alone until then, and has the button "These are right". The yes is about the values the person saw. When one of them has changed since, the page shows them anew and nothing is said.
+- The condition `settings_unconfirmed` stands above every page meanwhile and leads there. Its sentence comes with the package, and `conditions` in `app.json` can say another way.
+- Who may not see every section reads that the owner has to look.
+- The last page of the first start says no yes for the person, since they have not seen these settings there.
+
 ## The first start
 
 A new app asks for the first account, and then for what it cannot do without. `first_start` in `app.json` says which sections that is:

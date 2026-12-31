@@ -21,6 +21,7 @@ export { answered, tested } from "../draw/answered.js";
 export type { AnsweredOptions, TestedOptions } from "../draw/answered.js";
 export { form } from "../draw/form.js";
 export { section } from "../draw/section.js";
+export { valueText } from "../draw/value-text.js";
 export type {
   Section,
   SectionBody,

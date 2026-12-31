@@ -693,6 +693,9 @@ function open(
           router.go(routeOf({ ...here, terms }), { replace: isInPlace }).catch(reportError);
         }
       },
+      signAgain: () => {
+        sign.now().catch(reportError);
+      },
       titled: shownAs,
       signal: AbortSignal.any([signal, life.signal]),
     });

@@ -118,6 +118,8 @@ const CONDITIONS = {
   key_file_foreign:
     "The key file {path} is of another installation, so stored passwords cannot be read.",
   key_file_missing: "The key file {path} is gone, so stored passwords cannot be read.",
+  settings_unconfirmed:
+    "The app waits with some of its work until somebody has looked at what it does by itself.",
   open_to_strangers:
     "Somebody from the internet reached this app, and it asks nobody for a password. Close the port on your router, or set a password.",
   proxy_not_named:
