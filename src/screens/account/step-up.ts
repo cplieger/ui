@@ -134,8 +134,7 @@ function stepUpCalls(
     run(name, () => (blocked() ? Promise.reject(new Error("step-up ended")) : work()));
   return {
     prefix: client.prefix,
-    request: ((...call: Parameters<StepUpClient["request"]>) =>
-      reads(() => client.request(...call))),
+    request: (...call: Parameters<StepUpClient["request"]>) => reads(() => client.request(...call)),
     stepUpPasskeyBegin: () => reads(() => client.stepUpPasskeyBegin()),
     oidcStartStepUp: () => {
       const redirect = back();

@@ -1121,6 +1121,11 @@ export const defaultAccountWords = {
     c === "change" ? "Changes" : c === "session" ? "Sessions" : c,
   "log.filterPerson": "Account",
   "log.everyone": "Everyone",
+  "log.filterKey": "API key",
+  "log.anyKey": "With or without one",
+  /** An API key in that list, with whose it is. */
+  "log.keyOf": (label: string, username?: string): string =>
+    username === undefined ? label : `${label}, ${username}`,
   "log.order": "Order",
   "log.newestFirst": "Newest first",
   "log.oldestFirst": "Oldest first",

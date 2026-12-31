@@ -47,7 +47,10 @@ import { endsSession, leaver, type SignedOutOptions } from "./signed-in.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 /** The calls the log makes. */
-type LogClient = Pick<AuthClient, "adminSecurityLog" | "adminUsers" | "rights">;
+type LogClient = Pick<
+  AuthClient,
+  "adminKeys" | "adminSecurityLog" | "adminUsers" | "keys" | "rights"
+>;
 type LogQuery = NonNullable<Parameters<AuthClient["adminSecurityLog"]>[0]>;
 
 /** The app's words for a kind, its own (`<app>.<name>`) or one of
@@ -62,7 +65,8 @@ export interface LogOptions {
    *  finite throws a `RangeError` at mount. */
   readonly limit?: number;
   /**
-   * Writes the view into the address: `order=oldest`, `kind`, `user`, and
+   * Writes the view into the address: `order=oldest`, `kind`, `user`,
+   * `by_key`, and
    * `before` or `after` a `seq`. `replace` is true when the view corrects
    * an address: one that named no page, or a newest-first `after` that
    * reached the newest end, which is the first page. Default:
@@ -118,7 +122,7 @@ export interface LogCtx {
   readonly forbidden?: () => void;
 }
 
-const KEYS = ["order", "kind", "user", "before", "after"] as const;
+const KEYS = ["order", "kind", "user", "by_key", "before", "after"] as const;
 
 /** A page of the log as drawn. */
 interface Page {
@@ -138,6 +142,8 @@ interface View {
   readonly order: "newest" | "oldest";
   readonly kind?: string;
   readonly user?: number;
+  /** Only what this API key did. */
+  readonly key?: number;
   readonly before?: number;
   readonly after?: number;
 }
@@ -178,12 +184,14 @@ function viewOf(search: string, fixedUser: boolean): View {
   const p = new URLSearchParams(search);
   const kind = p.get("kind");
   const user = fixedUser ? undefined : seqOf(p.get("user"));
+  const key = fixedUser ? undefined : seqOf(p.get("by_key"));
   const before = seqOf(p.get("before"));
   const after = before === undefined ? seqOf(p.get("after")) : undefined;
   return {
     order: p.get("order") === "oldest" ? "oldest" : "newest",
     ...(kind !== null && kind.length <= 64 && KIND.test(kind) ? { kind } : {}),
     ...(user === undefined ? {} : { user }),
+    ...(key === undefined ? {} : { key }),
     ...(before === undefined ? {} : { before }),
     ...(after === undefined ? {} : { after }),
   };
@@ -199,6 +207,9 @@ function paramsOf(v: View): URLSearchParams {
   }
   if (v.user !== undefined) {
     p.set("user", String(v.user));
+  }
+  if (v.key !== undefined) {
+    p.set("by_key", String(v.key));
   }
   if (v.before !== undefined) {
     p.set("before", String(v.before));
@@ -235,6 +246,7 @@ const first = (v: View): View => ({
   order: v.order,
   ...(v.kind === undefined ? {} : { kind: v.kind }),
   ...(v.user === undefined ? {} : { user: v.user }),
+  ...(v.key === undefined ? {} : { key: v.key }),
 });
 
 /** Fills `region` with the security log under its own heading. */
@@ -379,6 +391,19 @@ export function drawLog(
   );
   const personField = selectBox(w["log.filterPerson"], personSelect);
 
+  const keySelect = h("select", { class: "cp-input" });
+  keySelect.id = accountId("log-key");
+  keySelect.addEventListener(
+    "change",
+    () => {
+      const { key: _, ...rest } = first(view);
+      const key = seqOf(keySelect.value);
+      void go(key === undefined ? rest : { ...rest, key });
+    },
+    ctx.life,
+  );
+  const keyField = selectBox(w["log.filterKey"], keySelect);
+
   const order = h("div", { class: "cp-segmented" });
   order.setAttribute("role", "radiogroup");
   order.setAttribute("aria-label", w["log.order"]);
@@ -413,6 +438,14 @@ export function drawLog(
       kindSelect.value = view.kind ?? "";
     }
     personSelect.value = view.user === undefined ? "" : String(view.user);
+    const key = view.key === undefined ? "" : String(view.key);
+    keySelect.value = key;
+    if (key !== "" && keySelect.value !== key) {
+      // An API key that is revoked since did what it did all the same.
+      keySelect.append(new Option(w["keys.revokedParent"](Number(key)), key));
+      keySelect.value = key;
+      order.before(keyField);
+    }
     for (const r of radios) {
       r.checked = r.value === view.order;
     }
@@ -425,15 +458,28 @@ export function drawLog(
         Promise.all([
           fixed || ctx.single === true ? undefined : read(() => client.adminUsers()),
           ctx.rights === undefined ? read(() => client.rights()) : undefined,
+          fixed
+            ? undefined
+            : read(() => (ctx.single === true ? client.keys() : client.adminKeys())),
         ]),
       signal,
     );
     if (names === ENDED || ended()) {
       return;
     }
-    const [got, rights] = names;
+    const [got, rights, keys] = names;
     if (rights?.ok === true) {
       label = rightLabel(rights.data);
+    }
+    if (keys?.ok === true && keys.data.length > 0) {
+      keySelect.replaceChildren(
+        new Option(w["log.anyKey"], ""),
+        ...keys.data
+          .map((k) => new Option(w["log.keyOf"](k.label, k.username), String(k.id)))
+          .sort((a, b) => a.text.localeCompare(b.text)),
+      );
+      order.before(keyField);
+      syncFilters();
     }
     if (got?.ok !== true) {
       return;
@@ -449,7 +495,7 @@ export function drawLog(
       personSelect.append(new Option(name, String(id)));
     }
     if (people.size > 0) {
-      order.before(personField);
+      (keyField.isConnected ? keyField : order).before(personField);
       syncFilters();
     }
   };
@@ -466,6 +512,7 @@ export function drawLog(
             ? {}
             : { user: v.user }
           : { user: ctx.user }),
+        ...(v.key === undefined ? {} : { actorKey: v.key }),
         ...extra,
       }),
     );
@@ -783,7 +830,7 @@ export function drawLog(
 
   const empty = (v: View): HTMLElement => {
     const box = h("div", { class: "cp-empty" });
-    const filtered = v.kind !== undefined || v.user !== undefined;
+    const filtered = v.kind !== undefined || v.user !== undefined || v.key !== undefined;
     box.append(glyph("history"), h("p", {}, w[filtered ? "log.emptyFiltered" : "log.empty"]));
     if (filtered) {
       box.append(button(w["log.clear"], cleared));

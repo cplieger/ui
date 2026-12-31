@@ -11,6 +11,7 @@ import { userEvent } from "vitest/browser";
 import { mountSecurityLog, type SecurityLogOptions } from "./log.js";
 import {
   ALICE_USER,
+  BACKUP,
   counting,
   everyMethod,
   Fake,
@@ -424,6 +425,46 @@ describe("mountSecurityLog: the table", () => {
       expect(asked(fake).at(-1)).toEqual({ limit: 51, user: 2 });
     });
     expect(queries.at(-1)).toBe("user=2");
+  });
+
+  it("asks for what one API key did, also one that is revoked since", async () => {
+    const queries: string[] = [];
+    const fake = new Fake().always("adminSecurityLog", server([entry(1)])).always(
+      "adminKeys",
+      ok([
+        { ...BACKUP, id: 12, label: "nightly", username: "mika" },
+        { ...BACKUP, id: 14, label: "deploy", username: "alice" },
+      ]),
+    );
+    const { region } = mount(fake, {
+      onQuery: (p) => {
+        queries.push(p.toString());
+      },
+    });
+    const find = (): HTMLSelectElement | undefined =>
+      [...region.querySelectorAll("select")].find((x) => x.labels[0]?.textContent === "API key");
+    await vi.waitFor(() => {
+      expect([...(find()?.options ?? [])].map((o) => o.text)).toEqual([
+        "With or without one",
+        "deploy, alice",
+        "nightly, mika",
+      ]);
+    });
+    await userEvent.selectOptions(find()!, "12");
+    await vi.waitFor(() => {
+      expect(asked(fake).at(-1)).toEqual({ limit: 51, actorKey: 12 });
+    });
+    expect(queries.at(-1)).toBe("by_key=12");
+
+    const gone = mount(fake, { search: "?by_key=9" });
+    await rows(gone.region);
+    expect(asked(fake).at(-1)).toEqual({ limit: 51, actorKey: 9 });
+    await vi.waitFor(() => {
+      const select = [...gone.region.querySelectorAll("select")].find(
+        (x) => x.labels[0]?.textContent === "API key",
+      );
+      expect([select?.value, select?.selectedOptions[0]?.text]).toEqual(["9", "revoked API key 9"]);
+    });
   });
 
   it("fixed to one account, has no Account column and asks only for its entries", async () => {

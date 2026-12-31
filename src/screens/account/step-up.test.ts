@@ -1150,7 +1150,7 @@ describe("stepUp: no work outlives its dialog", () => {
         new Proxy(c, {
           get(target, prop) {
             const value: unknown = Reflect.get(target, prop);
-            if (prop !== "me" || typeof value !== "function") {
+            if (prop !== "request" || typeof value !== "function") {
               return value;
             }
             return async (...args: unknown[]) => {
