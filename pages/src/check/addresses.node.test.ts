@@ -80,6 +80,33 @@ describe("an address in Go", () => {
     expect(() => patterns(at)).toThrow(`p0: ${why}`);
   });
 
+  it("is that of ui's own pages as well, and no page's then", () => {
+    const app = {
+      pages: [page("films", "/films")],
+      menu: [],
+      own: ["account", "settings"],
+    } as const;
+    expect(addressesOf(app, [], never).map(({ name, pattern }) => [name, pattern])).toEqual([
+      ["$account", "/account"],
+      ["$account$", "/account/{part...}"],
+      ["$settings", "/settings/{section}"],
+      ["$settings$", "/settings"],
+      ["films", "/films"],
+    ]);
+    for (const at of ["/settings", "/account/:id"]) {
+      expect(() => addressesOf({ ...app, pages: [page("films", at)] }, [], never)).toThrow(
+        /films: \/\w+ is a page that ui draws in every app/u,
+      );
+    }
+    // Go's ServeMux stops the server at two patterns of which neither is the narrower one.
+    for (const at of ["/:repo/runs", "/:owner/:repo/pull/:n"]) {
+      expect(() => addressesOf({ ...app, pages: [page("films", at)] }, [], never)).toThrow(
+        "a page that ui draws in every app, answers some of the same addresses",
+      );
+    }
+    expect(addressesOf({ ...app, pages: [page("films", "/:any*")] }, [], never)).toHaveLength(5);
+  });
+
   it("is the sign-in's as well where the app has accounts, and no page's then", () => {
     const own = { pages: [page("films", "/films")], menu: [], accounts: "/api/auth" };
     expect(addressesOf(own, [], never).map(({ name, pattern }) => [name, pattern])).toEqual([

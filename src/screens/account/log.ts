@@ -105,6 +105,8 @@ export interface LogCtx {
   readonly search: string;
   readonly user: number | undefined;
   readonly viewer: number | undefined;
+  /** The app has one person, so no call answers who the others are. */
+  readonly single?: boolean;
   readonly life: { readonly signal?: AbortSignal };
   /** What people and keys may do, for the entries that name it. Absent: the
    *  log reads it. */
@@ -418,7 +420,7 @@ export function drawLog(
     const names = await untilEnded(
       () =>
         Promise.all([
-          fixed ? undefined : read(() => client.adminUsers()),
+          fixed || ctx.single === true ? undefined : read(() => client.adminUsers()),
           ctx.rights === undefined ? read(() => client.rights()) : undefined,
         ]),
       signal,

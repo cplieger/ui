@@ -13,8 +13,13 @@ import {
 } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { runDirect, wordsOf } from "../../../src/screens/account/account.js";
+import { showSecret } from "../../../src/screens/account/shown.js";
+import { Fake, meWith } from "../../../src/screens/account/test-helpers/fake.js";
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { ListPlan, PagePlan, Plan } from "../plan.ts";
+import type { Door } from "./door.ts";
+import type { Own } from "./own.ts";
 import { facts, figures, filters, head } from "./pieces/parts.ts";
 import { still, type Live } from "./live.ts";
 import { list } from "./pieces/list.ts";
@@ -127,6 +132,7 @@ const pages: readonly PagePlan[] = [
 ];
 const plan: Plan = {
   name: "Reel",
+  own: ["account", "settings"],
   menu: [
     {
       page: "films",
@@ -197,6 +203,10 @@ const leading: Plan = {
         },
   ),
 };
+const own: Own = {
+  settings: () => import("./own/settings.ts"),
+  account: () => import("./own/account.ts"),
+};
 const program: Program = {
   plan,
   endpoints: {
@@ -206,7 +216,24 @@ const program: Program = {
     "films.show": endpoint("films.show", "POST", "/api/films/{id}/show"),
   },
   makers: { list, head, facts, figures, filters },
+  own,
 };
+/** An open door, with `ask` for the question who is there. */
+const doorWith = (ask: () => void, more: Partial<Door> = {}): Door => ({
+  lost: ["auth_required"],
+  admit: () => Promise.resolve(),
+  ask,
+  account: () => undefined,
+  other: ask,
+  confirm: (send) => send(life.signal),
+  client: new Fake().client,
+  run: runDirect,
+  person: () => meWith(),
+  renew: () => Promise.resolve(),
+  signOut: () => Promise.resolve(undefined),
+  gone: () => undefined,
+  ...more,
+});
 
 const BEFORE = location.href;
 let host: HTMLElement;
@@ -440,12 +467,7 @@ describe("an app", () => {
     open("/films", {
       door: (behind) => {
         hide = behind.hide;
-        return {
-          lost: ["auth_required"],
-          admit: () => Promise.resolve(),
-          ask: asked,
-          confirm: (send) => send(life.signal),
-        };
+        return doorWith(asked);
       },
     });
     await until(() => expect(main().textContent).toContain("Heat"));
@@ -503,12 +525,7 @@ describe("an app", () => {
     open("/films", {
       door: (behind) => {
         hide = behind.hide;
-        return {
-          lost: ["auth_required"],
-          admit: () => Promise.resolve(),
-          ask: asked,
-          confirm: (send) => send(life.signal),
-        };
+        return doorWith(asked);
       },
     });
     await until(() => expect(main().textContent).toContain("Heat"));
@@ -539,7 +556,7 @@ describe("an app", () => {
     expect(failed.open).toBe(true);
   });
 
-  test("asks before an act what it needs to know, and takes the question away with the page", async () => {
+  test("asks before an act what it needs to know, and keeps what is typed over a sign-in", async () => {
     let hide: ((isHidden: boolean) => void) | undefined;
     const [hiding, showing] = table.acts!;
     const why: ListPlan = {
@@ -571,12 +588,7 @@ describe("an app", () => {
       plan: { ...plan, pages: [{ ...films!, pieces: { table: why } }, ...others] },
       door: (behind) => {
         hide = behind.hide;
-        return {
-          lost: ["auth_required"],
-          admit: () => Promise.resolve(),
-          ask: () => undefined,
-          confirm: (send) => send(life.signal),
-        };
+        return doorWith(() => undefined);
       },
     });
     const ask = async (): Promise<HTMLDialogElement> => {
@@ -590,12 +602,15 @@ describe("an app", () => {
     };
     const first = await ask();
     expect(first.querySelector("h2")?.textContent).toBe("Hide Heat?");
+    const typed = first.querySelector("input")!;
+    await userEvent.fill(typed, "Seen it");
     hide?.(true);
-    await until(() => expect(first.isConnected).toBe(false));
-    hide?.(false);
+    expect(first.isConnected).toBe(false);
     requests.length = 0;
-    await ask();
-    await userEvent.keyboard("Seen it{Enter}");
+    hide?.(false);
+    expect(first.matches(":modal")).toBe(true);
+    expect(typed.value).toBe("Seen it");
+    await userEvent.type(typed, "{Enter}");
     await until(() => expect(document.body.textContent).toContain("Hidden: Heat"));
     expect(await requests.find((one) => one.method === "POST")?.json()).toEqual({
       why: "Seen it",
@@ -616,12 +631,7 @@ describe("an app", () => {
       plan: { ...plan, pages: [{ ...films!, pieces: { table: making } }, ...others] },
       door: (behind) => {
         hide = behind.hide;
-        return {
-          lost: ["auth_required"],
-          admit: () => Promise.resolve(),
-          ask: () => undefined,
-          confirm: (send) => send(life.signal),
-        };
+        return doorWith(() => undefined);
       },
     });
     await until(() => expect(main().textContent).toContain("Film 1"));
@@ -644,17 +654,38 @@ describe("an app", () => {
     expect(shown()).toBeUndefined();
   });
 
+  test("takes a dialog with a secret away with the sign-in, and brings it back whole", async () => {
+    let hide: ((isHidden: boolean) => void) | undefined;
+    open("/films", {
+      door: (behind) => {
+        hide = behind.hide;
+        return doorWith(() => undefined);
+      },
+    });
+    await until(() => expect(main().textContent).toContain("Heat"));
+    const shown = showSecret(
+      { title: "New API key", label: "API key", secret: "made-up" },
+      wordsOf(undefined),
+    );
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]")!;
+    hide?.(true);
+    expect(dialog.isConnected).toBe(false);
+    hide?.(false);
+    expect(dialog.matches(":modal")).toBe(true);
+    expect(dialog.textContent).toContain("made-up");
+    // Nobody comes back to it when the page ends.
+    hide?.(true);
+    life.abort();
+    await shown;
+    expect(dialog.textContent).not.toContain("made-up");
+  });
+
   test("reads nothing for an act that waits while nobody is signed in", async () => {
     let hide: ((isHidden: boolean) => void) | undefined;
     open("/films", {
       door: (behind) => {
         hide = behind.hide;
-        return {
-          lost: ["auth_required"],
-          admit: () => Promise.resolve(),
-          ask: () => undefined,
-          confirm: (send) => send(life.signal),
-        };
+        return doorWith(() => undefined);
       },
     });
     await until(() => expect(main().textContent).toContain("Heat"));

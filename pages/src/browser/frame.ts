@@ -1,6 +1,6 @@
 /**
- * frame.ts — what stands round every page of an app: its name, and the menu
- * with a number where there is one.
+ * frame.ts — what stands round every page of an app: its name, the menu with a
+ * number where there is one, and what every app has at the right end.
  * @module
  */
 
@@ -31,8 +31,15 @@ export function frameOf(
   {
     live,
     send,
+    tools,
     signal,
-  }: { readonly live: Live; readonly send: Send; readonly signal: AbortSignal },
+  }: {
+    readonly live: Live;
+    readonly send: Send;
+    /** The right end of the header. */
+    readonly tools: HTMLElement;
+    readonly signal: AbortSignal;
+  },
 ): Frame {
   const counts: ReturnType<Live["show"]>[] = [];
   const words = (key: string): string => app.words[key] ?? "";
@@ -48,7 +55,7 @@ export function frameOf(
         "a",
         { className: "cp-wordmark", href: first },
         el("span", { className: "cp-mark", "aria-hidden": "true" }, plan.name.slice(0, 1)),
-        plan.name,
+        el("span", { className: "cp-hidden-narrow" }, plan.name),
       ),
       el(
         "nav",
@@ -87,6 +94,7 @@ export function frameOf(
           return entry;
         }),
       ),
+      tools,
     ),
     main,
   );

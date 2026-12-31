@@ -57,19 +57,21 @@ export function entryOf({ plan, seeds }: App, { client }: Places, worker: string
     `const plan = JSON.parse(${text(JSON.stringify(plan))});`,
     `const endpoints = {${calls.map(([call, { run }]) => `${text(call)}: ${run}Endpoint`).join(", ")}};`,
     `const makers = { ${pieces.join(", ")} };`,
+    // Each is loaded when somebody opens it.
+    `const own = { settings: () => import("@cplieger/pages/own/settings")${plan.accounts === undefined ? "" : `, account: () => import("@cplieger/pages/own/account")`} };`,
     `const door = ${plan.accounts === undefined ? "undefined" : `doorOf(${text(plan.accounts)})`};`,
     `const live = ${plan.lists === undefined ? "undefined" : `listsOf(${text({ ...plan.lists, worker })})`};`,
-    `start(document.getElementById("app"), { plan, endpoints, makers, door, live }, new AbortController().signal);`,
+    `start(document.getElementById("app"), { plan, endpoints, makers, own, door, live }, new AbortController().signal);`,
     ARRIVED,
   ];
   return `${lines.join("\n")}\n`;
 }
 
-/** The drawings of the menu and of the looks. ui's own stylesheet has only
- *  those its parts use. */
+/** The drawings of the menu, of the looks and of the settings. ui's own
+ *  stylesheet has only those its parts use. */
 export function iconsOf({ menu, looks }: Plan): string {
   const named = [...menu, ...Object.values(looks).flatMap((list) => Object.values(list))];
-  const icons = [...new Set(named.flatMap(({ icon }) => icon ?? []))].sort();
+  const icons = [...new Set(["monitor", ...named.flatMap(({ icon }) => icon ?? [])])].sort();
   return icons
     .map(
       (icon) =>

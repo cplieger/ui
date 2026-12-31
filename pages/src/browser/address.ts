@@ -14,7 +14,7 @@ import {
   type Routes,
 } from "@cplieger/reactive/router";
 
-import type { Go, PagePlan, Read, Term } from "../plan.ts";
+import { OWN, type Go, type OwnName, type PagePlan, type Read, type Term } from "../plan.ts";
 import { argsOf, at, isMissing, plain, valueOf, type Here } from "./values.ts";
 
 /** An address as the router reads it. */
@@ -62,21 +62,49 @@ const definitionOf = (path: string, { data }: PagePlan): RouteDef => ({
   ),
 });
 
-export function addressesOf(pages: readonly PagePlan[]): Addresses {
-  const paths = new Map(pages.flatMap(({ page, at }) => (at === undefined ? [] : [[page, at]])));
+/** What a page of ui's own keeps in its address: the field of the settings that
+ *  is meant, whose people are shown, and the place in the log. */
+const OWN_TERMS = ["item", "key", "order", "kind", "user", "before", "after"] as const;
+
+/** The routes of a page of ui's own. No page has a name with a `$`. */
+const ownRoutes = (name: OwnName): readonly (readonly [string, RouteDef])[] =>
+  OWN[name].map((path, i) => [
+    name + "$".repeat(i),
+    {
+      path,
+      params: Object.fromEntries([...path.matchAll(PART)].map(([, part = ""]) => [part, text])),
+      query: Object.fromEntries(OWN_TERMS.map((term) => [term, query(text)])),
+    },
+  ]);
+
+export function addressesOf(pages: readonly PagePlan[], own: readonly OwnName[] = []): Addresses {
+  const paths = new Map<string, string>([
+    ...own.map((name) => [name, OWN[name][0]] as const),
+    ...pages.flatMap(({ page, at }) => (at === undefined ? [] : [[page, at] as const])),
+  ]);
   const routes = defineRoutes(
-    Object.fromEntries(
-      pages.flatMap((page) =>
-        page.at === undefined ? [] : [[page.page, definitionOf(page.at, page)]],
+    Object.fromEntries([
+      ...own.flatMap(ownRoutes),
+      ...pages.flatMap((page) =>
+        page.at === undefined ? [] : [[page.page, definitionOf(page.at, page)] as const],
       ),
-    ),
+    ]),
   );
   return {
     routes,
     placeOf: (route) =>
       "path" in route
         ? undefined
-        : { page: route.name, path: { ...route.params }, terms: { ...route.query } },
+        : {
+            page: route.name.replace(/\$+$/u, ""),
+            // A part that is not there is `null` for the router.
+            path: Object.fromEntries(
+              Object.entries(route.params as Readonly<Record<string, string | null>>).flatMap(
+                ([name, part]) => (part === null ? [] : [[name, part]]),
+              ),
+            ),
+            terms: { ...route.query },
+          },
     // The table was made from the pages, so its types know none of their names.
     routeOf: ({ page, path, terms }) =>
       ({ name: page, params: path, query: terms }) as unknown as Route,

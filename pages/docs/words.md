@@ -85,6 +85,6 @@ Such a sentence has no names to fill in.
 
 ## Words that come with the package
 
-The package has sentences for error codes that are the same in every API built with [httpwire](https://github.com/cplieger/go/tree/main/httpwire), such as `not_found`, `rate_limited`, `store_full` and `stale_version`. It also has the titles of ui's ready pages. Leave these out of your file. If you want other words for one, put it there under the same key, and yours is used. For a code that has no sentence yet, the checker says so.
+The package has sentences for error codes that are the same in every API built with [httpwire](https://github.com/cplieger/go/tree/main/httpwire), such as `not_found`, `rate_limited`, `store_full` and `stale_version`. It also has the titles of the settings and the account. Leave these out of your file. If you want other words for one, put it there under the same key, and yours is used. For a code that has no sentence yet, the checker says so.
 
 The words that the parts of ui say by themselves, such as "Show more", "Undo", "Cancel" and "Try again", come with the package too. The words file cannot change them.
