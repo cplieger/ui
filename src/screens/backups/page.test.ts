@@ -207,16 +207,19 @@ describe("bringing one back", () => {
     expect(b.bodies[0]).toMatchObject({ run: "28", agreed: ["other_store"] });
   });
 
-  it("says from the start which of today's files cannot be read, but not for the settings alone", async () => {
+  it("says from the start which of today's files cannot be read", async () => {
     const b = bench();
     b.app.runs[0] = run("28", { asks: ["today_unreadable:accounts"] });
-    open(b, { accounts: "accounts" });
+    open(b, { accounts: "accounts", again: () => Promise.resolve([]) });
     const dialog = await ask();
     expect(dialog.querySelector("label")?.textContent).toBe(
       'Today\'s file "accounts" cannot be read. What only it holds is lost. Bring it back all the same.',
     );
     expect(dialog.textContent).toContain("Nobody can sign in then");
     expect(dialog.textContent).not.toContain("Stays as it is today");
+    expect(dialog.textContent).toContain("stays only where today's can be read");
+    await page.getByRole("button", { name: "Erase and bring back" }).click({ force: true });
+    expect(b.bodies).toHaveLength(0);
     await userEvent.click(dialog.querySelector("input[type=checkbox]")!);
     await press("Erase and bring back");
     await until(() => expect(b.bodies).toHaveLength(1));
@@ -415,6 +418,20 @@ describe("bringing the settings of one back alone", () => {
     return document.querySelector<HTMLDialogElement>("dialog[open]")!;
   };
   const may = { make: true, restore: true, settings: true };
+
+  it("asks nothing of today's files, since it replaces none", async () => {
+    const b = bench({ may });
+    attempt(b, {});
+    b.app.runs[0] = run("28", { asks: ["today_unreadable:accounts", "other_store"] });
+    open(b);
+    const dialog = await begin(b);
+    expect(dialog.querySelectorAll("input[type=checkbox]")).toHaveLength(1);
+    expect(dialog.textContent).not.toContain("cannot be read");
+    await userEvent.click(dialog.querySelector("input[type=checkbox]")!);
+    await press("Bring the settings back");
+    await until(() => expect(b.bodies).toHaveLength(1));
+    expect(b.bodies[0]).toMatchObject({ run: "28", agreed: ["other_store"] });
+  });
 
   it("is there only where the app can do it", async () => {
     const b = bench();

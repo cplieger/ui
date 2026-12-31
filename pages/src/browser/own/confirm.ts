@@ -125,6 +125,8 @@ export function confirmIn(
   };
   const confirm = async (): Promise<void> => {
     const account = site.account();
+    // Of the press: the server counts from a moment after it.
+    const until = new Date(Date.now() + SPARE_MS);
     const answer = await site.send(
       "settings.confirm",
       { ifMatch: tag },
@@ -136,7 +138,7 @@ export function confirmIn(
     const { code } = answer as { readonly code?: string };
     may &&= code !== "right_missing";
     const spared = waits.includes("deletes")
-      ? ` ${WORDS.spared(new Date(Date.now() + SPARE_MS).toLocaleTimeString(undefined, { timeStyle: "short" }))}`
+      ? ` ${WORDS.spared(until.toLocaleTimeString(undefined, { timeStyle: "short" }))}`
       : "";
     await read();
     said.textContent = answer.ok

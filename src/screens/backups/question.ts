@@ -99,6 +99,8 @@ const ACCOUNTS_OF_THEN =
   "People, rights, passwords and API keys can be those of then. What was taken away since is valid again, and everybody has to sign in again.";
 const SECRETS =
   "A password for a connection stays where the backup has the same address for it. The others have to be typed in again.";
+const SECRETS_LEFT =
+  "A password for a connection stays only where today's can be read and the backup has the same address for it. The others have to be typed in again.";
 const UNDONE = "Everything made, changed or deleted since then is undone";
 
 /** What happens in any case, before the counts. */
@@ -150,6 +152,7 @@ export function restLines(question: Question, app: AppFacts): readonly string[] 
     return ["Everything else is as you were asked before."];
   }
   const isBack = !isBackup(question);
+  const secrets = asks.some((one) => one.startsWith(UNREADABLE)) ? SECRETS_LEFT : SECRETS;
   const lines: (string | false)[] = [
     accounts !== undefined &&
       (isBack && (files.length === 0 || files.includes(accounts))
@@ -157,7 +160,7 @@ export function restLines(question: Question, app: AppFacts): readonly string[] 
         : asks.includes(UNREADABLE + accounts)
           ? ACCOUNTS_GONE
           : "Stays as it is today: people and their rights, passwords, passkeys, API keys and sign-ins."),
-    hasSecrets && (isBack ? "Passwords for connections can be those of then." : SECRETS),
+    hasSecrets && (isBack ? "Passwords for connections can be those of then." : secrets),
     named(words, without) !== "" && `No backup holds: ${named(words, without)}.`,
     restartNote,
     "The app starts again. What is there now is kept for a time, if it can be read, and you can go back to it.",
