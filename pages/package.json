@@ -27,6 +27,7 @@
     "./own/first": "./src/browser/own/first.ts",
     "./own/needs": "./src/browser/own/needs.ts",
     "./own/settings": "./src/browser/own/settings.ts",
+    "./own/signin": "./src/browser/own/signin.ts",
     "./pieces/list": "./src/browser/pieces/list.ts",
     "./pieces/parts": "./src/browser/pieces/parts.ts",
     "./read-app": {

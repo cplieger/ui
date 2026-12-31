@@ -111,6 +111,36 @@ const make = (
   });
 
 describe("a section of the settings", () => {
+  it.each([
+    // What follows from it may not be done, and is by the same save once more.
+    ["internal_error", ["1", "2"]],
+    ["outcome_unknown", ["1"]],
+  ])("sends what is stored after %s only where it can be half done", async (code, tags) => {
+    const sent: string[] = [];
+    let now = view();
+    const { envelope } = refusal(code) as { readonly envelope: ErrorEnvelope };
+    const failed: ClientResult<never, string> = {
+      ...{ ok: false, failure: "http", status: 500, code, envelope, headers: new Headers() },
+      ...{ noEffect: false, preLookup: false, mayHaveRun: true },
+    };
+    make({
+      get: () => Promise.resolve(ok(now)),
+      save: ({ ifMatch, body }) => {
+        sent.push(ifMatch);
+        now = view({ value: body.value, tag: String(sent.length + 1) });
+        return Promise.resolve(sent.length === 1 ? failed : ok(now));
+      },
+    });
+    await drawn();
+    type("host", "new.example.org");
+    button("Save")?.click();
+    await vi.waitFor(() => {
+      expect(button("Save")).toBeUndefined();
+    });
+    expect(sent).toEqual(tags);
+    expect(input("host").value).toBe("new.example.org");
+  });
+
   it("is read and shown, and says so meanwhile", async () => {
     const answer = Promise.withResolvers<ClientResult<SectionView<Mail>, string>>();
     make({ get: () => answer.promise });

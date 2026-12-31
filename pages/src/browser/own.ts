@@ -15,6 +15,7 @@ import type * as ofConfirm from "./own/confirm.ts";
 import type * as ofData from "./own/data.ts";
 import type * as ofFirst from "./own/first.ts";
 import type * as ofNeeds from "./own/needs.ts";
+import type * as ofSignIn from "./own/signin.ts";
 import type { Waits } from "./own/needs.ts";
 import type { SectionsSite } from "./own/sections.ts";
 import type { Page } from "./page.ts";
@@ -79,6 +80,8 @@ export interface Own {
   readonly first?: (() => Promise<typeof ofFirst>) | undefined;
   /** What the app does by itself, for somebody to say that it is right. */
   readonly confirm?: (() => Promise<typeof ofConfirm>) | undefined;
+  /** The settings of the sign-in. */
+  readonly signin?: (() => Promise<typeof ofSignIn>) | undefined;
   /** The backups and the history of the settings. */
   readonly data?: (() => Promise<typeof ofData>) | undefined;
 }

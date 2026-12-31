@@ -1,0 +1,314 @@
+// The settings of the sign-in under "Security", over access's calls for them.
+import { resetActionFramework } from "@cplieger/reactive/actions/testing";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+
+import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
+import type { Plan } from "../plan.ts";
+import { signInIn } from "./own/signin.ts";
+import { start, type Program } from "./program.ts";
+
+useSystemSheet();
+
+const HOME = "https://home.example.org";
+const NOTES = "https://notes.example.org";
+const label = (section: string, name: string) => `fields.signin.${section}.save.${name}`;
+const access = { access: { class: "scoped", right: "view" } };
+const plan: Plan = {
+  name: "Reel",
+  wire: "1.0",
+  conditions: {},
+  own: ["settings"],
+  signin: [
+    {
+      name: "address",
+      of: "signin",
+      label: "pages.signin.address",
+      check: true,
+      fields: [
+        { name: "address", label: label("address", "address"), kind: "text" },
+        { name: "aliases", label: label("address", "aliases"), kind: "tokens" },
+      ],
+    },
+    {
+      name: "stay",
+      of: "signin",
+      label: "pages.signin.stay",
+      fields: [{ name: "trusted_days", label: label("stay", "trusted_days"), kind: "number" }],
+    },
+  ],
+  menu: [],
+  pages: [],
+  calls: Object.fromEntries(
+    ["address.get", "address.save", "address.save.check", "stay.get", "stay.save"].map((name) => [
+      `signin.${name}`,
+      { run: name, reads: name.endsWith("get"), ...access },
+    ]),
+  ),
+  looks: {},
+  again: [],
+  words: {
+    "pages.signin.address": "Address",
+    "pages.signin.stay": "How long somebody stays signed in",
+    [label("address", "address")]: "The app's address",
+    [label("address", "aliases")]: "Its other names",
+    [label("stay", "trusted_days")]: "Days on a trusted device",
+    "errors.address_passkeys_stop_count": "{count} passkeys stop working.",
+  },
+};
+const endpoints: Program["endpoints"] = Object.fromEntries(
+  Object.keys(plan.calls).map((call) => {
+    const method = call.endsWith("check") ? "POST" : call.endsWith("save") ? "PUT" : "GET";
+    const path = `/api/${call.replace(/\.(?:get|save)(?=$|\.)/u, "").replaceAll(".", "/")}`;
+    return [
+      call,
+      {
+        request: ({ body, ifMatch }) => ({
+          ...{ method, wire: "1.0", operation: call, route: `${method} ${path}`, codes: [] },
+          ...{ noEffect: [], preLookup: [], answers: { 200: { body: "json" } } },
+          path,
+          ...(body !== undefined && { body: { kind: "json" as const, value: body } }),
+          ...(ifMatch !== undefined && { headers: { "If-Match": String(ifMatch) } }),
+        }),
+        decode: (value: unknown) => value,
+      } satisfies Program["endpoints"][string],
+    ];
+  }),
+);
+
+let stored: Record<string, Record<string, unknown>>;
+/** How many passkeys the check says a save costs. */
+let count = 0;
+const fetchFn: typeof fetch = async (input, init) => {
+  const request = new Request(input, init);
+  const name = new URL(request.url).pathname.split("/")[3] ?? "";
+  if (request.method === "POST") {
+    const warnings = count === 0 ? [] : [{ code: "address_passkeys_stop", count }];
+    return new Response(JSON.stringify({ fields: {}, warnings }), {
+      headers: { "Content-Type": "application/json", "Wire-Version": "1.0" },
+    });
+  }
+  if (request.method === "PUT") {
+    stored[name] = ((await request.json()) as { value: Record<string, unknown> }).value;
+  }
+  return new Response(JSON.stringify({ value: stored[name], tag: "1", secrets: {} }), {
+    headers: { "Content-Type": "application/json", "Wire-Version": "1.0" },
+  });
+};
+
+const BEFORE = location.href;
+let host: HTMLElement;
+let life: AbortController;
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  life = new AbortController();
+  stored = { address: { address: HOME, aliases: [] }, stay: { trusted_days: 7 } };
+  count = 0;
+});
+afterEach(() => {
+  life.abort();
+  host.remove();
+  resetActionFramework();
+});
+afterAll(() => {
+  history.replaceState(null, "", BEFORE);
+});
+
+const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 5000 });
+const LABELS = {
+  address: "The app's address",
+  trusted_days: "Days on a trusted device",
+};
+const field = (name: keyof typeof LABELS): HTMLInputElement => {
+  const all = [...host.querySelectorAll<HTMLInputElement>("main input")];
+  return all.find(({ labels }) => labels?.[0]?.textContent.startsWith(LABELS[name]))!;
+};
+const button = (text: string): HTMLElement | undefined =>
+  [...host.querySelectorAll("button")].find((one) => one.textContent === text);
+
+describe("the settings of the sign-in", () => {
+  const open = async (address: string): Promise<void> => {
+    history.replaceState(null, "", address);
+    const own = {
+      settings: () => import("./own/settings.ts"),
+      signin: () => import("./own/signin.ts"),
+    };
+    start(host, { plan, endpoints, makers: {}, own, fetchFn }, life.signal);
+    await until(() => {
+      expect(field("trusted_days").value).toBe("7");
+    });
+  };
+
+  test("stand under Security also where nobody manages people, a form for each", async () => {
+    await open("/settings/security");
+    const shown = host.querySelector("main section[aria-labelledby]:not([hidden])")!;
+    expect([...shown.querySelectorAll("h3")].map((one) => one.textContent)).toEqual([
+      "Address",
+      "How long somebody stays signed in",
+    ]);
+    // The page is open at a number, which is no address: nothing is offered.
+    expect(shown.querySelector(".cp-notice")).toBeNull();
+    const mark = (): string | undefined =>
+      host.querySelector(".cp-settings-nav a[aria-current]")?.textContent;
+    await userEvent.fill(field("address"), "https://other.example.org");
+    await userEvent.fill(field("trusted_days"), "3");
+    await until(() => {
+      expect(mark()).toBe("Security, unsaved changes");
+    });
+    const [, stay] = shown.querySelectorAll("form");
+    const save = [...stay!.querySelectorAll("button")].find((one) => one.textContent === "Save");
+    await userEvent.click(save!);
+    await until(() => {
+      expect(stored["stay"]).toEqual({ trusted_days: 3 });
+      expect(stay?.textContent).not.toContain("1 unsaved change");
+    });
+    // What waits in the form above it stays there, and is counted.
+    expect(field("address").value).toBe("https://other.example.org");
+    expect(mark()).toBe("Security, unsaved changes");
+    expect(stored["address"]).toEqual({ address: HOME, aliases: [] });
+  });
+
+  test("are led to by the name of a field, in whichever form it stands", async () => {
+    await open("/settings/security?item=trusted_days");
+    await until(() => {
+      expect(document.activeElement).toBe(field("trusted_days"));
+    });
+  });
+});
+
+describe("the search", () => {
+  test("finds a form by its heading and a field by what explains it", async () => {
+    const help = `help.signin.stay.save.trusted_days`;
+    const explained: Plan = {
+      ...plan,
+      words: { ...plan.words, [help]: "Counted from the last use." },
+      signin: plan.signin!.map((one) => ({
+        ...one,
+        fields: one.fields.map((part) =>
+          "name" in part && part.name === "trusted_days" ? { ...part, help } : part,
+        ),
+      })),
+    };
+    history.replaceState(null, "", "/settings/general");
+    const own = {
+      settings: () => import("./own/settings.ts"),
+      signin: () => import("./own/signin.ts"),
+    };
+    start(host, { plan: explained, endpoints, makers: {}, own, fetchFn }, life.signal);
+    const search = await vi.waitFor(() => {
+      const one = host.querySelector<HTMLInputElement>("main input[type=search]");
+      expect(one).not.toBeNull();
+      return one!;
+    });
+    const found = (): (string | null)[] =>
+      [...host.querySelectorAll(".cp-settings-nav a")].map((one) => one.textContent);
+    await userEvent.fill(search, "somebody stays");
+    await until(() => {
+      expect(found().join()).toContain("How long somebody stays signed in");
+    });
+    await userEvent.fill(search, "last use");
+    await until(() => {
+      expect(found().join()).toContain("Days on a trusted device");
+    });
+    await userEvent.click(host.querySelector(".cp-settings-nav a")!);
+    await until(() => {
+      expect(document.activeElement).toBe(field("trusted_days"));
+    });
+  });
+});
+
+describe("the address of the app", () => {
+  const at = (here: string, closed = false): void => {
+    const main = document.createElement("main");
+    const part = document.createElement("section");
+    main.append(part);
+    host.append(main);
+    const site = {
+      plan: closed
+        ? {
+            ...plan,
+            calls: {
+              ...plan.calls,
+              "signin.address.save": { run: "x", access: { class: "scoped", right: "owner" } },
+            },
+          }
+        : plan,
+      words: plan.words,
+      account: () => undefined,
+      send: async (call: string, { ifMatch, body }: { ifMatch?: string; body?: unknown }) => {
+        const isCheck = call.endsWith("check");
+        const path = `/api/signin/${call.split(".")[1]!}${isCheck ? "/check" : ""}`;
+        const answer = await fetchFn(new URL(path, location.origin), {
+          method: body === undefined ? "GET" : isCheck ? "POST" : "PUT",
+          ...(body !== undefined && { body: JSON.stringify(body) }),
+          ...(ifMatch !== undefined && { headers: { "If-Match": ifMatch } }),
+        });
+        return { ok: true, status: 200, headers: new Headers(), data: await answer.json() };
+      },
+    } as unknown as Parameters<typeof signInIn>[0]["site"];
+    const door = {
+      person: () => ({ owner: false, user: { rights: [{ name: "view", counts: true }] } }),
+    } as unknown as Parameters<typeof signInIn>[0]["door"];
+    signInIn({ site, door: closed ? door : undefined, here }, part, {
+      signal: life.signal,
+      waits: () => undefined,
+      within: () => false,
+    });
+  };
+  const notice = (): Element | null => host.querySelector(".cp-notice");
+  const read = (): Promise<void> =>
+    until(() => {
+      expect(field("address").value).toBe(HOME);
+    });
+
+  test("is offered to be the one of the page, and the old one stays a name of the app", async () => {
+    stored["address"] = { address: HOME, aliases: ["https://old.example.org", NOTES] };
+    at(NOTES);
+    await read();
+    expect(notice()?.textContent).toBe(
+      `This page is open at ${NOTES}, and that is not the app's address.Make it the app's address`,
+    );
+    // What somebody has typed into the other names meanwhile stays there.
+    const names = host.querySelector<HTMLInputElement>('[data-field="aliases"] input')!;
+    await userEvent.fill(names, "https://new.example.org");
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(button("Make it the app's address")!);
+    expect(field("address").value).toBe(NOTES);
+    // What it costs has changed since the last check, and is said first.
+    count = 3;
+    button("Save")!.click();
+    await until(() => {
+      expect(host.textContent).toContain("3 passkeys stop working.");
+      expect(host.textContent).toContain("Nothing is saved yet.");
+    });
+    expect(stored["address"]["address"]).toBe(HOME);
+    await userEvent.click(button("Save")!);
+    await until(() => {
+      expect(stored["address"]).toEqual({
+        address: NOTES,
+        aliases: ["https://old.example.org", "https://new.example.org", HOME],
+      });
+      expect(button("Make it the app's address")).toBeUndefined();
+    });
+  });
+
+  test.each([
+    HOME,
+    "http://notes.example.org",
+    "https://192.168.1.20:8443",
+    "https://[fd00::20]:8443",
+    "https://notes:8443",
+    "https://localhost",
+  ])("is offered nothing for a page at %s", async (here) => {
+    at(here);
+    await read();
+    expect(notice()).toBeNull();
+  });
+
+  test("is offered nothing to whoever may not change it", async () => {
+    at(NOTES, true);
+    await read();
+    expect(button("Make it the app's address")).toBeUndefined();
+  });
+});

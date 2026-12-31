@@ -107,6 +107,15 @@ Where your API has [`settings.confirm`](https://github.com/cplieger/go/blob/dev/
 - Who may not read and save every section reads that the owner has to look.
 - The last page of the first start says no yes for the person, since they have not seen these settings there.
 
+## The sign-in
+
+Where your API has the calls of [access's `accesswire/signin`](https://github.com/cplieger/access/blob/dev/docs/signin-settings.md), the section "Security" begins with a form for each of them: "Address", "What people need to sign in" and "How long somebody stays signed in". An app for one person has them too. You write nothing for it: the names, the explanations and the sentence of each refusal come with the package.
+
+- Somebody who opens the app by another address than its own is offered "Make it the app's address". It fills in the form, and the old address stays one of the other names. A number at home, `http` and a name without a dot are offered nothing, since no passkey works there.
+- A new address begins among the other names, since the app answers to no name it does not know. The page says so where somebody types it at the wrong place.
+- A save says first how many passkeys stop working, and how many people have no way in after it. When the page has not said that yet, the first press shows it and the second one saves.
+- A section of your own whose calls begin with `signin.`, such as `signin.proxies.save`, stands below these three. Its words are yours: `pages.signin.proxies` and `fields.signin.proxies.save.<name>`.
+
 ## The first start
 
 A new app asks for the first account, and then for what it cannot do without. `first_start` in `app.json` says which sections that is:

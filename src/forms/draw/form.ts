@@ -93,7 +93,8 @@ export interface Findings {
       }
     >
   >;
-  /** What one should know before saving. It stops nobody. */
+  /** What one should know before saving. A save stops once for one that the
+   *  page has not said yet. */
   readonly warnings?: readonly FieldRefusal[];
 }
 
@@ -113,8 +114,9 @@ export type SaveAnswer =
   | { readonly saved: FormShown }
   | { readonly refused: readonly FieldRefusal[] }
   /** What is stored now, since somebody else was faster and nothing was saved.
-   *  `unsure` where that is not known, as after a lost answer. */
-  | { readonly newer: FormShown; readonly unsure?: true };
+   *  `unsure` where that is not known, as after a lost answer, and `half` where
+   *  it can be stored while the app does not go by it yet: it is sent again. */
+  | { readonly newer: FormShown; readonly unsure?: true; readonly half?: true };
 
 /** What came of a test. */
 export type Tested<A = unknown> =
@@ -200,8 +202,9 @@ export interface FormShown {
 
 export interface Form {
   show(shown: FormShown): void;
-  /** Fills in these values, as if a person had. */
-  fill(values: Values): void;
+  /** Fills in these values, or what is made of those that stand there now, as
+   *  if a person had. */
+  fill(values: Values | ((now: Values) => Values)): void;
   /** Goes to a field by its name and lights it up for a moment. False where
    *  it is not shown, as before the first `show`. */
   point(name: string): boolean;
@@ -211,6 +214,8 @@ export interface Form {
 
 /** How long after the last change the server is asked, in ms. */
 const CHECK_AFTER = 400;
+/** How long a save waits for the word of the server, in ms. */
+const CHECK_WITHIN = 5000;
 const OPEN: readonly never[] = [];
 /** What can be saved by itself: one press makes it whole. */
 const AT_ONCE: ReadonlySet<Kind> = new Set<Kind>(["yes", "choice", "choices", "shape"]);
@@ -296,6 +301,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   /** What the last check found, its fields by their stands. */
   let findings: Findings = {};
   let unchecked = false;
+  /** The turn in which a save stopped for a warning that was new. */
+  let stoppedAt: number | undefined;
   /** Rises with each change of the values. An answer is for one of them. */
   let turn = 0;
   let checkedTurn = -1;
@@ -591,13 +598,26 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       answers: track.reach(answers, values).beside,
     };
   };
+  /** What is said of one entry of a list that is one field stands at that field,
+   *  with the entry it is about. */
+  const ofEntry = <Said extends { readonly field?: string; readonly text?: string }>(
+    said: Said,
+    values: Values,
+  ): Said => {
+    const [, name, place] = /^([^[]+)\[(\d+)\]$/u.exec(said.field ?? "") ?? [];
+    const field = fieldsOf(entries).find((one) => one.name === name);
+    const entry = name === undefined ? undefined : listOf(at(values, name))[Number(place)];
+    return field === undefined || field.kind === "rows" || typeof entry !== "string"
+      ? said
+      : { ...said, field: name, text: `${entry}: ${said.text ?? ""}` };
+  };
   /** What a check is asked about: nothing that is no value yet. */
   const asking = (): Saving =>
     sending(
       now,
       shownNow().list.filter(({ field, path }) => isRead(field, at(now, path))),
     );
-  const ask = async (): Promise<void> => {
+  const ask = async (): Promise<Findings | undefined> => {
     const mine = turn;
     const one = new AbortController();
     asked = one;
@@ -607,13 +627,17 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         findings = {
           ...found,
           fields: Object.fromEntries(
-            Object.entries(found?.fields ?? {}).map(([path, said]) => [standOf(now, path), said]),
+            Object.entries(found?.fields ?? {}).map(([field, said]) => {
+              const { field: path, ...rest } = ofEntry({ ...said, field }, now);
+              return [standOf(now, path), rest];
+            }),
           ),
         };
         checkedTurn = mine;
         unchecked = false;
         redraw();
       }
+      return found;
     } catch (error) {
       if (mine === turn && !over.aborted) {
         findings = {};
@@ -621,10 +645,40 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         redraw();
         throw error;
       }
+      return undefined;
     }
   };
 
   // ---- saving
+
+  /** Asks once more at the press, since there may be no answer yet, and what a
+   *  save costs can have changed since the last one. Whether it says what the
+   *  page did not say: then the save stops, once, for somebody to read it. */
+  const isNews = async (): Promise<boolean> => {
+    if (options.check === undefined) {
+      return false;
+    }
+    const wasUnchecked = unchecked;
+    const said = new Set((findings.warnings ?? []).map(inWords));
+    clearTimeout(timer);
+    asked?.abort();
+    const mine = turn;
+    const late = new Promise<never>((_, no) => {
+      setTimeout(() => {
+        no(new Error("form: the check takes too long"));
+      }, CHECK_WITHIN);
+    });
+    try {
+      const found = await Promise.race([ask(), late]);
+      return (found?.warnings ?? []).some((one) => !said.has(inWords(one)));
+    } catch (error) {
+      if (mine === turn && !over.aborted) {
+        unchecked = true;
+      }
+      reportError(error);
+      return !wasUnchecked;
+    }
+  };
 
   /** What is said of a field where it does not stand. */
   const inWords = ({ field = "", text }: FieldRefusal): string => {
@@ -682,6 +736,8 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     saving = true;
     redraw();
     let isUnsure = false;
+    /** It is stored, and the app may not go by it before it is sent once more. */
+    let isHalf = false;
     try {
       for (let tries = 0; ; tries += 1) {
         const kept = make();
@@ -690,7 +746,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         }
         // It was saved though its answer was lost, or somebody else has saved
         // the same.
-        if (tries > 0 && isStored(kept)) {
+        if (tries > 0 && !isHalf && isStored(kept)) {
           saved(kept, undefined);
           return undefined;
         }
@@ -711,6 +767,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
         if (answer !== undefined && "refused" in answer) {
           // What was refused may have been put right meanwhile.
           const still = answer.refused
+            .map((one) => ofEntry(one, kept))
             .map((one): Refused => ({
               ...one,
               stand: one.field === undefined ? undefined : standOf(kept, one.field),
@@ -730,6 +787,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           return undefined;
         }
         isUnsure = answer.unsure === true;
+        isHalf = answer.half === true;
         take({ ...answer.newer, of });
         // What is gone is not typed into any more.
         redraw();
@@ -796,6 +854,29 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       now,
     );
     const seen = others;
+    pressed = true;
+    const isGone = (): boolean => mine !== era || over.aborted;
+    if (await isNews()) {
+      if (!isGone()) {
+        pressed = false;
+        stoppedAt = turn;
+        redraw();
+        const all = [
+          ...(findings.warnings ?? []).map(inWords),
+          ...(unchecked ? [words.unchecked] : []),
+        ];
+        announce([...all, words.warned].join(" "), "assertive", { from: host });
+      }
+      return false;
+    }
+    if (isGone()) {
+      return false;
+    }
+    if (faults().length > 0) {
+      pressed = false;
+      toFault();
+      return false;
+    }
     const make = (): Values | undefined => {
       const { values, elsewhere: both } = merge(shapes, was, before ?? was, typedNow);
       // Somebody else has changed what a test was asked about.
@@ -810,7 +891,6 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       return isOver ? undefined : only(shapes, values, (_, path) => shown.paths.has(path));
     };
     let done = false;
-    pressed = true;
     try {
       await inLine(async () => {
         const answer = await deliver(make);
@@ -1196,7 +1276,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     if (shown.wrong !== undefined) {
       general = [];
     }
-    for (const { field, text } of shown.wrong ?? []) {
+    for (const { field, text } of (shown.wrong ?? []).map((one) => ofEntry(one, now))) {
       const stand = standOf(now, field ?? "");
       if (!shownNow().byStand.has(stand)) {
         listing = true;
@@ -1721,6 +1801,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
           ),
         ),
       unchecked && h("p", { key: "unchecked", class: "cp-help" }, words.unchecked),
+      stoppedAt === turn && h("p", { key: "warned" }, words.warned),
       options.test !== undefined &&
         options.closed === undefined &&
         h(
@@ -1987,7 +2068,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       if (before === undefined || over.aborted) {
         return;
       }
-      const { names, lay } = given(values);
+      const { names, lay } = given(typeof values === "function" ? values(now) : values);
       hold(names.reduce(lay, now), before);
       moved();
       redraw();

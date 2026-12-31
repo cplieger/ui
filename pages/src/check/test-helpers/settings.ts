@@ -2,6 +2,8 @@
 import type { Sample } from "./samples.ts";
 
 interface Section {
+  /** What its calls begin with. */
+  readonly of?: "settings" | "signin";
   /** The members of the section's value, all of them needed. */
   readonly value: Readonly<Record<string, object>>;
   /** Those of them that can be left out. */
@@ -32,7 +34,15 @@ function put(app: Sample, path: string, method: string, name: string, operation:
 export function withSection(
   app: Sample,
   name: string,
-  { value, optional = [], secrets = [], right = "settings", hasCheck = true, warns }: Section,
+  {
+    of = "settings",
+    value,
+    optional = [],
+    secrets = [],
+    right = "settings",
+    hasCheck = true,
+    warns,
+  }: Section,
 ): void {
   const inside = {
     type: "object",
@@ -67,26 +77,26 @@ export function withSection(
     },
   };
   const access = { "x-access": { class: "scoped", scope: right } };
-  const path = `/api/settings/${name}`;
-  put(app, path, "get", `settings.${name}.get`, {
+  const path = `/api/${of}/${name}`;
+  put(app, path, "get", `${of}.${name}.get`, {
     responses: answers(view),
     "x-access": { class: "scoped", scope: "view" },
   });
-  put(app, path, "put", `settings.${name}.save`, {
+  put(app, path, "put", `${of}.${name}.save`, {
     parameters: [{ name: "If-Match", in: "header", required: true, schema: { type: "string" } }],
     requestBody,
     responses: answers(view),
-    ...(warns && { "x-check": { operation: `settings.${name}.save.check`, warns } }),
+    ...(warns && { "x-check": { operation: `${of}.${name}.save.check`, warns } }),
     ...access,
   });
   if (hasCheck) {
-    put(app, `${path}/check`, "post", `settings.${name}.save.check`, {
+    put(app, `${path}/check`, "post", `${of}.${name}.save.check`, {
       requestBody,
       responses: answers({ type: "object", properties: { fields: { type: "object" } } }),
       ...access,
     });
   }
-  if (app.api.paths["/api/settings/sections"] === undefined) {
+  if (of === "settings" && app.api.paths["/api/settings/sections"] === undefined) {
     put(app, "/api/settings/sections", "get", "settings.sections", {
       responses: answers({
         type: "object",

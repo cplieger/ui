@@ -82,7 +82,7 @@ The settings have a section for each address below `/settings`:
 | General | light, dark or as the system, kept in this browser. Below it is your app's own section `general` | every app |
 | [your app's own](settings.md) | a form for each section of your API | an app with settings |
 | People | the accounts, their permissions, the invites and everybody's API keys | an app with several people, for whoever manages people |
-| Security | how people sign in with a login service, and the security log | the same |
+| Security | [by which address people open the app, what they need to sign in and how long they stay](settings.md#the-sign-in). Below it how they sign in with a login service, and the security log | the settings: an app whose API has them. What stands below them: the same as People |
 | [Data](settings.md#data) | the backups, and who has changed which settings | an app whose API has them |
 | About | the app's name and version, and the licences of what it is built with | every app |
 

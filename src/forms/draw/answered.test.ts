@@ -68,6 +68,7 @@ describe("what came of a call", () => {
     ["it took too long", lost("timeout", true), { unsure: true }],
     ["the page ended it on its way", lost("cancelled", true), { unsure: true }],
     ["the server does not know", refusal("outcome_unknown", {}, true), { unsure: true }],
+    ["it can be half done", refusal("internal_error", {}, true), { unsure: true, half: true }],
   ])("is what stands there now, where %s", async (_, result, more) => {
     expect(await answer(result)).toEqual({
       newer: { data: { port: 25 }, version: "2" },
