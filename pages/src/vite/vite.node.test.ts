@@ -219,16 +219,6 @@ describe("a built app", () => {
     expect(all.filter((one) => one.includes("Sign out everywhere else"))).toEqual([]);
   });
 
-  it("leaves the settings, and the account an app does not have, out of its script", () => {
-    const script = read(folder, pathOf(list, "module"));
-    expect(script).not.toContain("THIRD_PARTY_NOTICES");
-    const all = Object.keys(list.files)
-      .filter((path) => path.endsWith(".js"))
-      .map((path) => read(folder, path));
-    expect(all.filter((one) => one.includes("THIRD_PARTY_NOTICES"))).toHaveLength(1);
-    expect(all.filter((one) => one.includes("Sign out everywhere else"))).toEqual([]);
-  });
-
   it("has ui's stylesheet whole, with its files beside it", () => {
     const style = read(folder, pathOf(list, "style"));
     expect(style).toContain("-webkit-text-size-adjust");
