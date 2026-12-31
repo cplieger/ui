@@ -19,6 +19,7 @@
     },
     "./door": "./src/browser/door.ts",
     "./first": "./src/browser/first.ts",
+    "./home": "./src/browser/home.ts",
     "./lists": "./src/browser/lists.ts",
     "./own/account": "./src/browser/own/account.ts",
     "./own/settings": "./src/browser/own/settings.ts",
