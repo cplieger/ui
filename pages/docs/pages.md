@@ -74,6 +74,7 @@ The checker refuses an address that the server could not give to one page alone:
 
 - one that begins like a path of your API, such as `/api`, or with `assets`, `licenses`, `index.html`, `home.html`, `bundle.json` or `favicon.ico`
 - `/` in an app with [a home that is a program](app.md#a-home-that-is-a-program)
+- `/settings`, and in an app with accounts `/account`, with all below them
 - in an app with accounts, `/sign-in`, `/setup`, `/invite` and `/register`
 - one that shares some addresses with that of another page, where neither is the narrower one. `/films/new` beside `/films/:id` is fine
 
@@ -157,13 +158,12 @@ The checker knows everything in this section and names each of the following as 
 | a search term for a number or a time | the piece `filters` |
 | a call that answers with a file | an act |
 | a [home that is a program](app.md#a-home-that-is-a-program) in an app where people sign in | the app file |
-| `settings`, `jobs`, `account`, `notifications` and `backup`, the ready pages of ui | the menu, and every way that a page names |
 
 The three fields of a page in this list are written like this:
 
 | Field | What it holds |
 | --- | --- |
-| `stands` | `in`, one or several pages, and `as`: `beside`, `window` or `row`, or `part` in a ready page of ui. `with` gives the page around it the parts of its address |
+| `stands` | `in`, one or several pages, and `as`: `beside`, `window` or `row`, or `part` in the settings. `with` gives the page around it the parts of its address |
 | `values` | each value by its name, with an optional `start`, which is [a source](values.md#where-a-value-comes-from) and `unsaved`, which is `true` or `false` |
 | `acts` | [acts](acts.md) with `"on": "open"` or `"on": "leave"` |
 

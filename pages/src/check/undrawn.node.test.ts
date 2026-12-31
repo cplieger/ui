@@ -109,16 +109,11 @@ describe("what is not drawn yet", () => {
     expect(waits).toEqual([]);
   });
 
-  it("names a way to a page of ui, from the menu, a head and a page", () => {
+  it("names no way to a page of ui, which is drawn", () => {
     const { waits } = said("tasks", (app) => {
-      app.pages["task"].pieces.needs.go = { page: "settings" };
+      app.pages["task"].pieces.needs.go = { page: "settings", with: { section: { is: "about" } } };
       app.pages["task"].pieces.head.back = { page: "settings" };
-      app.app.menu.push({ page: "settings", icon: "settings" });
     });
-    expect(waits).toEqual([
-      expect.stringMatching(/^app\.json \/menu\/\d: "settings" is a page of ui/),
-      "pages/task.json /pieces/head/back",
-      "pages/task.json /pieces/needs/go",
-    ]);
+    expect(waits).toEqual([]);
   });
 });

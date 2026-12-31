@@ -4,7 +4,7 @@
  * @module
  */
 
-import { PLACES, type Plan } from "../plan.ts";
+import { OWN, PLACES, type Plan } from "../plan.ts";
 
 /** One pattern of a page, in the form of `httpserver.Page`. */
 export interface Address {
@@ -28,12 +28,23 @@ const PLAIN = /^(?!\.{1,2}$)[\w.~-]+$/u;
  *  where the server would refuse one, or answers something else there: a file, or
  *  a call in `calls`. */
 export function addressesOf(
-  { pages, menu, accounts, home }: Pick<Plan, "pages" | "menu" | "accounts" | "home">,
+  {
+    pages,
+    menu,
+    accounts,
+    home,
+    own = [],
+  }: Pick<Plan, "pages" | "menu" | "accounts" | "home"> & Partial<Pick<Plan, "own">>,
   calls: readonly string[],
   say: (page: string, why: string) => void,
 ): readonly Address[] {
   const taken = new Set([...TREE, ...calls.map((path) => path.split("/")[1])]);
-  const all: { readonly page: string; readonly parts: readonly string[] }[] = [];
+  const all: { readonly page: string; readonly parts: readonly string[] }[] = own.flatMap((name) =>
+    OWN[name].flatMap((path: string) => {
+      const found = partsOf(path);
+      return typeof found === "string" ? [] : found.map((parts) => ({ page: `$${name}`, parts }));
+    }),
+  );
   /** What is wrong with it, or `undefined`. */
   const faultOf = (page: string, parts: readonly string[]): string | undefined => {
     if (home === true && parts[0] === START) {
@@ -42,14 +53,22 @@ export function addressesOf(
     if (taken.has(parts[0])) {
       return `the server answers /${parts[0] ?? ""} itself`;
     }
+    const mine = own.find((name) => name === parts[0]);
+    if (mine !== undefined) {
+      return `/${mine} is a page that ui draws in every app`;
+    }
     const place = accounts && PLACES.find((one) => one === `/${parts.join("/")}`);
     if (place !== undefined) {
       return `${place} is where people sign in`;
     }
     const other = all.find((one) => one.page !== page && isClash(one.parts, parts));
-    return other === undefined
-      ? undefined
-      : `"${other.page}" answers some of the same addresses, and neither is the narrower one`;
+    if (other === undefined) {
+      return undefined;
+    }
+    const whose = other.page.startsWith("$")
+      ? `/${other.parts.join("/")}, a page that ui draws in every app,`
+      : `"${other.page}"`;
+    return `${whose} answers some of the same addresses, and neither is the narrower one`;
   };
   for (const { page, at } of pages) {
     if (at?.startsWith("/") !== true) {

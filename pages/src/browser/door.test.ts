@@ -16,6 +16,7 @@ import {
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { Answer } from "./calls.ts";
 import { door, type Door } from "./door.ts";
+import { naming } from "./naming.ts";
 
 useSystemSheet();
 
@@ -44,16 +45,18 @@ function at(address: string, fake: Fake) {
   history.replaceState(null, "", address);
   const hide = vi.fn<(isHidden: boolean) => void>();
   const reload = vi.fn();
+  const leave = vi.fn<(address: string) => void>();
   const own: Door = door(fake.client, trustedDevice(), {
     name: "Reel",
     host,
     hide,
     reload,
+    leave,
     signal: life.signal,
   });
   const admitted = vi.fn();
   own.admit().then(admitted).catch(reportError);
-  return { own, hide, reload, admitted };
+  return { own, hide, reload, leave, admitted };
 }
 const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 3000 });
 const title = (): string | undefined => host.querySelector("h1")?.textContent;
@@ -148,6 +151,59 @@ describe("the door of an app", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  test("signs out, leaves nothing of the page, and tells the other tabs", async () => {
+    const fake = new Fake().answer("me", mika).always("me", nobody).always("logout", ok(undefined));
+    const { own, hide, leave, admitted } = at("/films", fake);
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    expect(own.person()?.user.username).toBe("mika");
+    const told = vi.fn();
+    life.signal.addEventListener("abort", onAccountChanged(told));
+    expect(await own.signOut()).toBeUndefined();
+    expect(leave).not.toHaveBeenCalled();
+    own.gone({ reason: "signed-out" });
+    expect(leave).toHaveBeenCalledExactlyOnceWith("/sign-in?arrived=signed-out");
+    expect(hide).toHaveBeenLastCalledWith(true);
+    expect(told).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain("You are signed out.");
+    // The window is on its way, so nobody asks who is there any more.
+    expect(fake.named("me")).toHaveLength(1);
+  });
+
+  test("asks who is there when a screen hears of another account, once", async () => {
+    const other = ok(meWith({}, { user: { ...MIKA, id: 2 } }));
+    const fake = new Fake().answer("me", mika).always("me", other);
+    const { own, reload, admitted } = at("/films", fake);
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    own.other();
+    own.other();
+    await until(() => expect(reload).toHaveBeenCalledOnce());
+    expect(fake.named("me")).toHaveLength(2);
+    await own.renew();
+    await until(() => expect(reload).toHaveBeenCalledTimes(2));
+  });
+
+  test("learns by asking again how the same person is called now", async () => {
+    const renamed = ok(meWith({}, { user: { ...MIKA, display_name: "Mika H." } }));
+    const { own, admitted } = at(
+      "/films",
+      new Fake().answer("me", mika, renamed).always("me", noAnswer as never),
+    );
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    await own.renew();
+    expect(own.person()?.user.display_name).toBe("Mika H.");
+    await own.renew();
+    expect(own.person()?.user.display_name).toBe("Mika H.");
+  });
+
+  test("says that the person is still signed in when the server gave no answer", async () => {
+    const fake = new Fake().always("me", mika).always("logout", noAnswer as never);
+    const { own, hide, admitted } = at("/films", fake);
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    hide.mockClear();
+    expect(await own.signOut()).toContain("still signed in");
+    expect(hide).not.toHaveBeenCalled();
+  });
+
   test("begins everything anew when another person is there", async () => {
     const other = ok(meWith({}, { user: { ...MIKA, id: 2 } }));
     const { own, reload, hide, admitted } = at(
@@ -158,8 +214,12 @@ describe("the door of an app", () => {
     hide.mockClear();
     own.ask();
     await until(() => expect(reload).toHaveBeenCalledOnce());
+    // Whoever stays when the browser asks does not stand before an empty page.
+    expect(host.textContent).toContain("Somebody else is signed in now.");
+    host.querySelector("button")?.click();
+    expect(reload).toHaveBeenCalledTimes(2);
     // The last person's page is never seen again.
-    expect(hide.mock.calls).toEqual([[true]]);
+    expect(new Set(hide.mock.calls.flat())).toEqual(new Set([true]));
   });
 
   test("shows no page while nobody can say who is there, and gives it back then", async () => {
@@ -172,6 +232,44 @@ describe("the door of an app", () => {
     host.querySelector("button")?.click();
     await until(() => expect(hide).toHaveBeenLastCalledWith(false));
     expect(host.childElementCount).toBe(0);
+  });
+});
+
+describe("a call that changes something", () => {
+  test("names the account of whoever was let in, and says when another one is there", async () => {
+    const sent: [method: string, path: string, expect: unknown][] = [];
+    const now: { hint: string; account: string | undefined } = { hint: "ada", account: undefined };
+    const other = vi.fn();
+    const transport = naming(
+      {
+        requestRaw: (method: string, path: string, options: { readonly expect?: string }) => {
+          sent.push([method, path, options.expect]);
+          const headers = new Headers(
+            path === "/api/auth/me" ? { "Account-Hint": `"${now.hint}"` } : {},
+          );
+          return Promise.resolve({ ok: true, status: 200, data: undefined, headers });
+        },
+      } as unknown as Parameters<typeof naming>[0],
+      () => ({ account: () => now.account, other }),
+    );
+    const call = (method: "GET" | "POST", path: string): Promise<unknown> =>
+      transport.requestRaw(method, path, {});
+    await call("POST", "/api/auth/login/password");
+    await call("GET", "/api/auth/me");
+    now.account = "ada";
+    await call("POST", "/api/auth/logout");
+    expect(other).not.toHaveBeenCalled();
+    now.hint = "bob";
+    await call("GET", "/api/auth/me");
+    expect(other).toHaveBeenCalledOnce();
+    await call("POST", "/api/auth/logout");
+    expect(sent.map(([, , expected]) => expected)).toEqual([
+      undefined,
+      undefined,
+      "ada",
+      undefined,
+      "ada",
+    ]);
   });
 });
 

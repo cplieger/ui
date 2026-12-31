@@ -1,7 +1,7 @@
 /**
  * pieces.ts — what `@cplieger/ui` has for a page, as data: its pieces with
- * their options, the zones they stand in, its ready pages, and the names of
- * its tones, icons and ways to show a value.
+ * their options, the zones they stand in, and the names of its tones, icons
+ * and ways to show a value.
  * @module
  */
 
@@ -38,9 +38,6 @@ export type PieceName = keyof typeof PIECES;
 export const LOOKS_OF_A_LIST = ["rows", "table", "board", "tree"] as const;
 
 export const ZONES = ["stack", "aside", "tabs", "grid"] as const;
-
-/** Pages ui draws by itself, words included. */
-export const READY = ["settings", "jobs", "account", "notifications", "backup"] as const;
 
 /** Each way to show a value, with the kind of value it is for. */
 export const SHOWS = {

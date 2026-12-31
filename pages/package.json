@@ -20,6 +20,8 @@
     "./door": "./src/browser/door.ts",
     "./first": "./src/browser/first.ts",
     "./lists": "./src/browser/lists.ts",
+    "./own/account": "./src/browser/own/account.ts",
+    "./own/settings": "./src/browser/own/settings.ts",
     "./pieces/list": "./src/browser/pieces/list.ts",
     "./pieces/parts": "./src/browser/pieces/parts.ts",
     "./read-app": {

@@ -1269,6 +1269,27 @@ describe("guardChanges: leaving the page", () => {
     expect([await go, ga.count, gb.count]).toEqual([false, 1, 1]);
   });
 
+  it("discards nothing before what has to work first has worked", async () => {
+    const f = form(FIELDS);
+    const guard = guardChanges(f, { signal: life.signal });
+    get<HTMLInputElement>(f, "#name").value = "Mine";
+    for (const [works, left] of [
+      [false, 1],
+      [true, 0],
+    ] as const) {
+      const counts: number[] = [];
+      const go = leavePage("/elsewhere", undefined, () => {
+        counts.push(guard.count);
+        return Promise.resolve(works);
+      });
+      await answer("Discard 1 change");
+      expect([await go, guard.count]).toEqual([works, left]);
+      expect(counts).toEqual([1]);
+    }
+    // With nothing to ask about it runs as well.
+    expect(await leavePage("/elsewhere", undefined, () => Promise.resolve(false))).toBe(false);
+  });
+
   it("takes its question down and discards nothing once the caller's signal ends", async () => {
     const f = form(FIELDS);
     const guard = guardChanges(f, { signal: life.signal });

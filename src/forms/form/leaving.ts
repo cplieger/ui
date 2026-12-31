@@ -62,13 +62,20 @@ let passing: Element | null = null;
  * acts on the browser's Back, then discards each form once every one said
  * yes. A guard whose `within` accepts `to` asks nothing. Resolves false,
  * nothing discarded, to stay, as when `signal` ends, which takes the
- * question down. Throws a `TypeError` for an address that does not parse.
+ * question down. `before` runs once every one said yes, for what has to work
+ * before anything is discarded, such as signing out; when it resolves false,
+ * all stays. Throws a `TypeError` for an address that does not parse.
  */
-export function leavePage(to?: string | URL, signal?: AbortSignal): Promise<boolean> {
+export function leavePage(
+  to?: string | URL,
+  signal?: AbortSignal,
+  before?: () => Promise<boolean>,
+): Promise<boolean> {
   const url = to === undefined ? null : new URL(to, location.href);
   return askThenDrop(
     [...live].filter((g) => url === null || !g.within(url)),
     signal,
+    before,
   );
 }
 

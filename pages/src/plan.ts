@@ -12,6 +12,14 @@ type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
 /** The addresses of what stands in front of an app with accounts. */
 export const PLACES = ["/sign-in", "/setup", "/invite", "/register"] as const;
 
+/** The pages that ui draws by itself, by their name, with their addresses. A
+ *  password manager is sent to some below `/account`. */
+export const OWN = {
+  account: ["/account", "/account/:part*"],
+  settings: ["/settings/:section?"],
+} as const;
+export type OwnName = keyof typeof OWN;
+
 /** How something is shown. */
 export type Show =
   | "word"
@@ -341,6 +349,10 @@ export interface Plan {
   /** Where the server says which lists have changed: the paths of its
    *  `lists.live` and `lists.now`. */
   readonly lists?: { readonly live: string; readonly now: string };
+  /** The pages of ui's own that the app has. */
+  readonly own: readonly OwnName[];
+  /** The path of the call that says the app's version. */
+  readonly version?: string;
   readonly menu: readonly {
     readonly page: string;
     readonly icon: string;

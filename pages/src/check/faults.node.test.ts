@@ -599,6 +599,26 @@ describe("a way to a page", () => {
   ]);
 });
 
+describe("a way to a page of ui", () => {
+  named("tasks", "pages/task.json", [
+    [
+      "to a section that is not there",
+      (a) => (task(a).pieces.head.back = { page: "settings", with: { section: { is: "poeple" } } }),
+      'the settings have no section "poeple"',
+    ],
+    [
+      "with something it does not take",
+      (a) => (task(a).pieces.head.back = { page: "settings", with: { tab: { is: "about" } } }),
+      '"settings" takes no "tab"',
+    ],
+    [
+      "with search terms",
+      (a) => (task(a).pieces.head.back = { page: "settings", terms: "/filter" }),
+      '"settings" takes no search terms',
+    ],
+  ]);
+});
+
 describe("where a page stands", () => {
   named("reviews", "pages/pull.json", [
     [
@@ -620,11 +640,11 @@ describe("where a page stands", () => {
       (a) => (pull(a).stands.as = "drawer"),
       'no page stands as "drawer"',
     ],
-    ["as a part of a page of the app", (a) => (pull(a).stands.as = "part"), "ready pages"],
+    ["as a part of a page of the app", (a) => (pull(a).stands.as = "part"), "in the settings"],
     [
-      "beside a ready page of ui",
+      "beside a page of ui",
       (a) => (pull(a).stands = { in: "settings", as: "beside" }),
-      "ready pages",
+      "in the settings",
     ],
     ["at the address of another", (a) => (pull(a).at = "/"), "answers some of the same addresses"],
     ["at an address without its slash", (a) => (pull(a).at = "pull/:id"), "begins with /"],

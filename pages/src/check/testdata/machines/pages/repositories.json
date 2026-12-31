@@ -1,6 +1,6 @@
 {
   "page": "repositories",
-  "at": "/settings/repositories",
+  "at": "/repositories",
   "title": {
     "words": "repositories.title"
   },

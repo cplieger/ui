@@ -57,8 +57,36 @@ The name stands before the menu, behind the title of each page in the browser ta
 - When neither a page nor a [home](#a-home-that-is-a-program) has the address `/`, the first page of the menu opens there.
 - An icon is named like its file in [`icons/svg`](https://github.com/cplieger/ui/tree/HEAD/icons/svg), without the ending. For a name that does not exist, the checker lists all that do.
 - Every person sees the whole menu. No entry can be hidden from some of them.
+- The menu holds only pages of your own. What every app has stands [at the right end of the header](#the-right-end-of-the-header) by itself.
 
 `count` takes the `call` to read and the `field` of its answer that holds the number. With `with`, it gives the call [values](values.md#where-a-value-comes-from), and only fixed ones, since the menu is on no page. The number is shown while it is above 0. It is read at the start, after each act, and when the server [says that it has changed](api.md#changes-that-show-by-themselves).
+
+## The right end of the header
+
+Every app has the same there, in this order, and nothing in `app.json` names it:
+
+| What | Which app has it |
+| --- | --- |
+| a sun or a moon, which changes between light and dark | every app |
+| a cog, which opens the settings at `/settings` | every app |
+| the letters of the person who is signed in, with a menu: "Account and security" at `/account`, and "Sign out" | an app where people sign in |
+
+The settings have a section for each address below `/settings`:
+
+| Section | What it holds | Which app has it |
+| --- | --- | --- |
+| General | light, dark or as the system, kept in this browser | every app |
+| People | the accounts, their permissions, the invites and everybody's API keys | an app with several people, for whoever manages people |
+| Security | how people sign in with a login service, and the security log | the same |
+| About | the app's name and version, and the licences of what it is built with | every app |
+
+- The checker reads from the API document what the app has. An app where people sign in has the calls of [access](https://github.com/cplieger/access) there. The version is the one that httpwire's `document.version` answers.
+- A page of your own leads to one of them with `go`, such as `{ "page": "settings", "with": { "section": { "is": "people" } } }` or `{ "page": "account" }`. Its `item` names a field in the section.
+- The addresses `/settings`, `/account` and all below them belong to these pages, and so do the names `settings` and `account`.
+- Each of them is loaded when somebody opens it, so the first page of your app carries nothing of it.
+- A password manager sends a person to `/account/password`, `/account/passkeys` or `/account/passkeys/new`. The account opens there with the focus on the right button.
+- Somebody who is given or loses the right to manage people has the two sections, or has them no more, as soon as they open the settings or the menu with their name.
+- Your app's own settings, notifications and backups are not there yet.
 
 ## A home that is a program
 

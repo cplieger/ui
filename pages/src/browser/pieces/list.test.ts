@@ -235,7 +235,7 @@ describe("fields that are changed in the rows", () => {
         }
       },
     });
-    page.go("/settings/repositories");
+    page.go("/repositories");
     return { ...page, newer: () => (version += 1) };
   };
   const served = (name: string): HTMLInputElement =>
@@ -264,7 +264,7 @@ describe("fields that are changed in the rows", () => {
     await until(() => expect(host.textContent).toContain("3 of 3 served"));
     // What is read meanwhile is newer than what the person has seen.
     newer();
-    go("/settings/repositories?q=kim");
+    go("/repositories?q=kim");
     await until(() =>
       expect(calls.filter(({ call }) => call === "repositories.list")).toHaveLength(2),
     );
@@ -290,7 +290,7 @@ describe("fields that are changed in the rows", () => {
     const again = async (search: string): Promise<void> => {
       const n = calls.filter(({ call }) => call === "repositories.list").length;
       newer();
-      go(`/settings/repositories?q=${search}`);
+      go(`/repositories?q=${search}`);
       await until(() =>
         expect(calls.filter(({ call }) => call === "repositories.list").length).toBeGreaterThan(n),
       );
@@ -341,7 +341,7 @@ describe("fields that are changed in the rows", () => {
           : done({ draining: 0 });
       },
     });
-    sample.go("/settings/repositories");
+    sample.go("/repositories");
     await until(() => expect(served("a")).not.toBeNull());
     served("a").click();
     give();
@@ -380,7 +380,7 @@ describe("fields that are changed in the rows", () => {
         }
       },
     });
-    go("/settings/repositories");
+    go("/repositories");
     await until(() => expect(profile("a").options).toHaveLength(2));
     await userEvent.selectOptions(profile("a"), "2");
     named("Save").click();
@@ -421,11 +421,11 @@ describe("fields that are changed in the rows", () => {
         return done({ items: [repository("a", { state })], total: 1, version: "v1" });
       },
     });
-    page.go("/settings/repositories");
+    page.go("/repositories");
     await ready();
     await userEvent.selectOptions(profile("a"), "large");
     state = "draining";
-    page.go("/settings/repositories?q=k");
+    page.go("/repositories?q=k");
     await until(() => expect(reads).toHaveLength(0));
     await new Promise((later) => setTimeout(later, 50));
     expect(profile("a").value).toBe("large");
