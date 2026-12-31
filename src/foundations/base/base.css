@@ -268,7 +268,8 @@
 
 @media (width < 40rem) {
   .cp-hidden-narrow,
-  .cp-header-status > :not([data-part="detail"]) {
+  .cp-header-status > :not([data-part="detail"]),
+  .cp-header-status[data-link="lost"] > [data-part="detail"] {
     position: absolute;
     overflow: hidden;
     clip-path: inset(50%);

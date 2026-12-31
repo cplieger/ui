@@ -132,6 +132,8 @@ const pages: readonly PagePlan[] = [
 ];
 const plan: Plan = {
   name: "Reel",
+  wire: "1.0",
+  conditions: {},
   own: ["account", "settings"],
   menu: [
     {
@@ -467,7 +469,7 @@ describe("an app", () => {
     open("/films", {
       door: (behind) => {
         hide = behind.hide;
-        return doorWith(asked);
+        return doorWith(asked, { account: () => "ada" });
       },
     });
     await until(() => expect(main().textContent).toContain("Heat"));
@@ -478,9 +480,19 @@ describe("an app", () => {
     host.querySelector<HTMLElement>(".cp-nav-item")?.click();
     await until(() => expect(asked.mock.calls.length).toBeGreaterThan(1));
     expect(main().textContent).not.toContain("Heat");
+    who = "ada";
     hide?.(true);
     hide?.(false);
     await until(() => expect(main().textContent).toContain("Heat"));
+  });
+
+  test("shows not even the first answer when it is for somebody else", async () => {
+    const asked = vi.fn();
+    who = "bob";
+    open("/films", { door: () => doorWith(asked, { account: () => "ada" }) });
+    await until(() => expect(asked).toHaveBeenCalled());
+    await new Promise((over) => setTimeout(over, 100));
+    expect(main().textContent).not.toContain("Heat");
   });
 
   test("leads nobody away who has gone on to another thing on the same page", async () => {

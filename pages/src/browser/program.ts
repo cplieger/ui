@@ -19,16 +19,19 @@ import type { OwnName, PagePlan, Plan } from "../plan.ts";
 import { runnerOf } from "./acts.ts";
 import { addressesOf } from "./address.ts";
 import type { Behind, Door } from "./door.ts";
-import type { Answer } from "./calls.ts";
+import { hasReached, type Answer } from "./calls.ts";
 import { choicesBy } from "./choices.ts";
 import { frameOf } from "./frame.ts";
 import { still, type Live } from "./live.ts";
 import { lookOf } from "./look.ts";
 import { ownPage, type Own } from "./own.ts";
+import type { Waits } from "./own/needs.ts";
 import { pageOf, type Makers, type Page } from "./page.ts";
+import { plainOf } from "./plain.ts";
 import { fillIn, showOnce } from "./question.ts";
+import { signOf } from "./sign.ts";
 import { readsOf, type Depths } from "./reads.ts";
-import { senderOf, type Endpoint, type Watch } from "./send.ts";
+import { senderOf, type Endpoint, type Send, type Watch } from "./send.ts";
 import type { App } from "./shown.ts";
 import { teller, type Teller } from "./tell.ts";
 import { toolsOf } from "./tools.ts";
@@ -65,6 +68,8 @@ const HIDDEN_MS = 250;
 const QUIET_MS = 400;
 /** How long a message stays that something can be taken back by, in ms. */
 const UNDO_MS = 10_000;
+/** How often what waits is looked for while no news come, in ms. */
+const PEEK_MS = 60_000;
 
 /** Fills `host` with the app, until `signal` ends, once somebody is there. */
 export function start(host: HTMLElement, program: Program, signal: AbortSignal): void {
@@ -110,20 +115,25 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     document.title = shell.hidden ? name : text;
   };
   const watch: Watch = {
+    account: () => door?.account(),
     changed: () => {
-      door?.ask();
+      door?.other();
     },
   };
   const door = program.door?.({
     name,
     host,
+    ...(program.plan.home === true && {
+      home: (address: string) => {
+        location.replace(address);
+      },
+    }),
     hide: (isHidden) => {
       shell.hidden = isHidden;
       titled(title);
       if (isHidden) {
         quiet();
       } else {
-        watch.who = undefined;
         bringBack();
         again();
       }
@@ -217,10 +227,25 @@ function open(
   installDialogs({ signal });
   installTooltips({ signal });
   installAnnouncer({ signal });
+  /** What the page is drawn into. What nobody may miss stands above it. */
+  const stage = el("div");
   const main = el("main", { className: "cp-main", id: "main", tabIndex: -1 });
   const home = homeOf(plan);
   const router = startRouter({ routes, confirmLeave: leavePage, signal });
-  const send = senderOf(plan.calls, program.endpoints, messages, watch, signal);
+  const sender = senderOf(plan.calls, program.endpoints, messages, watch, signal);
+  /** The server was away, and what the page shows is read again without anybody
+   *  asking for it. */
+  let isByItself = false;
+  const isSeen = (): boolean => !host.hidden && document.visibilityState === "visible";
+  const send: Send = async (call, args, how) => {
+    const isPassive = isByItself && plan.calls[call]?.reads === true;
+    const answer = await sender(call, args, { ...how, ...(isPassive && { passive: true }) });
+    const isCancelled = !answer.ok && answer.failure === "cancelled";
+    if (!isCancelled) {
+      sign.heard(hasReached(answer));
+    }
+    return answer;
+  };
 
   const choices = choicesBy(send);
 
@@ -296,6 +321,36 @@ function open(
     copy: (text) => navigator.clipboard.writeText(text),
   });
 
+  /** For the calls that ui's own pages name by their address. */
+  const plain = (heard: (isReached: boolean) => void): ReturnType<typeof plainOf> =>
+    plainOf({ wire: plan.wire, door, fetchFn: program.fetchFn, heard });
+  /** Whether the server says its version. */
+  const reach = (path: string) => async (): Promise<boolean> => {
+    let isReached = false;
+    const ask = plain((is) => {
+      isReached = is;
+    })(path);
+    await ask({ method: "GET", path: "", passive: true, signal }).catch(() => undefined);
+    return isReached;
+  };
+  const sign = signOf({
+    plan,
+    app,
+    live,
+    // It hears by itself what comes of its own call.
+    send: sender,
+    reach: plan.version === undefined ? undefined : reach(plan.version),
+    again: async () => {
+      isByItself = true;
+      try {
+        await (host.hidden ? undefined : (shown?.fresh ?? around)());
+      } finally {
+        isByItself = false;
+      }
+    },
+    isSeen,
+    signal,
+  });
   const look = lookOf(signal);
   let isSigningOut = false;
   const signOut = async (from: Door): Promise<void> => {
@@ -331,6 +386,7 @@ function open(
     left?.gone({ reason: "signed-out" });
   };
   const tools = toolsOf({
+    sign: sign.tools,
     look,
     door,
     signOut: () => {
@@ -344,7 +400,90 @@ function open(
     signal,
   });
   const frame = frameOf(plan, app, home, main, { live, send, tools, signal });
+  main.append(sign.banner, stage);
   host.replaceChildren(frame.root);
+  const around = (): Promise<unknown> =>
+    Promise.all([
+      frame.now(),
+      sign.now(),
+      waits?.then(
+        ({ now }) => now(),
+        () => undefined,
+      ),
+    ]);
+
+  /** What waits for the person, for the numbers and for its page. */
+  const waitsIn = async (
+    { path, mute }: NonNullable<Plan["needs"]>,
+    file: NonNullable<Own["needs"]>,
+  ): Promise<Waits> => {
+    const { waitsOf } = await file();
+    let news: ReturnType<Live["show"]> | undefined;
+    /** The reading that the last news have begun. */
+    let last: Promise<unknown> | undefined;
+    const isLive = plan.calls["needs.list"]?.live === true;
+    const moved = (): void => {
+      last = made.now();
+      last.catch(reportError);
+    };
+    /** News that do not come any more are looked for. */
+    const listen = (its: AbortSignal): void => {
+      let isDeaf = false;
+      news = lists.show({
+        call: "needs.list",
+        // It is read for the news alone. What came is read once more by its page.
+        read: (reading) => send("needs.list", { limit: 1 }, { ...reading, passive: true }),
+        draw: moved,
+        clear: moved,
+        onState: ({ is }) => {
+          isDeaf = is === "behind";
+        },
+      });
+      const peek = (): void => {
+        if (isDeaf && isSeen()) {
+          moved();
+        }
+      };
+      const timer = setInterval(peek, PEEK_MS);
+      document.addEventListener("visibilitychange", peek, { signal: its });
+      its.addEventListener("abort", () => {
+        clearInterval(timer);
+        news?.stop();
+      });
+    };
+    const made: Waits = waitsOf({
+      plan,
+      app,
+      send: plain((isReached) => {
+        sign.heard(isReached);
+      })(path),
+      on: isLive
+        ? (_, its) => {
+            listen(its);
+          }
+        : undefined,
+      mayMute: () => {
+        const me = door?.person();
+        const { right } = mute ?? {};
+        return (
+          mute !== undefined &&
+          (right === undefined ||
+            door === undefined ||
+            me?.owner === true ||
+            me?.user.rights.some(({ name, counts }) => name === right && counts) === true)
+        );
+      },
+      signal,
+    });
+    return {
+      ...made,
+      now: async () => {
+        // They end with a sign-in, and begin again when they are asked for.
+        const came = await news?.now();
+        await (came?.ok === true ? last : made.now());
+      },
+    };
+  };
 
   /** How far each address was read, for whoever comes back to it. */
   const depths = new Map<string, Depths>();
@@ -368,16 +507,27 @@ function open(
     hear?.(title, isReady);
   };
 
+  const waits = plan.needs && program.own.needs && waitsIn(plan.needs, program.own.needs);
+  waits
+    ?.then(({ count }) => {
+      count(({ waiting }) => {
+        sign.waits(waiting);
+        frame.waits(waiting);
+      }, signal);
+    })
+    .catch(reportError);
+
   const makeOwn = (name: OwnName): Shown => {
     const life = new AbortController();
     const root = el("div");
-    main.replaceChildren(root);
+    stage.replaceChildren(root);
     const page = ownPage(root, name, {
       name: plan.name,
       version: plan.version,
       look,
       door,
       own: program.own,
+      waits,
       arrived: () => {
         // They are for the page the window came to, as long as it is there.
         const isHere = !isTaken && location.pathname === came.path;
@@ -398,7 +548,7 @@ function open(
     });
     const fresh = async (): Promise<boolean> => {
       page.again();
-      await frame.now();
+      await around();
       return true;
     };
     return { name, page, life, fresh, renewed: page.renewed, about: "", address: "" };
@@ -408,7 +558,7 @@ function open(
     const life = new AbortController();
     const own = AbortSignal.any([signal, life.signal]);
     const root = el("div");
-    main.replaceChildren(root);
+    stage.replaceChildren(root);
     let fresh: Shown["fresh"] = () => Promise.resolve(true);
     const page = pageOf(root, next, {
       app,
@@ -418,7 +568,7 @@ function open(
       reads: (changed) => {
         const reads = readsOf(next, { app, live, send, changed, signal: own });
         fresh = async () => {
-          const [hasCome] = await Promise.all([reads.now(), frame.now()]);
+          const [hasCome] = await Promise.all([reads.now(), around()]);
           return hasCome;
         };
         return reads;
@@ -454,7 +604,7 @@ function open(
         return;
       }
       const root = el("div", { className: "cp-stack" }, el("h1", { tabIndex: -1 }, WORDS.nowhere));
-      main.replaceChildren(root);
+      stage.replaceChildren(root);
       const title = `${WORDS.nowhere} · ${plan.name}`;
       router.shown({ root, title });
       titled(title);
@@ -490,7 +640,7 @@ function open(
   });
   signal.addEventListener("abort", end);
   return () => {
-    (shown?.fresh ?? frame.now)().catch(reportError);
+    (shown?.fresh ?? around)().catch(reportError);
   };
 }
 

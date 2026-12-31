@@ -1709,7 +1709,8 @@ export function galleryTests(name: string, half: 1 | 2): void {
       await expect.poll(() => more.count(), { timeout: 10_000 }).toBe(1);
       // A keys read the page starts itself waits while the menu is open.
       await more.click();
-      await actions.locator("[role='menuitem']", { hasText: "Rename…" }).click();
+      // By the keys: a pointer can miss a menu that still glides into its place.
+      await actions.locator("[role='menuitem']", { hasText: "Rename…" }).press("Enter");
       await field.fill("   ");
       await field.press("Enter");
       await expect

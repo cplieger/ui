@@ -293,7 +293,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
     }
     const me = got.data;
     const webauthn = support.webauthn && passkeysWork("get");
-    if (has("passkeys") && webauthn) {
+    if (has("passkeys") && state.data.passkeys && webauthn) {
       void sendSignals(client);
     }
     const c: Ctx = {

@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { Outcome, Send } from "../../core/call/call.js";
+import { passively, type Outcome, type Send } from "../../core/call/call.js";
 import { date } from "../../core/format/format.js";
 import type { Act } from "../../data/list/acts.js";
 import type { ManyAct } from "../../data/list/ticks.js";
@@ -57,6 +57,9 @@ export interface Needs {
   /** Told when something moved or was muted, so that a list is read anew. An
    *  act ends once that is done. */
   moved(hear: () => void | Promise<void>, signal: AbortSignal): void;
+  /** Reads the number and the open lists again, such as after an act of the
+   *  app that ends what waits. */
+  refresh(): Promise<void>;
 }
 export interface MuteActs<T> {
   readonly acts: (need: T) => readonly Act[];
@@ -69,7 +72,12 @@ interface NeedsCore {
   /** Ends with the sign-in. */
   readonly signal: AbortSignal;
   readonly list: (
-    query: { readonly muted?: boolean; readonly fresh?: boolean },
+    query: {
+      readonly muted?: boolean;
+      readonly fresh?: boolean;
+      /** The person has asked for it. */
+      readonly isAsked: boolean;
+    },
     cursor?: string,
   ) => Promise<NeedList | undefined>;
 }
@@ -88,6 +96,7 @@ export function whatWaits(options: NeedsOptions): Needs {
   const { send, on, signal } = options;
   const words = { ...WORDS, ...options.words };
   const ask = calls(send, signal);
+  const look = calls(passively(send), signal);
   const hearers = new Set<() => void | Promise<void>>();
   const counters = new Set<(now: NeedsCount) => void>();
   let now: NeedsCount | undefined;
@@ -104,9 +113,21 @@ export function whatWaits(options: NeedsOptions): Needs {
       clock = time - performance.now();
     }
   };
+  const tell = (next: NeedsCount): void => {
+    if (now?.waiting !== next.waiting || now.fresh !== next.fresh) {
+      now = next;
+      for (const hear of counters) {
+        hear(next);
+      }
+    }
+  };
   const readCount = async (): Promise<void> => {
-    const came = await ask.list({ limit: "1", counts: "true" });
+    const came = await look.list({ limit: "1", counts: "true" });
     if (came.kind !== "done") {
+      if (came.kind === "refused" && now !== undefined) {
+        // It is no longer for this person to know.
+        tell({ waiting: 0, fresh: 0 });
+      }
       return;
     }
     const { at, total: waiting, fresh = 0 } = came.value;
@@ -115,12 +136,7 @@ export function whatWaits(options: NeedsOptions): Needs {
       reportError(new Error("needs: the list has no `counts`, so nobody knows how many are new"));
     }
     noteTime(at);
-    if (now?.waiting !== waiting || now.fresh !== fresh) {
-      now = { waiting, fresh };
-      for (const hear of counters) {
-        hear(now);
-      }
-    }
+    tell({ waiting, fresh });
   };
   /** One reading at a time. What moves meanwhile is read once more. */
   const count = (): Promise<void> => {
@@ -148,13 +164,13 @@ export function whatWaits(options: NeedsOptions): Needs {
   };
 
   if (on === undefined) {
-    const look = (): void => {
+    const peek = (): void => {
       if (document.visibilityState === "visible") {
         void moved();
       }
     };
-    const timer = setInterval(look, LOOK_MS);
-    document.addEventListener("visibilitychange", look, { signal });
+    const timer = setInterval(peek, LOOK_MS);
+    document.addEventListener("visibilitychange", peek, { signal });
     signal.addEventListener("abort", () => {
       clearInterval(timer);
     });
@@ -251,12 +267,13 @@ export function whatWaits(options: NeedsOptions): Needs {
     moved: (hear, until) => {
       add(hearers, hear, until);
     },
+    refresh: moved,
   };
   cores.set(needs, {
     words,
     signal,
-    list: async ({ muted, fresh }, cursor) => {
-      const came = await ask.list({
+    list: async ({ muted, fresh, isAsked }, cursor) => {
+      const came = await (isAsked ? ask : look).list({
         limit: PAGE,
         ...(muted === true && { muted: "true" }),
         ...(fresh === true && { new: "true" }),

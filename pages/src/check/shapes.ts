@@ -309,6 +309,7 @@ export const app = object<F.AppFile>(
           module: text,
           ahead: listOf(text),
           theme: oneOf(["light", "dark"], "there is no theme"),
+          calls: listOf(text),
           with: mapOf(() => true),
         },
         ["module"],
@@ -337,6 +338,9 @@ export const app = object<F.AppFile>(
           icon: oneOf(ICONS, "ui has no icon"),
         }),
       ),
+    ),
+    conditions: mapOf(
+      object<{ go: F.GoFile; urgent: boolean }>("a condition", { go, urgent: yes }),
     ),
     errors: mapOf(object<{ go: string; again: boolean }>("a code", { go: text, again: yes })),
   },

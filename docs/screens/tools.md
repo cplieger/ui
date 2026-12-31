@@ -11,14 +11,15 @@ import { mountTools, tools } from "@cplieger/ui/tools";
 
 const kept = tools({
   app: "My app",
-  send: async ({ method, path, body, signal }) => {
+  send: async ({ method, path, body, signal, passive }) => {
     const answer = await fetch(`/api/tools${path}`, {
       method,
       signal,
-      ...(body !== undefined && {
-        body: JSON.stringify(body),
-        headers: { "Content-Type": "application/json" },
-      }),
+      headers: {
+        ...(body !== undefined && { "Content-Type": "application/json" }),
+        ...(passive && { "Wire-Passive": "?1" }),
+      },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
     });
     return { status: answer.status, body: await answer.json().catch(() => undefined) };
   },
@@ -36,7 +37,7 @@ Installing a tool runs code on the server, and a search can run `apt-get update`
 `tools(options)` keeps the tools of one server current. It lives longer than the page, as long as the sign-in, so a page that opens again shows what runs.
 
 - `app` is the app's name, for words such as "My app needs these".
-- `send` sends one call and resolves with the status and the parsed body, also when the server refuses. A body that is empty or no JSON is `undefined`. It rejects when no answer came. It must not repeat a call.
+- `send` sends one call and resolves with the status and the parsed body, also when the server refuses. A body that is empty or no JSON is `undefined`. It rejects when no answer came. It must not repeat a call. A call with `passive` is one that nobody asked for, such as the reading of a timer: send it with the header `Wire-Passive: ?1`, so that an open page does not keep a sign-in alive.
 - `on(hear, signal)` passes on the server's events, when the app has a stream: `{ kind: "job", job }` for toolbelt's `Config.OnJobChanged`, `{ kind: "output", id, lines }` for `Config.OnJobOutput`, and `{ kind: "connected" }` each time the stream opens. An app that only hears that something changed, as live lists do, passes `{ kind: "moved" }`: the jobs, the output of the one that runs and the tools are read then. Without `on`, the tools are read every two seconds while a job is under way and every 30 seconds otherwise, as long as a page is open.
 - `confirm(question)` asks a yes or no. Default: [ask](../overlays/ask.md). A question has a `title`, a `text`, the word for `yes` and whether it is a `danger`.
 - `notify(note)` tells the person something, such as why a tool was not installed. A note has a `text` and may have an `act` with a `label` and `run`.

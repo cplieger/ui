@@ -71,6 +71,7 @@ const ERRORS = {
 };
 
 const TITLES = {
+  needs: "What waits for you",
   settings: "Settings",
   account: "Account and security",
 };

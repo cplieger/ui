@@ -16,6 +16,7 @@ export const PLACES = ["/sign-in", "/setup", "/invite", "/register"] as const;
  *  password manager is sent to some below `/account`. */
 export const OWN = {
   account: ["/account", "/account/:part*"],
+  needs: ["/needs"],
   settings: ["/settings/:section?"],
 } as const;
 export type OwnName = keyof typeof OWN;
@@ -349,6 +350,16 @@ export interface Plan {
   /** Where the server says which lists have changed: the paths of its
    *  `lists.live` and `lists.now`. */
   readonly lists?: { readonly live: string; readonly now: string };
+  /** The version of the app's API. */
+  readonly wire: string;
+  /** Where the server says what waits for a person: the path of `needs.list`, the
+   *  page that shows it, and who may mute there, where somebody may. */
+  readonly needs?: {
+    readonly path: string;
+    /** ui's own, or the one of the app in its place. */
+    readonly page: string;
+    readonly mute?: { readonly right?: string };
+  };
   /** The pages of ui's own that the app has. */
   readonly own: readonly OwnName[];
   /** The path of the call that says the app's version. */
@@ -364,6 +375,12 @@ export interface Plan {
   readonly calls: Readonly<Record<string, CallPlan>>;
   /** The looks of the values of a fixed list, by the list and the value. */
   readonly looks: Readonly<Record<string, Readonly<Record<string, Look>>>>;
+  /** The call by which the server says what is wrong in the app, where it has
+   *  one. */
+  readonly status?: Call;
+  /** By the code of a condition: where it is put right, and whether nobody may
+   *  miss it. Its sentence is the word `conditions.<code>`. */
+  readonly conditions: Readonly<Record<string, { readonly go?: Go; readonly urgent?: true }>>;
   /** Codes that mean that somebody was faster. */
   readonly again: readonly string[];
   /** The sentence of each code its calls can answer, and every other word the

@@ -23,6 +23,8 @@ const WORDS = {
 const MENU = "app-person";
 
 interface ToolsOptions {
+  /** The sign, which stands before the others. */
+  readonly sign: readonly HTMLElement[];
   readonly look: Look;
   readonly door?: Door | undefined;
   readonly signOut: () => void;
@@ -31,10 +33,11 @@ interface ToolsOptions {
   readonly signal: AbortSignal;
 }
 
-export function toolsOf({ look, door, signOut, renewed, signal }: ToolsOptions): HTMLElement {
+export function toolsOf({ sign, look, door, signOut, renewed, signal }: ToolsOptions): HTMLElement {
   return el(
     "div",
     { className: "cp-toolbar" },
+    ...sign,
     themeOf(look, signal),
     el(
       "a",
