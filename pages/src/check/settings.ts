@@ -40,7 +40,7 @@ export function sectionsOf(
 }
 
 /** The section of ui for what the app does by its settings alone. */
-export const BY_ITSELF = "by_itself";
+const BY_ITSELF = "by_itself";
 
 /** Whether the app waits until somebody has looked at what it does by itself. */
 export function confirmsIn(app: App, say: Say): true | undefined {
