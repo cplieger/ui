@@ -233,6 +233,7 @@ function guardOf(
             })
             .catch(reportError);
         },
+        ask: doubt,
       })),
       trustedDevice: () => trusted?.is() ?? false,
     });

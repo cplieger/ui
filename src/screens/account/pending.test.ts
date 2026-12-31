@@ -782,6 +782,18 @@ describe("mountSignIn: choosing a credential after a temporary password", () => 
     expect(panel.querySelector("hr")).toBeNull();
   });
 
+  it("speaks of a passkey alone where no password can take its place", async () => {
+    const { panel } = await stepped(
+      new Fake(),
+      pending({ next: "set_credential", methods: ["passkey"] }),
+    );
+    expect(panel.querySelector("h2")?.textContent).toBe("Register a passkey");
+    expect(panel.textContent).toContain(
+      "Your temporary password worked. Register a passkey, then sign in with it.",
+    );
+    expect(panel.textContent).not.toContain("Choose");
+  });
+
   it("sends the person to sign in with the passkey that replaced the temporary password", async () => {
     const fake = new Fake();
     const { panel, ran, went } = await stepped(fake, choose);

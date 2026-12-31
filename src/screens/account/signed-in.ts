@@ -124,7 +124,7 @@ export interface SignedInScreen {
    *  a session, or since somebody else is signed in; true when it did. */
   readonly over: (r: AuthErr | undefined) => boolean;
   /** Reads who is signed in. The first one named is the person of this
-   *  screen, and with anybody else there it answers `account_mismatch`. */
+   *  screen, and anybody else there ends it. */
   me(): Promise<Settled<MeResponse>>;
   /** Runs a write through the host's runner under `name`, and asks for no
    *  recent sign-in. */
@@ -229,7 +229,13 @@ export function signedInScreen(
       return unsent("bad_response");
     }
     person ??= now.data.user.id;
-    return now.data.user.id === person ? { ...now, data: now.data } : unsent("account_mismatch");
+    if (now.data.user.id !== person) {
+      // At once: a read beside this one can fail, or take its time, while the
+      // form of the last person stands there.
+      another();
+      return unsent("account_mismatch");
+    }
+    return { ...now, data: now.data };
   };
   const shared = (r: AuthErr): Said => {
     const seconds = authCode(r) === "rate_limited" ? retryAfter(r) : undefined;

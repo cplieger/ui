@@ -45,7 +45,7 @@ export function plainOf({ wire, door, fetchFn, heard }: PlainOptions): (base: st
       });
       const now = answer.headers && accountHintOf(answer.headers);
       if (now !== undefined && account !== undefined && now !== account) {
-        door?.other();
+        door?.ask();
         throw new Error("the answer is for somebody else");
       }
       if (answer.ok) {

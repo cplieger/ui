@@ -260,6 +260,8 @@ export const defaultAccountWords = {
   "signIn.ownPassword": "Use your own password",
   "signIn.temporaryLabel": "Temporary password",
   "signIn.temporaryHelp": "The app's owner gave it to you. You choose your own password next.",
+  /** On a page that takes no other password. */
+  "signIn.temporaryPasskeyHelp": "The app's owner gave it to you. You register a passkey next.",
   "auth_second_factor_required.enrol_needs_known_device":
     "Set up a second factor from a device you have signed in on before, or ask the app's owner for a temporary password.",
   /** `auth_forbidden` `no_usable_method` on the sign-in screen, or a step
@@ -291,6 +293,9 @@ export const defaultAccountWords = {
   "pending.recoveryFormat": "Enter the 16 characters of your recovery code.",
   "pending.choose": "Choose your password",
   "pending.chooseLine": "Your temporary password worked. Choose your own, then sign in with it.",
+  /** The same where no password can take its place. */
+  "pending.choosePasskeyLine":
+    "Your temporary password worked. Register a passkey, then sign in with it.",
   "pending.newPassword": "New password",
   "pending.save": "Save password",
   "pending.saveBusy": "Saving…",
