@@ -7,7 +7,7 @@
 import type { Plan } from "../plan.ts";
 import type { Schema } from "./api.ts";
 import type { AppFile } from "./format.ts";
-import { goOf } from "./go.ts";
+import { goOf, isSection } from "./go.ts";
 import { type App, nowhere, trim, useRead } from "./scope.ts";
 import type { Say } from "./shape.ts";
 import { OF_BACKUPS } from "./shared-words.ts";
@@ -87,34 +87,44 @@ export function signOf(
   };
 }
 
-/** The field under "Security" where each of these is put right, by the save that
- *  the app has for it. */
-const UNDER_SECURITY = {
-  "settings.reach.save": {
-    trusted_proxies_refused: "trusted_proxies",
-    trusted_proxies_unverifiable: "trusted_proxies",
-    proxy_not_named: "trusted_proxies",
-    tls_files_expiring: "certificate_path",
-    tls_files_failing: "certificate_path",
+/** The field under "Security" where each of these is put right, by the section
+ *  that has it. */
+const UNDER_SECURITY = [
+  {
+    of: "settings",
+    name: "reach",
+    fields: {
+      trusted_proxies_refused: "trusted_proxies",
+      trusted_proxies_unverifiable: "trusted_proxies",
+      proxy_not_named: "trusted_proxies",
+      tls_files_expiring: "certificate_path",
+      tls_files_failing: "certificate_path",
+    },
   },
-  "signin.address.save": {
-    host_list_empty: "address",
-    host_list_refused: "aliases",
-    host_setting_refused: "aliases",
+  {
+    of: "signin",
+    name: "address",
+    fields: {
+      host_list_empty: "address",
+      host_list_refused: "aliases",
+      host_setting_refused: "aliases",
+    },
   },
-  "signin.factors.save": {
-    second_factor_off: "second_factor",
-    second_factor_off_outside: "second_factor",
+  {
+    of: "signin",
+    name: "factors",
+    fields: { second_factor_off: "second_factor", second_factor_off_outside: "second_factor" },
   },
-};
+] as const;
 
 /** `ways`, and those to ui's own sections for the conditions of the shared
  *  libraries, unless the app says another. */
 function withDefaults(
   ways: Plan["conditions"],
-  { api: { calls } }: App,
+  app: App,
   said: readonly string[] | undefined,
 ): Plan["conditions"] {
+  const { calls } = app.api;
   const to = (section: string, item?: string) =>
     ({
       page: "settings",
@@ -130,9 +140,8 @@ function withDefaults(
       settings_unconfirmed: { go: to("by_itself"), urgent: true },
     }),
     ...Object.fromEntries(
-      Object.entries(UNDER_SECURITY)
-        .filter(([call]) => calls.has(call))
-        .flatMap(([, codes]) => Object.entries(codes))
+      UNDER_SECURITY.filter(({ of, name }) => isSection(name, app, of))
+        .flatMap(({ fields }) => Object.entries(fields))
         .map(([code, item]) => [code, { go: to("security", item) }]),
     ),
   };

@@ -85,8 +85,6 @@ const ERRORS = {
   internal_not_run: "Something went wrong in the server. Nothing was done.",
   invalid_body: "Something here is not right yet.",
   invalid_path: "This address leads nowhere.",
-  key_file_missing:
-    "The app's key file is gone, so no password can be saved now. Put it back and start the app again. What has no password in it can be saved.",
   loopback_only: "This works only on the server itself.",
   method_not_allowed: "The server cannot do this. Reload the page.",
   non_canonical_path: "This address leads nowhere.",
@@ -110,6 +108,8 @@ const ERRORS = {
   save_deletes_count:
     "A day from now this deletes {count} of them, the oldest from {oldest_at}. Until then you can set it back.",
   sealing_key_unavailable: "The server cannot read its own key. Its log says why.",
+  secret_without_key:
+    "The app runs without a key it can use, so it keeps no password. Put its key file right and start it again, or begin with a new key when the file is lost for good. What brings no new password can be saved now.",
   secret_in_the_open: "Leave this out. It is a secret, and here it would be stored in the open.",
   settings_file_breaks_rule: "Something in this file breaks a rule of the app.",
   settings_file_foreign: "This is no file of settings that this app has written.",
@@ -165,7 +165,7 @@ const SETTINGS = {
   "pages.settings.reach": "Proxies, certificate and monitoring",
   "fields.settings.reach.save.trusted_proxies": "Trusted proxies",
   "help.settings.reach.save.trusted_proxies":
-    "A reverse proxy in front of the app, such as Caddy: its address, 172.20.0.5, or in Docker the network it shares with the app, 172.20.0.0/16. The app then knows each visitor by their own address. If two proxies run on the same machine, let them reach each other by 127.0.0.1 or by their container names. Otherwise this app takes all their visitors for one.",
+    "A reverse proxy in front of the app, such as Caddy: its address, 172.20.0.5, or in Docker the network it shares with the app, 172.20.0.0/16. The app then takes from it who each visitor is. If two proxies run on the same machine, let them reach each other by 127.0.0.1 or by their container names. Otherwise this app takes all their visitors for one.",
   "fields.settings.reach.save.certificate_path": "Certificate file",
   "help.settings.reach.save.certificate_path":
     "A certificate that another program renews, such as certbot: the path of fullchain.pem, as the app sees it. The app takes the new file by itself. Without one it has a certificate of its own.",

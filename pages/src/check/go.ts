@@ -21,7 +21,7 @@ const TAKES: Readonly<Record<OwnName, readonly string[]>> = {
 const SECTIONS = ["general", "about"];
 export const OF_ACCOUNTS = ["people", "security"];
 /** Those of the app's API whose form stands in no section of its own. */
-const ELSEWHERE = new Set(["backups", "reach"]);
+export const ELSEWHERE = new Set(["backups", "reach"]);
 
 /** Whether the API has the section `name`: a page can call something
  *  `settings.<name>.save` too, but only storewire's takes a `value` whole, under

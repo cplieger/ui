@@ -8,7 +8,7 @@
 import type { SectionPlan } from "../plan.ts";
 import type { AppFile, SectionFile } from "./format.ts";
 import { formOf } from "./form.ts";
-import { isSection, OF_ACCOUNTS, sectionsIn } from "./go.ts";
+import { ELSEWHERE, isSection, OF_ACCOUNTS, sectionsIn } from "./go.ts";
 import { type App, nowhere, trim, useCall, useRead } from "./scope.ts";
 import type { Say } from "./shape.ts";
 
@@ -21,7 +21,9 @@ export function sectionsOf(
   for (const name of Object.keys(files).filter((one) => !names.includes(one))) {
     say(
       `/settings/${name}`,
-      `the API has no section "${name}": its calls are "settings.${name}.get" and "settings.${name}.save", which takes a "value" and "If-Match"`,
+      ELSEWHERE.has(name) && isSection(name, app)
+        ? `ui draws "${name}" by itself, under "${name === "reach" ? "Security" : "Data"}": take it out here`
+        : `the API has no section "${name}": its calls are "settings.${name}.get" and "settings.${name}.save", which takes a "value" and "If-Match"`,
     );
   }
   if (names.length === 0) {

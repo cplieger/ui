@@ -177,6 +177,54 @@ describe("the settings of the sign-in", () => {
   });
 });
 
+describe("the way into the app", () => {
+  test("stands there alone too, and an address of it leads to its field", async () => {
+    const name = "trusted_proxies";
+    const reach: Plan = {
+      ...plan,
+      signin: [
+        {
+          name: "reach",
+          label: "pages.settings.reach",
+          fields: [{ name, label: "fields.settings.reach.save.trusted_proxies", kind: "tokens" }],
+        },
+      ],
+      calls: Object.fromEntries(
+        ["get", "save"].map((call) => [
+          `settings.reach.${call}`,
+          { run: call, reads: call === "get", ...access },
+        ]),
+      ),
+      words: {
+        "pages.settings.reach": "Proxies",
+        "fields.settings.reach.save.trusted_proxies": "Trusted proxies",
+      },
+    };
+    stored["reach"] = { [name]: ["172.20.0.5"] };
+    const path = "/api/settings/reach";
+    const read = {
+      request: () => ({
+        ...{ method: "GET", wire: "1.0", operation: "settings.reach.get", codes: [], path },
+        ...{ noEffect: [], preLookup: [], answers: { 200: { body: "json" } } },
+        route: `GET ${path}`,
+      }),
+      decode: (value: unknown) => value,
+    } satisfies Program["endpoints"][string];
+    history.replaceState(null, "", `/settings/security?item=${name}`);
+    const own = {
+      settings: () => import("./own/settings.ts"),
+      signin: () => import("./own/signin.ts"),
+    };
+    const ends = { "settings.reach.get": read };
+    start(host, { plan: reach, endpoints: ends, makers: {}, own, fetchFn }, life.signal);
+    await until(() => {
+      expect(host.querySelector("main h3")?.textContent).toBe("Proxies");
+      expect(document.activeElement?.closest(`[data-field="${name}"]`)).not.toBeNull();
+    });
+    expect(host.querySelector(`[data-field="${name}"]`)?.textContent).toContain("172.20.0.5");
+  });
+});
+
 describe("the search", () => {
   test("finds a form by its heading and a field by what explains it", async () => {
     const help = `help.signin.stay.save.trusted_days`;

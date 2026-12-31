@@ -218,6 +218,16 @@ describe("the app's own settings", () => {
     expect(plan?.conditions["second_factor_off"]).toBeUndefined();
   });
 
+  it("that ui draws elsewhere are named by no app", () => {
+    const { says } = settingsOf((app) => {
+      withSection(app, "reach", { value: { trusted_proxies: { type: "array", items: TEXT } } });
+      app.app.settings = { reach: {} };
+    });
+    expect(says).toEqual([
+      '/settings/reach: ui draws "reach" by itself, under "Security": take it out here',
+    ]);
+  });
+
   it("can be led to", () => {
     const lead = (section: string) => (app: Sample) => {
       withSection(app, "log", { value: { on: { type: "boolean" } } });
