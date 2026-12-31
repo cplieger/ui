@@ -363,6 +363,75 @@ describe("bringing one back", () => {
   });
 });
 
+describe("bringing the settings of one back alone", () => {
+  const ONLY = "Bring back the settings only";
+  const attempt = (b: ReturnType<typeof bench>, more: object): void => {
+    b.app.attempts["7"] = { run: "28", ...more };
+  };
+  const begin = async (b: ReturnType<typeof bench>): Promise<HTMLDialogElement> => {
+    b.next("POST /settings", () => ({ status: 202, body: { attempt: "7" } }));
+    await until(() => expect(rows()).toHaveLength(2));
+    await press(/^More for/u);
+    await page.getByRole("menuitem", { name: ONLY }).click();
+    return document.querySelector<HTMLDialogElement>("dialog[open]")!;
+  };
+  const may = { make: true, restore: true, settings: true };
+
+  it("is there only where the app can do it", async () => {
+    const b = bench();
+    open(b);
+    await until(() => expect(rows()).toHaveLength(2));
+    await press(/^More for/u);
+    expect(page.getByRole("menuitem", { name: ONLY }).query()).toBeNull();
+  });
+
+  it("says that the data stays, asks for it, and tells how it went and what to type in again", async () => {
+    const settled = vi.fn();
+    const b = bench({ may, settled });
+    attempt(b, {});
+    open(b, { again: () => Promise.resolve([{ label: "Mail", href: "/settings/mail" }]) });
+    const dialog = await begin(b);
+    expect(dialog.querySelector("h2")?.textContent).toMatch(/^Bring back the settings of /u);
+    expect(dialog.textContent).toContain("The data stays as it is, and the app goes on running.");
+    expect(dialog.textContent).toContain("Passwords for connections have to be typed in again.");
+    expect(dialog.querySelector("table")).toBeNull();
+    await press("Bring the settings back");
+    await until(() => expect(document.querySelector("dialog[open]")).toBeNull());
+    expect(b.sent()).toEqual(["POST /settings"]);
+    await until(() => expect(host.textContent).toContain("Bringing back the settings of"));
+    // The page stays, and the list with it.
+    expect(rows()).toHaveLength(2);
+    expect(settled).not.toHaveBeenCalled();
+    attempt(b, { ended: "2026-12-30T10:01:00Z", settings: { changed: {} } });
+    await until(() => expect(host.textContent).toMatch(/The settings of .* are back\./u));
+    await until(() => expect(host.querySelector('a[href="/settings/mail"]')).not.toBeNull());
+    expect(settled).toHaveBeenCalledOnce();
+  });
+
+  it("says that nothing has changed where it failed", async () => {
+    const settled = vi.fn();
+    const b = bench({ may, settled });
+    attempt(b, { ended: "2026-12-30T10:01:00Z", failed: "damaged" });
+    open(b);
+    await begin(b);
+    await press("Bring the settings back");
+    await until(() =>
+      expect(host.textContent).toMatch(
+        /The settings of .* were not brought back\. It cannot be read\. Nothing has changed\./u,
+      ),
+    );
+    expect(settled).not.toHaveBeenCalled();
+  });
+
+  it("stays open with the reason when it is refused", async () => {
+    const b = bench({ may });
+    open(b);
+    await begin(b);
+    b.next("POST /settings", () => b.refuse("backup_running"));
+    await press("Cancel");
+  });
+});
+
 describe("the rest of the page", () => {
   it("goes back to what an update has replaced", async () => {
     const b = bench();

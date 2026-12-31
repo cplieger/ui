@@ -25,6 +25,8 @@ export interface Question {
   readonly lost?: readonly string[];
   /** What has to be agreed to here. */
   readonly asks: readonly string[];
+  /** Only its settings come back. */
+  readonly isAlone?: boolean;
 }
 
 /** What the app says of itself. */
@@ -79,9 +81,11 @@ export const askText = (one: string): string =>
 const isBackup = ({ target }: Question): boolean => "run" in target;
 
 export const questionTitle = (question: Question): string =>
-  isBackup(question)
-    ? `Bring back the backup of ${question.title}?`
-    : `Go back to the state of ${question.title}?`;
+  question.isAlone === true
+    ? `Bring back the settings of ${question.title}?`
+    : isBackup(question)
+      ? `Bring back the backup of ${question.title}?`
+      : `Go back to the state of ${question.title}?`;
 
 const ACCOUNTS_GONE =
   "Those are the accounts. Nobody can sign in then: the app asks for its owner again, with the code that a command on the server prints, and everybody else is switched off until the owner lets them in.";
@@ -92,6 +96,12 @@ const UNDONE = "Everything made, changed or deleted since then is undone";
 /** What happens in any case, before the counts. */
 export function mainLines(question: Question, { words, accounts }: AppFacts): readonly string[] {
   const { lost, files = [], missing } = question;
+  if (question.isAlone === true) {
+    return [
+      "They take the place of today's settings.",
+      "The data stays as it is, and the app goes on running.",
+    ];
+  }
   if (lost !== undefined) {
     const isOne = lost.length === 1;
     const all = lost.map((file) => `"${file}"`).join(", ");
@@ -122,6 +132,12 @@ export function mainLines(question: Question, { words, accounts }: AppFacts): re
 export function restLines(question: Question, app: AppFacts): readonly string[] {
   const { files = [], without = [], lost } = question;
   const { words, accounts, hasSecrets, restartNote } = app;
+  if (question.isAlone === true) {
+    return [
+      "What belongs to this server, such as its address, stays. What the backup has for it is offered in the settings.",
+      ...(hasSecrets ? ["Passwords for connections have to be typed in again."] : []),
+    ];
+  }
   if (lost !== undefined) {
     return ["Everything else is as you were asked before."];
   }

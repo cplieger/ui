@@ -5,6 +5,7 @@
  */
 
 import { date, number } from "../../core/format/format.js";
+import type { AloneEnding } from "./alone.js";
 import type { Refusal } from "./calls.js";
 import type { Known, Note } from "./state.js";
 import type { Attempt, Change, Counts, Folders, Past, Run } from "./wire.js";
@@ -243,6 +244,38 @@ export function noteText(note: Note, isOld: boolean): Line {
       };
     case "ending":
       return endingText(note.ending);
+    case "alone":
+      return { key: "note", ...aloneText(note.title, note.ending) };
+  }
+}
+
+/** What came of the settings of the backup `title` alone. */
+function aloneText(title: string, ending: AloneEnding): Pick<Line, "text" | "tone"> {
+  const what = `The settings of ${title}`;
+  switch (ending.how) {
+    case "back":
+      return { text: `${what} are back.`, tone: "success" };
+    case "late":
+      return {
+        text: `${what} are saved. The app takes all of them over when it starts again.`,
+        tone: "warning",
+      };
+    case "unsure":
+      return {
+        text: `Nobody can say whether the settings of ${title} are back. Look at them.`,
+        tone: "warning",
+      };
+    case "not": {
+      const why = from(
+        {
+          damaged: "It cannot be read.",
+          refused: "This version of the app does not take all of them.",
+        },
+        ending.failed,
+        LOG,
+      );
+      return { text: `${what} were not brought back. ${why} ${NOTHING}`, tone: "danger" };
+    }
   }
 }
 

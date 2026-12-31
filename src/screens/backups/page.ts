@@ -60,6 +60,9 @@ export interface BackupsPageOptions extends Omit<BackupsOptions, "signal"> {
   /** What a person has to type in again after one came back, such as passwords
    *  for connections, each with a way to it. It is asked for once then. */
   readonly again?: () => Promise<readonly Again[]>;
+  /** The level of its own headings, below the one that stands over the page.
+   *  Default 2. */
+  readonly level?: 2 | 3;
   readonly signal?: AbortSignal;
 }
 
@@ -112,7 +115,9 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     const { target, asks, title: what } = asked;
     isAsking = true;
     paint();
-    const refused = await kept.bring(target, agreedTo(asked), what);
+    const refused = await (asked.isAlone === true && "run" in target
+      ? kept.bringSettings(target.run, agreedTo(asked), what)
+      : kept.bring(target, agreedTo(asked), what));
     isAsking = false;
     if (refused?.code === "backup_not_agreed" && question !== undefined) {
       // The list was older than what the app knows now.
@@ -168,7 +173,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     return [
       h("p", null, h("strong", null, first)),
       others.map((line) => h("p", { key: line }, line)),
-      counts !== undefined && table(counts),
+      asked.isAlone !== true && counts !== undefined && table(counts),
       restLines(asked, facts()).map((line) => h("p", { key: line }, line)),
       asks.map((one) =>
         h(
@@ -266,7 +271,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
                 },
               },
             },
-            "Erase and bring back",
+            asked?.isAlone === true ? "Bring the settings back" : "Erase and bring back",
           ),
         ),
       ),
@@ -294,6 +299,23 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     const [first, ...others] = all.map(({ without = [] }) => without);
     return others.every((one) => one.join() === first?.join()) ? first : undefined;
   };
+  const bringing = (run: Run, name: string, label: string, isAlone = false): Act => ({
+    name,
+    label,
+    ...(run.refused !== undefined && { closed: refusedText(run.refused) }),
+    run: () => {
+      openQuestion({
+        target: { run: run.run, files: run.files },
+        title: moment(run.made),
+        counts: run.counts,
+        missing: run.missing ?? [],
+        without: run.without ?? [],
+        asks: run.asks ?? [],
+        isAlone,
+      });
+      return undefined;
+    },
+  });
   let runs: List<Run> | undefined;
   const drawRuns = (box: Element, until: AbortSignal): void => {
     runs = list<Run>(box as HTMLElement, {
@@ -337,22 +359,10 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
         !may.restore
           ? []
           : [
-              {
-                name: "bring",
-                label: "Bring back",
-                ...(run.refused !== undefined && { closed: refusedText(run.refused) }),
-                run: () => {
-                  openQuestion({
-                    target: { run: run.run, files: run.files },
-                    title: moment(run.made),
-                    counts: run.counts,
-                    missing: run.missing ?? [],
-                    without: run.without ?? [],
-                    asks: run.asks ?? [],
-                  });
-                  return undefined;
-                },
-              },
+              bringing(run, "bring", "Bring back"),
+              ...(may.settings === true
+                ? [bringing(run, "settings", "Bring back the settings only", true)]
+                : []),
               { name: "delete", label: "Delete", danger: true, run: () => erase(run) },
             ],
       empty: "No backups yet.",
@@ -499,6 +509,10 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
       loadAgain(change.asked).catch(reportError);
     }
     const ending = note?.of === "ending" ? note.ending : undefined;
+    const isAlone = note?.of === "alone" && note.ending.how !== "not";
+    if (isAlone) {
+      loadAgain(`alone ${note.title}`).catch(reportError);
+    }
     const file = ending?.how === "refused" ? ending.file : undefined;
     return [
       note !== undefined &&
@@ -510,7 +524,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
             plain("decide", "Give it up", () => {
               openQuestion(followUp(ending.wish, file));
             }),
-          isBack && againList(),
+          (isBack || isAlone) && againList(),
           plain("close", "Close", () => {
             if (change?.ended !== undefined) {
               seenLast.set(change.asked);
@@ -572,7 +586,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
     const known = kept.known();
     const { state, replaced, folders, isGone, making } = known;
     const wait = waiting();
-    const isMaking = making || state?.running !== undefined;
+    const isMaking = making || known.alone !== undefined || state?.running !== undefined;
     const states = replaced?.states ?? [];
     shared = sharedOf(known.runs?.runs ?? []);
     const choices = JSON.stringify(folders?.folders);
@@ -611,9 +625,11 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
               "span",
               { key: "making", role: "status" },
               isMaking &&
-                (state?.running === undefined
-                  ? "Making a backup…"
-                  : `Making a backup since ${moment(state.running)}…`),
+                (known.alone !== undefined
+                  ? `Bringing back the settings of ${known.alone}…`
+                  : state?.running === undefined
+                    ? "Making a backup…"
+                    : `Making a backup since ${moment(state.running)}…`),
             ),
             settings !== undefined &&
               h("a", { key: "settings", href: settings }, "The hour, and how many are kept"),
@@ -632,7 +648,7 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
             h(
               "section",
               { key: "past", class: "cp-stack" },
-              h("h2", null, "What was replaced"),
+              h(options.level === 3 ? "h3" : "h2", null, "What was replaced"),
               h("div", { use: drawPast }),
               replaced?.unread === true &&
                 h("p", { class: "cp-meta" }, "There is one more that cannot be read."),
