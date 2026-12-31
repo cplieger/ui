@@ -18,6 +18,7 @@ import type { App } from "./scope.ts";
 import { fileOf, isObject, type Say } from "./shape.ts";
 import * as shapes from "./shapes.ts";
 import { sayUndrawn } from "./undrawn.ts";
+import { signOf } from "./sign.ts";
 import { readWords } from "./words.ts";
 
 export type { AppFiles } from "./read-app.ts";
@@ -117,6 +118,7 @@ export function check(files: AppFiles): {
     pages,
     calls: Object.fromEntries(app.calls),
     looks: looksOf(app, sayApp),
+    ...signOf(file.conditions ?? {}, app, sayApp),
     again: againOf(file.errors ?? {}, app, sayApp),
     words: app.words.used(),
   };

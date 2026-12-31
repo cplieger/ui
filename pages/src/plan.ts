@@ -364,6 +364,12 @@ export interface Plan {
   readonly calls: Readonly<Record<string, CallPlan>>;
   /** The looks of the values of a fixed list, by the list and the value. */
   readonly looks: Readonly<Record<string, Readonly<Record<string, Look>>>>;
+  /** The call by which the server says what is wrong in the app, where it has
+   *  one. */
+  readonly status?: Call;
+  /** By the code of a condition: where it is put right, and whether nobody may
+   *  miss it. Its sentence is the word `conditions.<code>`. */
+  readonly conditions: Readonly<Record<string, { readonly go?: Go; readonly urgent?: true }>>;
   /** Codes that mean that somebody was faster. */
   readonly again: readonly string[];
   /** The sentence of each code its calls can answer, and every other word the

@@ -26,6 +26,7 @@ useSystemSheet();
 
 const plan: Plan = {
   name: "Reel",
+  conditions: {},
   own: ["account", "settings"],
   version: "/api/version",
   menu: [{ page: "films", icon: "film", label: "pages.films.title" }],
@@ -125,7 +126,8 @@ describe("the right end of the header", () => {
     });
     await until(() => expect(heading()).toBe("Films"));
     const tools = [...host.querySelectorAll(".cp-toolbar > :not([popover])")];
-    expect(tools.map((one) => one.getAttribute("aria-label"))).toEqual([
+    expect(tools.map((one) => one.getAttribute("aria-label") ?? one.textContent)).toEqual([
+      "Connected",
       "Dark theme",
       "Settings",
       "ada.lovelace@x.example, account",

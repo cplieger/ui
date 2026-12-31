@@ -132,6 +132,7 @@ const pages: readonly PagePlan[] = [
 ];
 const plan: Plan = {
   name: "Reel",
+  conditions: {},
   own: ["account", "settings"],
   menu: [
     {

@@ -338,6 +338,9 @@ export const app = object<F.AppFile>(
         }),
       ),
     ),
+    conditions: mapOf(
+      object<{ go: F.GoFile; urgent: boolean }>("a condition", { go, urgent: yes }),
+    ),
     errors: mapOf(object<{ go: string; again: boolean }>("a code", { go: text, again: yes })),
   },
   ["format", "name", "menu"],

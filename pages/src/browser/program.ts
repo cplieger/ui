@@ -27,8 +27,9 @@ import { lookOf } from "./look.ts";
 import { ownPage, type Own } from "./own.ts";
 import { pageOf, type Makers, type Page } from "./page.ts";
 import { fillIn, showOnce } from "./question.ts";
+import { signOf } from "./sign.ts";
 import { readsOf, type Depths } from "./reads.ts";
-import { senderOf, type Endpoint, type Watch } from "./send.ts";
+import { senderOf, type Endpoint, type Send, type Watch } from "./send.ts";
 import type { App } from "./shown.ts";
 import { teller, type Teller } from "./tell.ts";
 import { toolsOf } from "./tools.ts";
@@ -220,10 +221,21 @@ function open(
   installDialogs({ signal });
   installTooltips({ signal });
   installAnnouncer({ signal });
+  let sign: ReturnType<typeof signOf> | undefined;
+  /** What the page is drawn into. What nobody may miss stands above it. */
+  const stage = el("div");
   const main = el("main", { className: "cp-main", id: "main", tabIndex: -1 });
   const home = homeOf(plan);
   const router = startRouter({ routes, confirmLeave: leavePage, signal });
-  const send = senderOf(plan.calls, program.endpoints, messages, watch, signal);
+  const sender = senderOf(plan.calls, program.endpoints, messages, watch, signal);
+  const send: Send = async (...args) => {
+    const answer = await sender(...args);
+    const isCancelled = !answer.ok && answer.failure === "cancelled";
+    if (!isCancelled) {
+      sign?.heard(answer.status > 0);
+    }
+    return answer;
+  };
 
   const choices = choicesBy(send);
 
@@ -302,6 +314,14 @@ function open(
     copy: (text) => navigator.clipboard.writeText(text),
   });
 
+  sign = signOf({
+    plan,
+    app,
+    live,
+    send,
+    isSeen: () => !host.hidden && document.visibilityState === "visible",
+    signal,
+  });
   const look = lookOf(signal);
   let isSigningOut = false;
   const signOut = async (from: Door): Promise<void> => {
@@ -333,6 +353,7 @@ function open(
     left?.gone({ reason: "signed-out" });
   };
   const tools = toolsOf({
+    sign: sign.tools,
     look,
     door,
     signOut: () => {
@@ -346,7 +367,9 @@ function open(
     signal,
   });
   const frame = frameOf(plan, app, home, main, { live, send, tools, signal });
+  main.append(sign.banner, stage);
   host.replaceChildren(frame.root);
+  const around = (): Promise<unknown> => Promise.all([frame.now(), sign?.now()]);
 
   /** How far each address was read, for whoever comes back to it. */
   const depths = new Map<string, Depths>();
@@ -373,7 +396,7 @@ function open(
   const makeOwn = (name: OwnName): Shown => {
     const life = new AbortController();
     const root = el("div");
-    main.replaceChildren(root);
+    stage.replaceChildren(root);
     const page = ownPage(root, name, {
       name: plan.name,
       version: plan.version,
@@ -400,7 +423,7 @@ function open(
     });
     const fresh = async (): Promise<boolean> => {
       page.again();
-      await frame.now();
+      await around();
       return true;
     };
     return { name, page, life, fresh, renewed: page.renewed, about: "", address: "" };
@@ -410,7 +433,7 @@ function open(
     const life = new AbortController();
     const own = AbortSignal.any([signal, life.signal]);
     const root = el("div");
-    main.replaceChildren(root);
+    stage.replaceChildren(root);
     let fresh: Shown["fresh"] = () => Promise.resolve(true);
     const page = pageOf(root, next, {
       app,
@@ -420,7 +443,7 @@ function open(
       reads: (changed) => {
         const reads = readsOf(next, { app, live, send, changed, signal: own });
         fresh = async () => {
-          const [hasCome] = await Promise.all([reads.now(), frame.now()]);
+          const [hasCome] = await Promise.all([reads.now(), around()]);
           return hasCome;
         };
         return reads;
@@ -456,7 +479,7 @@ function open(
         return;
       }
       const root = el("div", { className: "cp-stack" }, el("h1", { tabIndex: -1 }, WORDS.nowhere));
-      main.replaceChildren(root);
+      stage.replaceChildren(root);
       const title = `${WORDS.nowhere} · ${plan.name}`;
       router.shown({ root, title });
       titled(title);
@@ -492,7 +515,7 @@ function open(
   });
   signal.addEventListener("abort", end);
   return () => {
-    (shown?.fresh ?? frame.now)().catch(reportError);
+    (shown?.fresh ?? around)().catch(reportError);
   };
 }
 
