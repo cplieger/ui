@@ -45,7 +45,7 @@ export const sectionsIn = (app: App, of: "settings" | "signin" = "settings"): re
         ? [name]
         : [];
     })
-    .filter((name) => !ELSEWHERE.has(name) && isSection(name, app, of));
+    .filter((name) => (of === "signin" || !ELSEWHERE.has(name)) && isSection(name, app, of));
 
 const hasData = ({ api: { calls } }: App): boolean =>
   calls.has("backups.state") || calls.has("settings.changes");
