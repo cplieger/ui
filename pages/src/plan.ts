@@ -222,6 +222,22 @@ export interface SectionPlan {
   readonly fields: readonly FormPart[];
 }
 
+/** What stands in the settings under "Data". */
+export interface DataPlan {
+  /** The backups of the app, over the calls below `path`. */
+  readonly backups?: {
+    readonly path: string;
+    /** The right that each of these asks for, where the app has the call. */
+    readonly rights: Readonly<
+      Partial<Record<"state" | "make" | "restore" | "settings", string | undefined>>
+    >;
+    /** Their hour, and how many are kept. */
+    readonly kept?: SectionPlan;
+  };
+  /** The API says who has changed which settings, by `settings.changes`. */
+  readonly changes?: true;
+}
+
 export interface Act {
   /** The call with its `as`: `pulls.merge.queue`. */
   readonly name: string;
@@ -446,6 +462,7 @@ export interface Plan {
   readonly own: readonly OwnName[];
   /** The app's own sections of the settings, in their order. */
   readonly sections?: readonly SectionPlan[];
+  readonly data?: DataPlan;
   /** The path of the call that says the app's version. */
   readonly version?: string;
   readonly menu: readonly {

@@ -10,6 +10,7 @@ import { type Address, addressesOf } from "./addresses.ts";
 import { type ApiDocument, readApi } from "./api.ts";
 import { againOf, looksOf, menuOf } from "./app.ts";
 import { readClient } from "./client.ts";
+import { dataOf } from "./data.ts";
 import type { AppFile, PageFile } from "./format.ts";
 import { type Home, homeOf } from "./home.ts";
 import { pageOf } from "./page.ts";
@@ -130,6 +131,7 @@ export function check(files: AppFiles): {
   const sign = signOf(file.conditions ?? {}, app, sayApp);
   const needs = waits === undefined ? undefined : needsOf(waits, theirs, app, sayApp);
   const sections = sectionsOf(file.settings ?? {}, app, sayApp);
+  const data = dataOf(app, pathOf, sayApp);
   const plan: Plan = {
     name: file.name,
     ...(home !== undefined && { home: true }),
@@ -139,6 +141,7 @@ export function check(files: AppFiles): {
     ...(needs !== undefined && { needs }),
     own,
     ...(sections.length > 0 && { sections }),
+    ...(data !== undefined && { data }),
     ...(version !== undefined && { version }),
     menu: menuOf(file.menu, app, sayApp),
     pages,

@@ -9,7 +9,9 @@ import { el } from "@cplieger/reactive/dom";
 import { settings as settingsOf, type FormSection, type OwnSection } from "@cplieger/ui/settings";
 import { viewTransition } from "@cplieger/ui/view-transition";
 
+import type { DataPlan } from "../../plan.ts";
 import { FIRST_SECTION, segmentOf } from "../address.ts";
+import { mayWith } from "../door.ts";
 import { lostIn, type OwnMaker, type OwnScreen, type OwnSite } from "../own.ts";
 import type { Section } from "./account.ts";
 import { fieldIn, formIn, labelsIn, readable, sectionsOf } from "./sections.ts";
@@ -76,6 +78,31 @@ function settingsIn(
         ]
       : [];
   const ofApp = sectionsOf(site.sections, door, names);
+  const { data } = site.sections.plan;
+  const dataOf = (): readonly OwnSection[] =>
+    data !== undefined && own.data !== undefined && maySee(data, site)
+      ? [
+          {
+            name: "data",
+            label: "Data",
+            terms: ["Backups", "Changes to the settings"],
+            open: async (box, at) => {
+              const all = await own.data?.().catch((error: unknown) => {
+                reportError(error);
+                return undefined;
+              });
+              if (at.signal.aborted) {
+                return undefined;
+              }
+              if (all === undefined) {
+                lostIn(box);
+                return undefined;
+              }
+              return all.dataIn({ site: site.sections, plan: data, door, settled: again }, box, at);
+            },
+          },
+        ]
+      : [];
   /** Stands under the look, since every app has a section of this name. */
   const general = ofApp.find(({ name }) => name === FIRST_SECTION);
   const sections: readonly (OwnSection | FormSection)[] = [
@@ -124,6 +151,7 @@ function settingsIn(
     ...ofApp.filter((one) => one !== general),
     ...ofAccess("people", "People", ["Users", "Permissions", "Invites", "API keys"]),
     ...ofAccess("security", "Security", ["Single sign-on", "Security log"]),
+    ...dataOf(),
     {
       name: "about",
       label: "About",
@@ -141,6 +169,14 @@ function settingsIn(
     words: { missing: WORDS.missing },
     signal,
   });
+  function again(): void {
+    for (const one of opened.values()) {
+      one.again();
+    }
+    for (const { name } of [...ofApp, { name: "data" }]) {
+      page.changed(name);
+    }
+  }
   return {
     go: ({ section }, terms) => {
       const { item } = terms;
@@ -154,17 +190,15 @@ function settingsIn(
       opened.get(name ?? "")?.show(String(new URLSearchParams(set as [string, string][])));
       return sections.find((one) => one.name === name)?.label;
     },
-    again: () => {
-      for (const { again } of opened.values()) {
-        again();
-      }
-      for (const { name } of ofApp) {
-        page.changed(name);
-      }
-    },
+    again,
     isTyped: () => page.waiting() > 0,
   };
 }
+
+/** Whether there is something under "Data" for the person. */
+const maySee = ({ backups, changes }: DataPlan, { sections: { plan }, door }: OwnSite): boolean =>
+  (backups !== undefined && mayWith(door, backups.rights.state)) ||
+  (changes === true && mayWith(door, plan.calls["settings.changes"]?.access?.right));
 
 function themeOf({ look: { theme, follow }, signal }: OwnSite): HTMLElement {
   const id = "app-theme";

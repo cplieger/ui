@@ -210,6 +210,7 @@ const doorOf = (me = OWNER, more: Partial<Door> = {}): Program["door"] => {
     account: () => "ada",
     other: () => undefined,
     confirm: (send) => send(life.signal),
+    confirmed: (send) => send,
     client: new Fake().always("me", ok(meWith())).client,
     run: runDirect,
     person: () => me,

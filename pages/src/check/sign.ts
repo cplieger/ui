@@ -10,6 +10,7 @@ import type { AppFile } from "./format.ts";
 import { goOf } from "./go.ts";
 import { type App, nowhere, trim, useRead } from "./scope.ts";
 import type { Say } from "./shape.ts";
+import { OF_BACKUPS } from "./shared-words.ts";
 
 /** Their names are the same in every app. */
 const CALL = "status.get";
@@ -82,7 +83,16 @@ export function signOf(
   const call = row && useRead(app, CALL, "", say);
   return {
     ...(call !== undefined && { status: { call: CALL, args: [] } }),
-    conditions: waysOf(file, app, say, rowFor),
+    conditions: {
+      ...(app.api.calls.has("backups.state") &&
+        Object.fromEntries(
+          OF_BACKUPS.filter((code) => said?.includes(code) !== false).map((code) => [
+            code,
+            { go: { page: "settings", with: { section: { from: "is", value: "data" } } } } as const,
+          ]),
+        )),
+      ...waysOf(file, app, say, rowFor),
+    },
   };
 }
 
