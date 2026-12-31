@@ -75,8 +75,14 @@ export function followUp(
 }
 
 /** What the box of an agreement says. */
-export const askText = (one: string): string =>
-  `${Object.hasOwn(ASKS, one) ? (ASKS[one] ?? one) : one} Bring it back all the same.`;
+export const askText = (one: string): string => {
+  const why = one.startsWith(UNREADABLE)
+    ? `Today's file "${one.slice(UNREADABLE.length)}" cannot be read. What only it holds is lost.`
+    : Object.hasOwn(ASKS, one)
+      ? ASKS[one]
+      : one;
+  return `${why ?? one} Bring it back all the same.`;
+};
 
 const isBackup = ({ target }: Question): boolean => "run" in target;
 
@@ -93,6 +99,8 @@ const ACCOUNTS_OF_THEN =
   "People, rights, passwords and API keys can be those of then. What was taken away since is valid again, and everybody has to sign in again.";
 const SECRETS =
   "A password for a connection stays where the backup has the same address for it. The others have to be typed in again.";
+const SECRETS_LEFT =
+  "A password for a connection stays only where today's can be read and the backup has the same address for it. The others have to be typed in again.";
 const UNDONE = "Everything made, changed or deleted since then is undone";
 
 /** What happens in any case, before the counts. */
@@ -132,7 +140,7 @@ export function mainLines(question: Question, { words, accounts }: AppFacts): re
 
 /** What stays, what has to be done after it, and what the restart cuts. */
 export function restLines(question: Question, app: AppFacts): readonly string[] {
-  const { files = [], without = [], lost } = question;
+  const { asks, files = [], without = [], lost } = question;
   const { words, accounts, hasSecrets, restartNote } = app;
   if (question.isAlone === true) {
     return [
@@ -144,12 +152,15 @@ export function restLines(question: Question, app: AppFacts): readonly string[] 
     return ["Everything else is as you were asked before."];
   }
   const isBack = !isBackup(question);
+  const secrets = asks.some((one) => one.startsWith(UNREADABLE)) ? SECRETS_LEFT : SECRETS;
   const lines: (string | false)[] = [
     accounts !== undefined &&
       (isBack && (files.length === 0 || files.includes(accounts))
         ? ACCOUNTS_OF_THEN
-        : "Stays as it is today: people and their rights, passwords, passkeys, API keys and sign-ins."),
-    hasSecrets && (isBack ? "Passwords for connections can be those of then." : SECRETS),
+        : asks.includes(UNREADABLE + accounts)
+          ? ACCOUNTS_GONE
+          : "Stays as it is today: people and their rights, passwords, passkeys, API keys and sign-ins."),
+    hasSecrets && (isBack ? "Passwords for connections can be those of then." : secrets),
     named(words, without) !== "" && `No backup holds: ${named(words, without)}.`,
     restartNote,
     "The app starts again. What is there now is kept for a time, if it can be read, and you can go back to it.",

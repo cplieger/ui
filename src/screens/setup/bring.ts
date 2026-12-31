@@ -291,10 +291,16 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
       one.startsWith(UNREADABLE) ? words.unreadable(one.slice(UNREADABLE.length)) : askText(one),
       { title: words.sure, confirmLabel: words.bring, tone: "danger", signal },
     );
-  /** Whether a person agrees to all of `asks` that they were not asked for yet. */
-  const agreeTo = async (asks: readonly string[], agreed: Set<string>): Promise<boolean> => {
+  /** Whether a person agrees to all of `asks` that they were not asked for yet.
+   *  That `run` is of another store stands in what they have read of it. */
+  const agreeTo = async (
+    run: Run,
+    asks: readonly string[],
+    agreed: Set<string>,
+  ): Promise<boolean> => {
     for (const one of asks.filter((other) => !agreed.has(other))) {
-      if (one !== OTHER_STORE && !(await agree(one))) {
+      const isRead = one === OTHER_STORE && run.asks?.includes(one) === true;
+      if (!isRead && !(await agree(one))) {
         return false;
       }
       agreed.add(one);
@@ -304,9 +310,10 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
   /** Asks for everything in `run`. Gives why nothing comes back. */
   const bring = async (run: Run): Promise<string | undefined> => {
     const agreed = new Set<string>();
-    const asks = [...(run.asks ?? []), ...lost.map((file) => UNREADABLE + file)];
+    const gone = lost.filter((file) => run.files.includes(file));
+    const asks = [...new Set([...(run.asks ?? []), ...gone.map((file) => UNREADABLE + file)])];
     for (;;) {
-      if (!(await agreeTo(asks, agreed))) {
+      if (!(await agreeTo(run, asks, agreed))) {
         return words.unchanged;
       }
       const target = { run: run.run, files: run.files };
@@ -471,7 +478,9 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
             }
             if (values["what"] === "settings") {
               const agreed = new Set<string>();
-              if (!(await agreeTo(run.asks ?? [], agreed))) {
+              // The settings alone take the place of no file of today.
+              const asks = (run.asks ?? []).filter((one) => !one.startsWith(UNREADABLE));
+              if (!(await agreeTo(run, asks, agreed))) {
                 return { refused: [{ text: words.unchanged }] };
               }
               const of = { run: run.run, agreed: [...agreed], title: moment(run.made) };
