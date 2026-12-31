@@ -59,7 +59,10 @@ const ERRORS = {
   right_missing: "You may not do this.",
   sealing_key_unavailable: "The server cannot read its own key. Its log says why.",
   secret_in_the_open: "Leave this out. It is a secret, and here it would be stored in the open.",
+  settings_file_breaks_rule: "Something in this file breaks a rule of the app.",
   settings_file_foreign: "This is no file of settings that this app has written.",
+  settings_file_newer: "This file is of a newer version of the app. Update the app first.",
+  settings_file_too_old: "This file is too old for this version of the app.",
   stale_version: "Somebody else was faster. Look at it again.",
   store_corrupt: "The stored data is damaged. Restore a backup.",
   store_damaged: "The stored data is damaged. Restore a backup.",
@@ -86,7 +89,7 @@ const SETTINGS = {
   "pages.settings.general": "General",
   "fields.settings.general.save.time_zone": "Time zone",
   "help.settings.general.save.time_zone":
-    "What the app goes by when it does something at an hour of the day.",
+    "What the app goes by when it does something at an hour of the day. Left empty, it is the clock of the server.",
   "pages.settings.log": "Log",
   "fields.settings.log.save.level": "What the log holds",
   "help.settings.log.save.level":
