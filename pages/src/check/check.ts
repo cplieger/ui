@@ -11,6 +11,7 @@ import { type ApiDocument, readApi } from "./api.ts";
 import { againOf, looksOf, menuOf } from "./app.ts";
 import { readClient } from "./client.ts";
 import { dataOf } from "./data.ts";
+import { firstOf } from "./first.ts";
 import type { AppFile, PageFile } from "./format.ts";
 import { type Home, homeOf } from "./home.ts";
 import { pageOf } from "./page.ts";
@@ -132,6 +133,7 @@ export function check(files: AppFiles): {
   const needs = waits === undefined ? undefined : needsOf(waits, theirs, app, sayApp);
   const sections = sectionsOf(file.settings ?? {}, app, sayApp);
   const data = dataOf(app, pathOf, sayApp);
+  const first = firstOf(file.first_start, sections, app, pathOf, sayApp);
   const plan: Plan = {
     name: file.name,
     ...(home !== undefined && { home: true }),
@@ -142,6 +144,7 @@ export function check(files: AppFiles): {
     own,
     ...(sections.length > 0 && { sections }),
     ...(data !== undefined && { data }),
+    ...(first !== undefined && { first }),
     ...(version !== undefined && { version }),
     menu: menuOf(file.menu, app, sayApp),
     pages,

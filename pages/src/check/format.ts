@@ -251,6 +251,13 @@ export interface SectionFile {
   readonly fields?: readonly FormPartFile[];
 }
 
+/** The first start: the sections it asks for, in their order. */
+export interface FirstFile {
+  readonly steps: readonly string[];
+  readonly command?: string;
+  readonly mount?: string;
+}
+
 export interface MenuFile {
   readonly page: string;
   readonly icon: string;
@@ -283,6 +290,7 @@ export interface AppFile {
   /** The app's own sections of the settings, in their order. One that is not
    *  named here comes after them. */
   readonly settings?: Readonly<Record<string, SectionFile>>;
+  readonly first_start?: FirstFile;
   /** By the code of a condition that the server names in `status.get`: the way
    *  to where it is put right, and whether it stands above every page. */
   readonly conditions?: Readonly<

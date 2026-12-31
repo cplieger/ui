@@ -97,6 +97,8 @@ class Settings {
   /** What a save of a section is refused with, by the field. */
   refuses: Record<string, { path: string; code: string } | undefined> = {};
   isAway = false;
+  /** What the app cannot do without, one of each group. */
+  missing: readonly (readonly string[])[] = [];
   readonly saved: { name: string; tag: string | null; account: string | null; body: any }[] = [];
   readonly checked: any[] = [];
 
@@ -125,7 +127,7 @@ class Settings {
         ? failed(500, "internal_error")
         : reply(200, {
             sections: this.names.map((one) => ({ name: one, title: one })),
-            missing: [],
+            missing: this.missing,
           });
     }
     const one = this.stored[name]!;
@@ -454,5 +456,88 @@ describe("the app's own settings", () => {
     await userEvent.click(button("Try again")!);
     await ready("days");
     expect(input("days").value).toBe("7");
+  });
+});
+
+describe("the first start", () => {
+  const first: Plan = {
+    ...plan,
+    menu: [{ page: "films", icon: "film", label: "films" }],
+    pages: [
+      {
+        page: "films",
+        at: "/films",
+        title: { words: "films" },
+        data: {},
+        pieces: {},
+        zones: { zone: "stack", of: [] },
+      },
+    ],
+    first: { steps: ["log", "mail"], why: { mail: "why.mail" }, end: "end" },
+    words: {
+      ...plan.words,
+      films: "Films",
+      "why.mail": "Without it nobody hears of anything.",
+      end: "The first run begins now.",
+    },
+  };
+  const own = {
+    settings: () => import("./own/settings.ts"),
+    first: () => import("./own/first.ts"),
+  };
+  const gate = (): HTMLElement | null => host.querySelector<HTMLElement>("main.cp-gate");
+  const field = (name: string): HTMLInputElement =>
+    gate()!.querySelector<HTMLInputElement>(`[data-field="${name}"] input`)!;
+  const press = async (name: RegExp): Promise<void> => {
+    const one = [...gate()!.querySelectorAll("button")].find(({ textContent }) =>
+      name.test(textContent),
+    );
+    await userEvent.click(one!);
+  };
+
+  test("stands in place of the page until the app has what it cannot do without", async () => {
+    server.missing = [["mail"]];
+    open("/films", { plan: first, own });
+    await until(() => {
+      expect(field("host")).not.toBeNull();
+    });
+    // Only what is needed is asked for, since the account is not new.
+    expect(gate()!.textContent).toContain("Mail");
+    expect(gate()!.textContent).toContain("Without it nobody hears of anything.");
+    expect(gate()!.textContent).not.toContain("Days");
+    expect(host.querySelector<HTMLElement>(".cp-app")!.closest("[hidden]")).not.toBeNull();
+    server.missing = [];
+    await userEvent.fill(field("host"), "mail.example");
+    await press(/^Save/u);
+    await until(() => {
+      expect(gate()!.textContent).toContain("The first run begins now.");
+    });
+    expect(server.saved.map(({ name }) => name)).toEqual(["mail"]);
+    await press(/./u);
+    await until(() => {
+      expect(gate()).toBeNull();
+      expect(host.querySelector<HTMLElement>(".cp-app")!.closest("[hidden]")).toBeNull();
+    });
+    expect(host.querySelector("main h1")?.textContent).toBe("Films");
+  });
+
+  test("does not stand in the way of an app that lacks nothing", async () => {
+    open("/films", { plan: first, own });
+    await until(() => {
+      expect(host.querySelector("main h1")?.textContent).toBe("Films");
+    });
+    await new Promise((over) => setTimeout(over, 200));
+    expect(gate()).toBeNull();
+  });
+
+  test("tells somebody who may not change the settings to ask the owner", async () => {
+    server.missing = [["mail"]];
+    const plain = { ...MIKA, rights: [right("view")] };
+    const door = doorOf(meWith({}, { owner: false, user: plain }));
+    open("/films", { plan: first, own, door });
+    await until(() => {
+      expect(gate()?.textContent).toContain("Ask its owner");
+    });
+    expect(field("host")).toBeNull();
   });
 });

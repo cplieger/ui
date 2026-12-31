@@ -39,6 +39,7 @@ import {
 import { PLACES } from "../plan.ts";
 import type { PlainSend } from "./plain.ts";
 import type { Answer } from "./calls.ts";
+import { gateOf } from "./gate.ts";
 import { naming } from "./naming.ts";
 
 export interface Door {
@@ -71,6 +72,18 @@ export interface Door {
   readonly gone: (why: { readonly reason: SignedOutReason }) => void;
 }
 
+/** What the first start of an app has of the door. */
+export interface SetupAt {
+  readonly client: AuthClient;
+  readonly trusted: TrustedDevice;
+  readonly run: Runner;
+  readonly signal: AbortSignal;
+  /** Finds out who has just made the account, for the calls of the steps. */
+  readonly learn: () => Promise<void>;
+  /** The way into the app. */
+  readonly done: () => void;
+}
+
 /** What the door needs of the app behind it. */
 export interface Behind {
   readonly name: string;
@@ -80,6 +93,8 @@ export interface Behind {
   readonly signal: AbortSignal;
   /** Another person is there: everything begins anew. */
   readonly reload?: () => void;
+  /** The first start of the app, in place of the account alone. */
+  readonly setup?: ((panel: HTMLElement, at: SetupAt) => void) | undefined;
   /** Goes to an address and leaves nothing of the page. */
   readonly leave?: (address: string) => void;
 }
@@ -138,6 +153,7 @@ export function door(
     host,
     hide,
     signal,
+    setup,
     reload = () => {
       location.reload();
     },
@@ -160,6 +176,9 @@ export function door(
   let looks = 0;
   /** How many of them are on their way. */
   let looking = 0;
+  /** The app is being set up. Nobody comes in before that is over, or before the
+   *  sign-in has ended. */
+  let isSettingUp = false;
   /** The page is being left for good. */
   let isLeft = false;
   let admitted: () => void = () => undefined;
@@ -170,22 +189,17 @@ export function door(
     gate = undefined;
     isAsked = false;
   };
+  /** Keeps who is there. */
+  const isHere = ({ data, headers }: { readonly data: MeResponse; readonly headers: Headers }) => {
+    me = data;
+    account = accountHintOf(headers);
+    arrived = "session-ended";
+  };
   /** Puts what `fill` makes in front of the app, in place of the last. */
-  const stand = (fill: (panel: HTMLElement, life: AbortSignal) => void): void => {
+  const stand = (fill: (panel: HTMLElement, life: AbortSignal) => void, isLong = false): void => {
     close();
     const life = new AbortController();
-    const panel = el("div", { className: "cp-panel" });
-    const root = el(
-      "main",
-      { className: "cp-gate" },
-      el(
-        "span",
-        { className: "cp-wordmark" },
-        el("span", { className: "cp-mark", "aria-hidden": "true" }, name.slice(0, 1)),
-        name,
-      ),
-      panel,
-    );
+    const { root, panel } = gateOf(name, isLong);
     gate = { root, life };
     hide(true);
     host.append(root);
@@ -209,32 +223,49 @@ export function door(
     const place = location.pathname;
     const onSignedIn = (): void => {
       isAsked = false;
+      isSettingUp = false;
       // Every tab finds out who is there, this one first.
       accountChanged();
     };
-    stand((panel, life) => {
-      isAsked = true;
-      const every = { client, trusted, app: name, run, signal: life };
-      if (state.ok && state.data.setup_required) {
-        mountSetup(panel, { ...every, onDone: onSignedIn, onSetupComplete: onSignedIn });
-      } else if (place === "/invite") {
-        mountInvite(panel, { ...every, onSignedIn });
-      } else if (place === "/register") {
-        mountRegister(panel, { ...every, onSignedIn });
-      } else {
-        mountSignIn(panel, {
-          ...every,
-          onSignedIn,
-          ...(state.ok && { state: state.data }),
-          ...(me !== undefined && { arrived }),
-          ...(!isPlace(place) && { next: place + location.search }),
-        });
-      }
-    });
+    const isNew = state.ok && state.data.setup_required;
+    stand(
+      (panel, life) => {
+        isAsked = true;
+        const every = { client, trusted, app: name, run, signal: life };
+        if (isNew && setup !== undefined) {
+          isSettingUp = true;
+          const learn = async (): Promise<void> => {
+            const now = me === undefined ? await client.me() : undefined;
+            if (now?.ok === true) {
+              isHere(now);
+            }
+          };
+          setup(panel, { client, trusted, run, signal: life, learn, done: onSignedIn });
+        } else if (isNew) {
+          mountSetup(panel, { ...every, onDone: onSignedIn, onSetupComplete: onSignedIn });
+        } else if (place === "/invite") {
+          mountInvite(panel, { ...every, onSignedIn });
+        } else if (place === "/register") {
+          mountRegister(panel, { ...every, onSignedIn });
+        } else {
+          mountSignIn(panel, {
+            ...every,
+            onSignedIn,
+            ...(state.ok && { state: state.data }),
+            ...(me !== undefined && { arrived }),
+            ...(!isPlace(place) && { next: place + location.search }),
+          });
+        }
+      },
+      isNew && setup !== undefined,
+    );
   };
 
   /** Finds out who is there. */
   const look = async (): Promise<void> => {
+    if (isSettingUp && me === undefined) {
+      return;
+    }
     looks += 1;
     const nth = looks;
     looking += 1;
@@ -251,15 +282,17 @@ export function door(
         reload();
         return;
       }
-      me = now.data;
-      account = accountHintOf(now.headers);
-      arrived = "session-ended";
+      isHere(now);
+      if (isSettingUp) {
+        return;
+      }
       close();
       leavePlace();
       hide(false);
       admitted();
     } else if (isLost(now)) {
-      if (!isAsked) {
+      if (!isAsked || isSettingUp) {
+        isSettingUp = false;
         await screen(nth);
       }
     } else if (!isAsked) {

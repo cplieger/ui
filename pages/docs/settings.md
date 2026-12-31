@@ -96,6 +96,29 @@ Where your API has backups or the history of its settings, the settings have a s
 - The way to it is the section `data`. A [condition](app.md#what-is-wrong-in-the-app) that says that a backup is late, has failed or has no folder leads there by itself.
 - There is no file to save or to upload. Who moves to another server puts a backup into its folder there and brings back the settings only.
 
+## The first start
+
+A new app asks for the first account, and then for what it cannot do without. `first_start` in `app.json` says which sections that is:
+
+```json
+"first_start": {
+  "steps": ["general", "sonarr", "radarr"],
+  "command": "docker exec films films admin setup-token",
+  "mount": "-v /mnt/nas/backups:/backups/nas"
+}
+```
+
+| Field | What it is | Default |
+| --- | --- | --- |
+| `steps` | the sections it asks for, one after another. The list can be empty | required |
+| `command` | the command on the server that prints the setup code | a sentence that says that such a command exists |
+| `mount` | how a folder with backups gets into the container | none |
+
+- A step can be skipped while your app can do without it. The server says what is missing, in `missing` of `settings.sections`. Of several sections in one group, one is enough.
+- Where your API can bring a backup back before there is an account, the first page asks for the setup code and offers a backup. Such an app needs `first_start`.
+- When your app comes to lack something it cannot do without, the steps for it stand in front of it again. Who may not change the settings reads whom to ask.
+- Nothing is kept of a step but its settings. A person who closes the window goes on where they were.
+
 ## Their words
 
 `<call>` is the save, such as `settings.mail.save`.
@@ -109,5 +132,7 @@ Where your API has backups or the history of its settings, the settings have a s
 | one row of a list, such as "Site" | `one.<call>.<name>` |
 | the button for another row, such as "Add a site" | `add.<call>.<name>` |
 | what the app refuses, and what it warns of | `errors.<code>` |
+| what happens now, on the last page of the first start | `first_start.end` |
+| why the app needs a section | `first_start.why.<name>`, if you want one |
 
 The package has the words for "General", the time zone in it, and a section `log` with the field `level`. An app that has a setting of this kind gives it the same name.

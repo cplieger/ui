@@ -22,10 +22,13 @@ import { mayWith, type Behind, type Door } from "./door.ts";
 import { hasReached, type Answer } from "./calls.ts";
 import { choicesBy } from "./choices.ts";
 import { frameOf } from "./frame.ts";
+import { gateOf } from "./gate.ts";
 import { still, type Live } from "./live.ts";
 import { lookOf } from "./look.ts";
-import { ownPage, type Own } from "./own.ts";
+import { lostIn, ownPage, type Own } from "./own.ts";
+import type { firstIn as FirstIn } from "./own/first.ts";
 import type { Waits } from "./own/needs.ts";
+import type { SectionsSite } from "./own/sections.ts";
 import { pageOf, type Makers, type Page } from "./page.ts";
 import { plainOf } from "./plain.ts";
 import { fillIn, showOnce } from "./question.ts";
@@ -35,6 +38,7 @@ import { senderOf, type Endpoint, type Send, type Watch } from "./send.ts";
 import type { App } from "./shown.ts";
 import { teller, type Teller } from "./tell.ts";
 import { toolsOf } from "./tools.ts";
+import { at } from "./values.ts";
 
 export interface Program {
   readonly plan: Plan;
@@ -120,11 +124,84 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
       door?.other();
     },
   };
+  const { first } = program.plan;
+  /** What the app cannot do without is asked for there, in place of its page. */
+  let steps: HTMLElement | undefined;
+  const loadFirst = program.own.first;
+  /** What the first start is made from, before the app is open. */
+  const siteOf = (by: Door | undefined): SectionsSite => {
+    const { plan, endpoints, fetchFn } = program;
+    const send = senderOf(plan.calls, endpoints, messages, watch, signal);
+    return {
+      plan,
+      words: plan.words,
+      send: confirmedBy(send, plan.calls, by, messages),
+      choices: choicesBy(send),
+      account: watch.account,
+      plain: plainOf({ wire: plan.wire, door: by, fetchFn }),
+    };
+  };
+  /** Fills `panel` with the first start, or says that it did not come. */
+  const setUp = async (
+    panel: HTMLElement,
+    more: Omit<Parameters<typeof FirstIn>[1], "name" | "plan" | "site" | "fetchFn">,
+  ): Promise<void> => {
+    if (first === undefined || loadFirst === undefined) {
+      return;
+    }
+    try {
+      const { firstIn } = await loadFirst();
+      if (!more.signal.aborted) {
+        const { fetchFn } = program;
+        firstIn(panel, { name, plan: first, site: siteOf(door), fetchFn, ...more });
+      }
+    } catch (error) {
+      if (!more.signal.aborted) {
+        lostIn(panel);
+        reportError(error);
+      }
+    }
+  };
+  /** Asks for what the app cannot do without, in place of its page. */
+  const complete = async (): Promise<void> => {
+    if (first === undefined) {
+      return;
+    }
+    const answer = await siteOf(door).send("settings.sections", {}, { signal, passive: true });
+    const missing = answer?.ok === true ? at(answer.data, "/missing") : undefined;
+    if (!Array.isArray(missing) || missing.length === 0 || signal.aborted) {
+      return;
+    }
+    const life = new AbortController();
+    const { root, panel } = gateOf(name, true);
+    steps = root;
+    shell.hidden = true;
+    titled(title);
+    host.append(root);
+    const done = (): void => {
+      life.abort();
+      root.remove();
+      steps = undefined;
+      shell.hidden = false;
+      titled(title);
+      again();
+    };
+    await setUp(panel, { door, done, signal: AbortSignal.any([signal, life.signal]) });
+  };
   const door = program.door?.({
     name,
     host,
+    ...(first !== undefined &&
+      loadFirst !== undefined && {
+        setup: (panel, at) => {
+          void setUp(panel, { account: at, done: at.done, signal: at.signal });
+        },
+      }),
     hide: (isHidden) => {
-      shell.hidden = isHidden;
+      shell.hidden = isHidden || steps !== undefined;
+      if (steps !== undefined) {
+        steps.hidden = isHidden;
+      }
       titled(title);
       if (isHidden) {
         quiet();
@@ -164,16 +241,39 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     shell.remove();
   });
   if (door === undefined) {
-    open(shell, program, { messages, titled, signal });
+    again = open(shell, program, { messages, titled, signal });
+    complete().catch(reportError);
     return;
   }
   door
     .admit()
     .then(() => {
       again = open(shell, program, { messages, titled, door, watch, signal });
+      return complete();
     })
     .catch(reportError);
 }
+
+/** `send`, once more after a fresh sign-in where the server wants one. It gives no
+ *  answer where the person gave none. */
+const confirmedBy =
+  (send: Send, calls: Plan["calls"], door: Door | undefined, messages: Teller) =>
+  async (...[call, args, how]: Parameters<Send>): Promise<Answer | undefined> => {
+    if (door === undefined || calls[call]?.reads === true) {
+      return send(call, args, how);
+    }
+    const answer = await door.confirm((own) =>
+      send(call, args, {
+        ...how,
+        signal: how.signal === undefined ? own : AbortSignal.any([own, how.signal]),
+      }),
+    );
+    if (typeof answer === "string") {
+      messages.tell({ kind: "danger", title: answer });
+      return undefined;
+    }
+    return answer;
+  };
 
 /** The page that is open, with what the program keeps of it. */
 interface Shown {
@@ -242,24 +342,7 @@ function open(
     return answer;
   };
 
-  /** Sends it once more after a fresh sign-in, where the server wants one. No
-   *  answer where the person gave none. */
-  const confirmed = async (...[call, args, how]: Parameters<Send>): Promise<Answer | undefined> => {
-    if (door === undefined || plan.calls[call]?.reads === true) {
-      return send(call, args, how);
-    }
-    const answer = await door.confirm((own) =>
-      send(call, args, {
-        ...how,
-        signal: how.signal === undefined ? own : AbortSignal.any([own, how.signal]),
-      }),
-    );
-    if (typeof answer === "string") {
-      messages.tell({ kind: "danger", title: answer });
-      return undefined;
-    }
-    return answer;
-  };
+  const confirmed = confirmedBy(send, plan.calls, door, messages);
 
   const choices = choicesBy(send);
 
@@ -521,6 +604,7 @@ function open(
         words: plan.words,
         send: confirmed,
         choices,
+        account: () => door?.account(),
         plain: plain((isReached) => {
           sign.heard(isReached);
         }),

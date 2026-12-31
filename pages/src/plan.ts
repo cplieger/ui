@@ -239,6 +239,21 @@ export interface DataPlan {
   readonly changes?: true;
 }
 
+/** What a new app asks of the person who sets it up. */
+export interface FirstPlan {
+  /** The sections of the settings, in their order. */
+  readonly steps: readonly string[];
+  /** For a step, the key of why the app cannot do without it. */
+  readonly why: Readonly<Record<string, string>>;
+  /** The key of what happens now, on the last page. */
+  readonly end: string;
+  /** The command on the server that prints the code of the setup. */
+  readonly command?: string;
+  /** The path of the calls that bring a backup back before there is an account,
+   *  whether its settings can come back alone, and how a folder is mounted. */
+  readonly backups?: { readonly path: string; readonly alone?: true; readonly mount?: string };
+}
+
 export interface Act {
   /** The call with its `as`: `pulls.merge.queue`. */
   readonly name: string;
@@ -464,6 +479,7 @@ export interface Plan {
   /** The app's own sections of the settings, in their order. */
   readonly sections?: readonly SectionPlan[];
   readonly data?: DataPlan;
+  readonly first?: FirstPlan;
   /** The path of the call that says the app's version. */
   readonly version?: string;
   readonly menu: readonly {

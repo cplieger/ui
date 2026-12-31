@@ -42,6 +42,7 @@ This page covers `web/app.json`, which holds what is true for all pages of an ap
 | `looks` | the tone and the icon of each value of a fixed list of the API | none |
 | `conditions` | [where a problem of the app is put right](#what-is-wrong-in-the-app), and which of them nobody may miss | none |
 | `settings` | [your app's own settings](settings.md): their order, their headings, and what their types do not say | all of them, as the API has them |
+| `first_start` | [what a new app asks for](settings.md#the-first-start) after the first account | the account alone |
 | `errors` | what else an error code of the API means | none |
 
 The name stands before the menu, behind the title of each page in the browser tab, and under the icon of the installed app.
