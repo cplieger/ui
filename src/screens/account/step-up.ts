@@ -101,7 +101,7 @@ const UNHELD = unsent("continuation not held");
 
 /** Who is signed in, read past `me()`: that would note whoever it is by now
  *  as the person this page writes for. */
-const meOf = (c: StepUpClient): Promise<Settled<MeResponse | undefined>> =>
+export const meOf = (c: StepUpClient): Promise<Settled<MeResponse | undefined>> =>
   c.request("GET", `${c.prefix}/me` as `/${string}`, {
     decoder: (body) => {
       const me = parseMeResponse(body);
@@ -427,6 +427,9 @@ async function confirmed<T>(
         return { kind: "failed", words: generic(error, w).text, refusal: error };
       default:
         break;
+    }
+    if (error.code === "account_mismatch") {
+      return { kind: "failed", words: generic(error, w).text, refusal: error };
     }
     refused(d, error);
     return undefined;

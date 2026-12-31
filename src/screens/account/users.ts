@@ -282,7 +282,7 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
     const none = { ok: true as const, data: [] };
     const [state, me, users, app, invites] = await Promise.all([
       read(() => client.state()),
-      read(() => client.me()),
+      read(() => x.me()),
       read(() => client.adminUsers()),
       read(() => client.rights()),
       has("invites") || has("admin-keys") ? read(() => client.adminTokens()) : none,
@@ -326,7 +326,7 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
           const said = failedReturn(back.code, w, x.provider);
           notices.show(said.tone, said.text);
         } else if (typeof again === "object") {
-          reopen(region, again, got.viewer.user.id, notices, w, life, () => client.me());
+          reopen(region, again, got.viewer.user.id, notices, x);
         }
       }
     },
@@ -405,7 +405,14 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
    *  label is shown in, but the keys table. */
   function drawPeople(me: MeResponse): void {
     headline.textContent =
-      shownKey === undefined ? w["users.title"] : w["users.reachedTitle"](keyLabel(shownKey));
+      shownKey === undefined
+        ? w["users.title"]
+        : w["users.reachedTitle"](
+            keyLabel(
+              shownKey,
+              list.flatMap((u) => u.made_by ?? []).find((m) => m.key === shownKey)?.name,
+            ),
+          );
     drawBar(me);
     const parts: Node[] = [];
     if (me.owner && breakGlass.has(me.user.id)) {

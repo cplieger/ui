@@ -400,7 +400,7 @@ describe("mountAccessSettings", () => {
 
   it("words the app's own second-factor rule: the sessions it ends, and who asks at single sign-on", () => {
     expect(defaultAccountWords["settings.requireSecondFactorEnds"]).toBe(
-      "Turning it on signs out at once everyone who signed in with a password alone. Turning it off again signs none of them back in. For single sign-on, its provider asks for the second factor.",
+      "Turning it on signs out at once everyone who signed in with a password alone, and may sign out people who came by single sign-on before an update. Turning it off again signs none of them back in. This app asks for no second factor at single sign-on: whether its provider does is set there.",
     );
   });
 

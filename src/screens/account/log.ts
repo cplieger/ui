@@ -184,7 +184,7 @@ function viewOf(search: string, fixedUser: boolean): View {
   const p = new URLSearchParams(search);
   const kind = p.get("kind");
   const user = fixedUser ? undefined : seqOf(p.get("user"));
-  const key = fixedUser ? undefined : seqOf(p.get("by_key"));
+  const key = seqOf(p.get("by_key"));
   const before = seqOf(p.get("before"));
   const after = before === undefined ? seqOf(p.get("after")) : undefined;
   return {
@@ -402,7 +402,10 @@ export function drawLog(
     },
     ctx.life,
   );
+  keySelect.append(new Option(w["log.anyKey"], ""));
   const keyField = selectBox(w["log.filterKey"], keySelect);
+  /** The API keys there are have been read. */
+  let isKeysRead = false;
 
   const order = h("div", { class: "cp-segmented" });
   order.setAttribute("role", "radiogroup");
@@ -442,7 +445,9 @@ export function drawLog(
     keySelect.value = key;
     if (key !== "" && keySelect.value !== key) {
       // An API key that is revoked since did what it did all the same.
-      keySelect.append(new Option(w["keys.revokedParent"](Number(key)), key));
+      keySelect.append(
+        new Option(w[isKeysRead ? "keys.revokedParent" : "users.keyName"](Number(key)), key),
+      );
       keySelect.value = key;
       order.before(keyField);
     }
@@ -471,7 +476,8 @@ export function drawLog(
     if (rights?.ok === true) {
       label = rightLabel(rights.data);
     }
-    if (keys?.ok === true && keys.data.length > 0) {
+    isKeysRead = keys?.ok === true;
+    if (keys?.ok === true && (keys.data.length > 0 || view.key !== undefined)) {
       keySelect.replaceChildren(
         new Option(w["log.anyKey"], ""),
         ...keys.data

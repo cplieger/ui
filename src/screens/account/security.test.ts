@@ -1,4 +1,4 @@
-import type { MeResponse, Settled } from "@cplieger/access";
+import { createAuthClient, type MeResponse, type Settled } from "@cplieger/access";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
@@ -59,6 +59,100 @@ const factsOf = (d: HTMLElement): (string | null)[][] =>
     dt.textContent,
     dt.nextElementSibling?.textContent ?? null,
   ]);
+
+const SOMEBODY_ELSE = "Somebody else is signed in now. Reload the page.";
+
+describe("mountSecurity: somebody else signed in", () => {
+  const SAM = { ...MIKA, id: 2, username: "sam" };
+
+  it("ends the screen at the next read, and Reload opens the page anew", async () => {
+    const fake = new Fake().answer("me", ok(meWith()), ok(meWith({}, { user: SAM })));
+    const { region, screen, went } = mount(fake);
+    await ready(region);
+    await screen.refresh();
+    expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
+    expect(words(region)).toEqual(["Reload"]);
+    expect(region.querySelector("table")).toBeNull();
+    // Past `me()`, which would make every write of the page Sam's.
+    expect(fake.requests.map(([method, path]) => [method, path])).toEqual([
+      ["GET", "/api/auth/me"],
+    ]);
+    await userEvent.click(button(region, "Reload"));
+    expect(went).toEqual([location.pathname + location.search]);
+  });
+
+  it("ends the screen at a write or a step-up that is refused for it", async () => {
+    const mismatch = refuse(409, "account_mismatch");
+    const write = mount(new Fake().answer("updateProfile", mismatch));
+    await ready(write.region);
+    await userEvent.fill(field(write.region, "display_name"), "Mika Laine");
+    await userEvent.click(button(write.region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(noticeOf(write.region)).toBe(SOMEBODY_ELSE);
+    });
+    document.body.replaceChildren();
+    const fake = new Fake()
+      .answer("oidcUnlink", refuse(403, "auth_recent_auth_required"))
+      .answer("stepUpPassword", mismatch);
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Single sign-on"), "Unlink Authelia…");
+    await answerQuestion("Unlink Authelia?", "Unlink");
+    const asked = await dialogOf("Confirm it is you");
+    await userEvent.fill(field(asked, "password"), "lantern harbour quietly");
+    await userEvent.click(button(asked, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  // The real client: it is the one that says whose a write is.
+  it("never sends a form in the name of whoever came since", async () => {
+    let who = { user: MIKA, hint: "mika" };
+    let isAway = false;
+    const writes: (readonly unknown[])[] = [];
+    const answer = (method: string, address: string, expected: unknown): Settled<unknown> => {
+      const path = new URL(address).pathname;
+      if (method !== "GET") {
+        writes.push([path, expected]);
+        return expected === who.hint ? ok(meWith()) : refuse(409, "account_mismatch");
+      }
+      switch (path) {
+        case "/api/auth/me":
+          return {
+            ...ok(meWith({}, { user: who.user })),
+            headers: new Headers({ "Account-Hint": `"${who.hint}"` }),
+          };
+        case "/api/auth/state":
+          return isAway ? refuse(503, "accounts_unavailable") : ok(everyMethod);
+        default:
+          return ok([]);
+      }
+    };
+    const client = createAuthClient({
+      prefix: "/api/auth",
+      oidcPrefix: "/api/auth/oidc",
+      fetch: {
+        requestRaw: (method: string, address: string, o: { readonly expect?: string }) =>
+          Promise.resolve(answer(method, address, o.expect)),
+      } as unknown as Parameters<typeof createAuthClient>[0]["fetch"],
+    });
+    const { region, screen } = mount(new Fake(), { client, parts: ["profile", "password"] });
+    await ready(region);
+    await userEvent.fill(field(region, "display_name"), "Mika Laine");
+    who = { user: SAM, hint: "sam" };
+    isAway = true;
+    await screen.refresh();
+    // The state did not come, so what was drawn for Mika still stands.
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
+    });
+    // The session is kept alive in Mika's name too.
+    expect([...new Set(writes.map(([, expected]) => expected))]).toEqual(["mika"]);
+  });
+});
 
 describe("mountSecurity: the screen", () => {
   it("says the sign-in time is unknown when the provider stated none", async () => {
@@ -1745,25 +1839,25 @@ describe("mountSecurity: locks and single sign-on", () => {
   const stateOf = (region: HTMLElement, row: string): string | undefined =>
     rowOf(region, row).cells[1]?.textContent;
 
-  it("says a method locked for new browsers still works here, and offers its own binding", async () => {
+  it("says where a locked method is turned off, and offers its own binding", async () => {
     const fake = new Fake()
       .answer("state", TOTP_ON)
       .answer("me", ok(lockedMe(["password", "totp", "recovery_code", "passkey", "oidc"])));
     const { region } = mount(fake);
     await ready(region);
     expect(stateOf(region, "Password")).toBe(
-      "Turned off in new browsersPassword was turned off in browsers you have not signed in on, after many failed attempts there. It still works in this browser. Change it to turn it back on everywhere.",
+      "Turned off in new browsersPassword was turned off in browsers you have not signed in on, after many failed attempts there. Change it here to turn it back on everywhere. If this browser refuses it too, ask the owner to reset it on the server.",
     );
     expect(actions(rowOf(region, "Password"))).toEqual(["Change password…", "Remove password…"]);
     expect(stateOf(region, "Authenticator app")).toBe(
-      "Turned off in new browsersAuthenticator app was turned off in browsers you have not signed in on, after many failed attempts there. It still works in this browser. Replace it to turn it back on everywhere.",
+      "Turned off in new browsersAuthenticator app was turned off in browsers you have not signed in on, after many failed attempts there. Replace it here to turn it back on everywhere. If this browser refuses it too, ask the owner to reset it on the server.",
     );
     expect(actions(rowOf(region, "Authenticator app"))).toEqual([
       "Replace authenticator app",
       "Remove authenticator app…",
     ]);
     expect(stateOf(region, "Recovery code")).toBe(
-      "Turned off in new browsersRecovery code was turned off in browsers you have not signed in on, after many failed attempts there. It still works in this browser. Replace it to turn it back on everywhere.",
+      "Turned off in new browsersRecovery code was turned off in browsers you have not signed in on, after many failed attempts there. Replace it here to turn it back on everywhere. If this browser refuses it too, ask the owner to reset it on the server.",
     );
     expect(actions(rowOf(region, "Recovery code"))).toEqual(["Replace recovery code…"]);
     expect(stateOf(region, "Passkeys")).toBe("1 passkey");
@@ -1901,6 +1995,18 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(actions(rowOf(region, "Passkeys"))).toEqual([]);
     expect(region.textContent).toContain("Authelia manages how you sign in.");
     document.body.replaceChildren();
+    // Nothing they do not have is named, since they cannot set it up.
+    const none = { password: false, passkey_count: 0, recovery_code: false };
+    const bare = mount(
+      new Fake().answer("me", ok(meWith(none, { sso_only: true }))).answer("passkeys", ok([])),
+    );
+    await ready(bare.region);
+    expect(
+      [...bare.region.querySelectorAll("[data-part='methods'] tbody th")].map(
+        (th) => th.textContent,
+      ),
+    ).toEqual(["Single sign-on"]);
+    document.body.replaceChildren();
     const owner = mount(new Fake().answer("me", ok(meWith({}, { sso_only: true, owner: true }))));
     await ready(owner.region);
     expect(actions(rowOf(owner.region, "Password"))).toContain("Change password…");
@@ -1944,15 +2050,17 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
   });
 
-  it("names who is signed in when it asks, also when that changed since the page was drawn", async () => {
+  it("asks nobody to link who came since the page was drawn", async () => {
     const other = meWith({}, { user: { ...MIKA, id: 2, username: "kim" } });
     const fake = new Fake().answer("oidcPending", noAnswer);
     const { region } = mount(fake, { search: "?oidc=link" });
     await ready(region);
     fake.always("me", ok(other));
     await userEvent.click(button(region, "Retry"));
-    const asked = await dialogOf("Link Authelia to your account?");
-    expect(factsOf(asked)[1]).toEqual(["Account here", "kim"]);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
   });
 
   it.each([
@@ -2111,7 +2219,7 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(region.textContent).not.toContain("Continue:");
   });
 
-  it("opens nothing on Continue once another account signed in", async () => {
+  it("ends on Continue once another account signed in", async () => {
     const held = meWith({
       second_factor_held: true,
       totp: { enrolled: true, usable: true, removable: true },
@@ -2124,7 +2232,7 @@ describe("mountSecurity: locks and single sign-on", () => {
     fake.always("me", ok({ ...held, user: { ...MIKA, id: 2, username: "sam" } }));
     await userEvent.click(go);
     await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe("Identity confirmed.");
+      expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
     });
     await new Promise((done) => setTimeout(done, 50));
     expect(document.querySelector("dialog[open]")).toBeNull();

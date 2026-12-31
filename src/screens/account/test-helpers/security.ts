@@ -70,7 +70,7 @@ export function endScreen(): void {
   life = new AbortController();
 }
 
-type Options = Partial<Omit<SecurityOptions, "client">>;
+type Options = Partial<SecurityOptions>;
 
 interface Mounted {
   readonly fake: Fake;

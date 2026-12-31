@@ -104,8 +104,10 @@ export function drawMethods(
 
   const rows: Row[] = [];
 
+  // Whoever the provider manages sets nothing up here: a row says what they
+  // still have.
   // Password.
-  if (has("password")) {
+  if (has("password") && (!dormant || m.password || lockOf("password"))) {
     const name = w["password.title"];
     const actions: Action[] = [];
     if (!dormant && m.password) {
@@ -158,7 +160,7 @@ export function drawMethods(
   }
 
   // Passkeys.
-  if (has("passkeys") && (m.passkeys_available || m.passkey_count > 0)) {
+  if (has("passkeys") && ((!dormant && m.passkeys_available) || m.passkey_count > 0)) {
     const name = w["passkeys.title"];
     const actions: Action[] = [];
     const addable =
@@ -188,7 +190,7 @@ export function drawMethods(
 
   // Authenticator app.
   const totp = m.totp;
-  if (has("second-factor") && (totp.enrolled || (appTotp && m.password))) {
+  if (has("second-factor") && (totp.enrolled || (!dormant && appTotp && m.password))) {
     const name = w["totp.title"];
     const actions: Action[] = [];
     if (!dormant && appTotp && m.password && !totp.enrolled) {

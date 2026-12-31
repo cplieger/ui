@@ -54,9 +54,7 @@ export async function askLink(x: SignedInScreen, into: Slot, changed: () => void
     }
     return;
   }
-  // Read after what waits, which is one session's: whoever is there now is
-  // its person, or the link is refused.
-  const me = await untilEnded(() => read(() => client.me()), signal);
+  const me = await untilEnded(() => read(() => x.me()), signal);
   if (me === ENDED) {
     return;
   }

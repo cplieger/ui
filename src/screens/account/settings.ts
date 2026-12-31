@@ -134,7 +134,7 @@ export function mountAccessSettings(
     notices,
     signal,
     read: async () => {
-      const [state, me] = await Promise.all([read(() => client.state()), read(() => client.me())]);
+      const [state, me] = await Promise.all([read(() => client.state()), read(() => x.me())]);
       if (state.ok) {
         x.state = state.data;
       }

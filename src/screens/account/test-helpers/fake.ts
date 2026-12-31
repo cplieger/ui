@@ -467,6 +467,8 @@ export class Fake {
   over: Partial<Access> = {};
   readonly #queued = new Map<string, unknown[]>();
   readonly #defaults = new Map<string, unknown>(Object.entries({ ...CLIENT, ...FUNCTIONS }));
+  /** What `request` was asked for: every `me` read but a screen's first. */
+  readonly requests: (readonly unknown[])[] = [];
   /** The calls whose default a test set with `always`. */
   readonly #chosen = new Set<string>();
   readonly #gates = new Map<string, Promise<void>>();
@@ -564,7 +566,10 @@ export class Fake {
       prefix: "/api/auth",
       oidcPrefix: "/api/auth/oidc",
       // access's step-up reads who is signed in with it, past `me()`.
-      request: () => this.call("me", []),
+      request: (...args: readonly unknown[]) => {
+        this.requests.push(args);
+        return this.call("me", []);
+      },
       ...Object.fromEntries(calls),
     } as AuthClient;
   }

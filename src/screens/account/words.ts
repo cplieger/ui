@@ -16,8 +16,10 @@ const outOfTime = "The passkey request ran out of time. Try again.";
 
 const LOCK_WAYS: Readonly<Record<LockWay, string>> = {
   "new-password": "Set a new password to turn it back on.",
-  change: "It still works in this browser. Change it to turn it back on everywhere.",
-  replace: "It still works in this browser. Replace it to turn it back on everywhere.",
+  change:
+    "Change it here to turn it back on everywhere. If this browser refuses it too, ask the owner to reset it on the server.",
+  replace:
+    "Replace it here to turn it back on everywhere. If this browser refuses it too, ask the owner to reset it on the server.",
   server: "Ask the owner to reset it on the server.",
 };
 const modeOf = (mode: string): string =>
@@ -201,6 +203,9 @@ export const defaultAccountWords = {
   auth_mixed_credentials:
     "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin.",
   "generic.retry": "Retry",
+  /** Another person signed in on this browser since the page was drawn. */
+  account_mismatch: "Somebody else is signed in now. Reload the page.",
+  "generic.reload": "Reload",
   /** `accounts_unavailable` on a signed-in screen. */
   "generic.unavailable": "The app cannot do this right now. Try again in a few seconds.",
   /** A signed-in request whose credential the app refused. */
@@ -1078,7 +1083,7 @@ export const defaultAccountWords = {
   /** Beside the rule: turning it on ends the sessions that proved no
    *  second factor at once, and turning it off restores none. */
   "settings.requireSecondFactorEnds":
-    "Turning it on signs out at once everyone who signed in with a password alone. Turning it off again signs none of them back in. For single sign-on, its provider asks for the second factor.",
+    "Turning it on signs out at once everyone who signed in with a password alone, and may sign out people who came by single sign-on before an update. Turning it off again signs none of them back in. This app asks for no second factor at single sign-on: whether its provider does is set there.",
   /** The app's field error when the rule would be on with no way to
    *  enrol. */
   "settings.noWayToEnrol":

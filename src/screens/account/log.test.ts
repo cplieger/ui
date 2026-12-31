@@ -467,6 +467,50 @@ describe("mountSecurityLog: the table", () => {
     });
   });
 
+  it("calls an API key revoked only once the list lacks it, and lets go of it where there is none", async () => {
+    const filterOf = (region: HTMLElement): string[] => {
+      const select = [...region.querySelectorAll("select")].find(
+        (x) => x.labels[0]?.textContent === "API key",
+      );
+      return [...(select?.options ?? [])].map((o) => o.text);
+    };
+    const log = server([entry(1)]);
+    const away = new Fake()
+      .always("adminSecurityLog", log)
+      .always("adminKeys", refuse(503, "accounts_unavailable"));
+    const refused = mount(away, { search: "?by_key=9" });
+    await rows(refused.region);
+    await vi.waitFor(() => {
+      expect(away.named("adminKeys")).toHaveLength(1);
+    });
+    await nextTask();
+    expect(filterOf(refused.region)).toEqual(["With or without one", "API key 9"]);
+
+    const fake = new Fake().always("adminSecurityLog", log).always("adminKeys", ok([]));
+    const { region } = mount(fake, { search: "?by_key=9" });
+    await vi.waitFor(() => {
+      expect(filterOf(region)).toEqual(["With or without one", "revoked API key 9"]);
+    });
+    await userEvent.selectOptions(
+      [...region.querySelectorAll("select")].find((x) => x.labels[0]?.textContent === "API key")!,
+      "",
+    );
+    await vi.waitFor(() => {
+      expect(asked(fake).at(-1)).toEqual({ limit: 51 });
+    });
+  });
+
+  it("fixed to one account, still shows what one API key did there", async () => {
+    const fake = new Fake().always("adminSecurityLog", server([entry(1, { user_id: 2 })]));
+    const { region } = mount(fake, { user: 2, search: "?by_key=9" });
+    await rows(region);
+    expect(asked(fake)[0]).toEqual({ limit: 51, user: 2, actorKey: 9 });
+    const select = [...region.querySelectorAll("select")].find(
+      (x) => x.labels[0]?.textContent === "API key",
+    );
+    expect(select?.selectedOptions[0]?.text).toBe("API key 9");
+  });
+
   it("fixed to one account, has no Account column and asks only for its entries", async () => {
     const fake = new Fake().always(
       "adminSecurityLog",

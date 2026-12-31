@@ -37,6 +37,15 @@ function screen(): { readonly region: HTMLElement; readonly notices: HTMLElement
   return { region, notices };
 }
 
+type Going = Parameters<typeof reopen>[4];
+
+const going = (me: Going["me"] = viewer): Going => ({
+  w: defaultAccountWords,
+  life,
+  me,
+  over: () => false,
+});
+
 const offer = (notices: HTMLElement): HTMLButtonElement | null =>
   notices.querySelector<HTMLButtonElement>(".cp-notice button");
 
@@ -45,7 +54,7 @@ describe("reopen", () => {
     vi.useFakeTimers();
     const { region, notices } = screen();
     const presses = { n: 0 };
-    reopen(region, HELD, 1, slot(notices), defaultAccountWords, life, viewer);
+    reopen(region, HELD, 1, slot(notices), going());
     vi.advanceTimersByTime(60_000);
     region.append(control("key-revoke-12", presses));
     await vi.waitFor(() => {
@@ -75,7 +84,7 @@ describe("reopen", () => {
       reads += 1;
       return viewer();
     };
-    reopen(region, HELD, 1, slot(notices, heading), defaultAccountWords, life, me);
+    reopen(region, HELD, 1, slot(notices, heading), going(me));
     const go = offer(notices);
     go?.focus();
     go?.click();
@@ -86,7 +95,7 @@ describe("reopen", () => {
   it("offers nothing once the screen ended", async () => {
     const { region, notices } = screen();
     const presses = { n: 0 };
-    reopen(region, HELD, 1, slot(notices), defaultAccountWords, life, viewer);
+    reopen(region, HELD, 1, slot(notices), going());
     life.abort();
     region.append(control("key-revoke-12", presses));
     await new Promise((done) => setTimeout(done, 20));

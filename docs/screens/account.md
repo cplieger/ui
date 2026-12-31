@@ -145,7 +145,7 @@ Rotate… calls `client.rotateKey(id)`: the key keeps its id, label, permissions
   <div>
     <label class="cp-label" for="require-second-factor">Require a second factor</label>
     <span class="cp-help">Everyone who signs in with a password also needs an authenticator app or a passkey.</span>
-    <span class="cp-help">Turning it on signs out at once everyone who signed in with a password alone. Turning it off again signs none of them back in. For single sign-on, its provider asks for the second factor.</span>
+    <span class="cp-help">Turning it on signs out at once everyone who signed in with a password alone, and may sign out people who came by single sign-on before an update. Turning it off again signs none of them back in. This app asks for no second factor at single sign-on: whether its provider does is set there.</span>
     <span class="cp-field-error" id="require-second-factor-error" hidden></span>
   </div>
   <input class="cp-switch" id="require-second-factor" name="require_second_factor" type="checkbox" role="switch">

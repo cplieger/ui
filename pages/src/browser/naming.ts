@@ -15,7 +15,8 @@ interface LetIn {
 }
 
 /** `transport`, which tells `other` when a `me` is for another person than the
- *  one who was let in, so that the page begins anew. access's client names the
+ *  one who was let in, or a change is refused for that, so that the page begins
+ *  anew. access's client names the
  *  account of the page in each call that changes something. */
 export function watching(transport: AuthTransport, door: () => LetIn | undefined): AuthTransport {
   return {
@@ -28,6 +29,9 @@ export function watching(transport: AuthTransport, door: () => LetIn | undefined
         if (now !== undefined && account !== undefined && now !== account) {
           own?.other();
         }
+      }
+      if (!answer.ok && answer.code === "account_mismatch") {
+        own?.other();
       }
       return answer;
     },

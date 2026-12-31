@@ -1439,6 +1439,15 @@ describe("mountUsers, who added whom", () => {
     await rowOf(region, "kai");
   });
 
+  it("heads the people of a revoked API key by the name it had", async () => {
+    const kai = { ...KAI, made_by: [{ user: 8 }, { key: 9, name: "deploy" }] };
+    const fake = reached().always("adminUsers", ok([ME, kai]));
+    const { region } = mount(fake, { search: "?key=9", onQuery: () => undefined });
+    await vi.waitFor(() => {
+      expect(region.querySelector("h2")?.textContent).toBe("Users added through deploy (revoked)");
+    });
+  });
+
   it("reads the filter from the address, and says when no one was added through it", async () => {
     const fake = reached().always("adminUsers", ok([ME, KAI]));
     const { region } = mount(fake, { search: "?key=14", onQuery: () => undefined });

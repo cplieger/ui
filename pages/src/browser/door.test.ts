@@ -392,6 +392,14 @@ describe("the calls of access's client", () => {
     who.account = undefined;
     await transport.requestRaw("GET", "/api/auth/me", {});
     expect(other).toHaveBeenCalledOnce();
+    fetchFn.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ code: "account_mismatch", message: "", remediation: "", request_id: "1" }),
+        { status: 409, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    await transport.requestRaw("POST", "/api/auth/keys", {});
+    expect(other).toHaveBeenCalledTimes(2);
   });
 });
 

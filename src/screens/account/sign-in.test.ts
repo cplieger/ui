@@ -1441,6 +1441,16 @@ describe("mountSignIn: a temporary password", () => {
     expect(described()).toEqual(["Enter your password."]);
   });
 
+  it("is the form's only use where the host takes no password, since a passkey can replace it", async () => {
+    const fake = new Fake().answer("state", ok(noSSO(temporaryState)));
+    const { panel } = mount(fake, { parts: NO_PASSWORD });
+    await drawn(panel);
+    const pass = input(panel, "password");
+    expect(panel.querySelector(`label[for='${pass.id}']`)?.textContent).toBe("Temporary password");
+    expect(button(panel, "Use a temporary password")).toBeUndefined();
+    expect(button(panel, "Sign in with a passkey")).toBeDefined();
+  });
+
   it("is left out when the host does not mount it", async () => {
     const { panel } = mount(new Fake().answer("state", ok(temporaryState)), {
       parts: ["password", "passkeys"],
@@ -1448,6 +1458,9 @@ describe("mountSignIn: a temporary password", () => {
     await drawn(panel);
     expect(input(panel, "password")).not.toBeNull();
     expect(button(panel, "Use a temporary password")).toBeUndefined();
+    const none = mount(new Fake().answer("state", ok(temporaryState)), { parts: ["passkeys"] });
+    await drawn(none.panel);
+    expect(none.panel.querySelector("form")).toBeNull();
   });
 });
 
@@ -2238,6 +2251,14 @@ describe("mountSignIn: a page that cannot run a passkey", () => {
     });
     expect(button(panel, "passkey")).toBeUndefined();
     expect(input(panel, "password")).not.toBeNull();
+  });
+
+  it("spends no temporary password whose only replacement is a passkey this page cannot run", async () => {
+    noteRefusal({ kind: "failed", error: "SecurityError" });
+    const { panel } = mount(new Fake().always("state", passkeyOnly), { parts: NO_PASSWORD });
+    await drawn(panel);
+    expect(input(panel, "password")).toBeNull();
+    expect(panel.textContent).toContain(REFUSED);
   });
 
   it("keeps an arrival notice and says why a passkey-only page offers nothing", async () => {

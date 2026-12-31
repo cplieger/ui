@@ -107,6 +107,10 @@ export interface SignInOptions extends GateOptions {
   readonly registerPath?: string;
 }
 
+/** How the password form takes a temporary password: a switch under the
+ *  field, as its only use, or not at all. */
+type Temporary = "switch" | "only" | "none";
+
 /** What the screen reads while it links an identity. */
 interface Linking {
   readonly pending: AuthResult<PendingLinkResponse>;
@@ -124,8 +128,7 @@ interface Methods {
   readonly byAddress: boolean;
   readonly sso: boolean;
   readonly conditional: boolean;
-  /** The password form can take a temporary password. */
-  readonly temporary: boolean;
+  readonly temporary: Temporary;
   readonly mode: StateResponse["sso"];
   /** Links the registration screen. */
   readonly register: boolean;
@@ -288,16 +291,27 @@ function signInScreen(
   };
 
   /** What `s` and this page offer. */
-  const methodsOf = (s: StateResponse, conditional: boolean): Methods => ({
-    password: has("password"),
-    passkey: s.passkey_login && has("passkeys") && webauthn && passkeysWork("get"),
-    byAddress: passkeysNeedName({ state: s, has, webauthn }),
-    sso: s.oidc_provider !== undefined && has("single-sign-on"),
-    conditional,
-    temporary: has("temporary-password"),
-    mode: s.sso,
-    register: s.registration !== "off",
-  });
+  const methodsOf = (s: StateResponse, conditional: boolean): Methods => {
+    // Where a page takes no password, a temporary one's one replacement is a
+    // passkey.
+    const temporary = !has("temporary-password")
+      ? "none"
+      : has("password")
+        ? "switch"
+        : s.passkeys && has("passkeys") && webauthn && passkeysWork("create")
+          ? "only"
+          : "none";
+    return {
+      password: has("password") || temporary === "only",
+      passkey: s.passkey_login && has("passkeys") && webauthn && passkeysWork("get"),
+      byAddress: passkeysNeedName({ state: s, has, webauthn }),
+      sso: s.oidc_provider !== undefined && has("single-sign-on"),
+      conditional,
+      temporary,
+      mode: s.sso,
+      register: s.registration !== "off",
+    };
+  };
 
   /** Draws the methods that are on into `into`; false when none is. */
   const draw = (methods: Methods, into: HTMLElement = x.body): boolean => {
@@ -575,7 +589,7 @@ function signInScreen(
   };
 
   const passwordForm = (
-    temporary: boolean,
+    temporary: Temporary,
     primary: boolean,
     trust: readonly HTMLElement[],
   ): PasswordForm => {
@@ -587,7 +601,7 @@ function signInScreen(
     enhanceReveal(password.reveal, password.input, life);
     const submit = actionButton(w["signIn.submit"], { primary, type: "submit" });
     x.holdable.push(submit);
-    let isTemporary = false;
+    let isTemporary = temporary === "only";
     const parts: PasswordForm = {
       ...gateForm(x, [username.input, password.input], () => signIn(parts)),
       username: username.input,
@@ -595,8 +609,8 @@ function signInScreen(
       confirm: enhanceConfirm(submit, { busy: w["signIn.busy"], done: w["signIn.done"], ...life }),
       temporary: () => isTemporary,
     };
-    if (temporary) {
-      temporaryParts(password.root, password.input, (on) => {
+    if (temporary !== "none") {
+      temporaryParts(temporary, password.root, password.input, (on) => {
         isTemporary = on;
       });
     }
@@ -607,6 +621,7 @@ function signInScreen(
   /** The temporary password's label, help and switch, inside the password
    *  field's `root`. */
   const temporaryParts = (
+    temporary: Exclude<Temporary, "none">,
     root: HTMLElement,
     input: HTMLInputElement,
     set: (on: boolean) => void,
@@ -627,7 +642,10 @@ function signInScreen(
       set(on);
     };
     root.append(help);
-    apply(false);
+    apply(temporary === "only");
+    if (temporary === "only") {
+      return;
+    }
     let on = false;
     const toggle = h("button", { class: "cp-button" }, w["signIn.temporary"]);
     toggle.type = "button";

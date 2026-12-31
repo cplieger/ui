@@ -128,6 +128,9 @@ export function generic(r: AuthErr, w: AccountWords): Said {
       text: w[r.code === "redirect" ? "generic.redirect" : "generic.network"],
     };
   }
+  if (r.code === "account_mismatch") {
+    return { tone: "danger", text: w.account_mismatch };
+  }
   const code = r.status === 0 ? (r.code as "auth_cross_origin" | undefined) : authCode(r);
   switch (code) {
     case "auth_ceremony_invalid":
