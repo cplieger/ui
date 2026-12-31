@@ -103,7 +103,7 @@ const requiredWithoutMark = (): string[] => {
   return [...document.querySelectorAll<HTMLElement>('[aria-required="true"]')].flatMap(
     (control) => {
       const id = control.id !== "" ? control.id : control.outerHTML;
-      const field = control.closest(".cp-field");
+      const field = control.closest(".cp-field, .cp-choices");
       if (field === null) {
         return [id];
       }
