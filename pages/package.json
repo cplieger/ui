@@ -19,6 +19,7 @@
     },
     "./door": "./src/browser/door.ts",
     "./first": "./src/browser/first.ts",
+    "./home": "./src/browser/home.ts",
     "./lists": "./src/browser/lists.ts",
     "./pieces/list": "./src/browser/pieces/list.ts",
     "./pieces/parts": "./src/browser/pieces/parts.ts",

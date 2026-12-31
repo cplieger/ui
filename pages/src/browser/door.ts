@@ -51,6 +51,10 @@ export interface Behind {
   readonly signal: AbortSignal;
   /** Another person is there: everything begins anew. */
   readonly reload?: () => void;
+  /** Who was there until now. */
+  readonly who?: number;
+  /** `/` is a home, which the server answers with a shell of its own. */
+  readonly home?: boolean;
 }
 
 const WORDS = {
@@ -61,14 +65,16 @@ const WORDS = {
 
 /** The door of an app where access's calls lie below `path`, such as
  *  `/api/auth`. */
-export function doorOf(path: string) {
+export function doorOf(path: string, own?: AuthClient) {
   const trusted = trustedDevice();
-  const client = createAuthClient({
-    prefix: path,
-    oidcPrefix: `${path}/oidc`,
-    fetch: createFetch({ redirect: "error" }),
-    trustedDevice: trusted.is,
-  });
+  const client =
+    own ??
+    createAuthClient({
+      prefix: path,
+      oidcPrefix: `${path}/oidc`,
+      fetch: createFetch({ redirect: "error" }),
+      trustedDevice: trusted.is,
+    });
   return (behind: Behind): Door => door(client, trusted, behind);
 }
 
@@ -84,11 +90,16 @@ export function door(
     reload = () => {
       location.reload();
     },
+    who: before,
+    home = false,
   }: Behind,
+  leave: (to: string) => void = (to) => {
+    location.replace(to);
+  },
 ): Door {
   const run = accountRunner(defineAction);
   /** The person the app was shown to. */
-  let who: number | undefined;
+  let who = before;
   /** What stands in front of the app now. */
   let gate: { readonly root: HTMLElement; readonly life: AbortController } | undefined;
   /** A screen to sign in on stands there, with what was typed into it. */
@@ -172,8 +183,15 @@ export function door(
         return;
       }
       who = id;
+      const next = nextOf();
+      if (next === "/" && home) {
+        leave(next); // which loads the home, and this page is over
+        return;
+      }
       close();
-      leavePlace();
+      if (next !== undefined) {
+        history.replaceState(null, "", next);
+      }
       hide(false);
       admitted();
     } else if (AUTH_LOST_CODES.some((code) => code === authCode(me))) {
@@ -229,13 +247,11 @@ export function door(
 
 const isPlace = (path: string): boolean => PLACES.some((place) => place === path);
 
-/** Goes from an address in front of the app to the one a person wanted. */
-function leavePlace(): void {
-  if (isPlace(location.pathname)) {
-    const next = new URLSearchParams(location.search).get("next") ?? "";
-    history.replaceState(null, "", codec.localPath().parse(next) ?? "/");
-  }
-}
+/** The address a person wanted, on one in front of the app. */
+const nextOf = (): string | undefined =>
+  isPlace(location.pathname)
+    ? (codec.localPath().parse(new URLSearchParams(location.search).get("next") ?? "") ?? "/")
+    : undefined;
 
 /** `answer` as access reads one: by its code and its reason. */
 function settled(answer: Answer): Settled<unknown> {

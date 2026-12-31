@@ -19,6 +19,7 @@ export const WIRE_VERSION = "3.4";
 
   it("knows no version where there is none", () => {
     expect(readClient("").version).toBeUndefined();
+    expect(readClient("").functions).toEqual([]);
   });
 });
 

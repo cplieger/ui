@@ -27,14 +27,31 @@ const text = (value: unknown): string => JSON.stringify(value);
 // `first.ts` marks what it takes away itself, once there is something to see.
 const ARRIVED = `document.querySelector("#${LOADING}:not([data-watched])")?.remove();`;
 
-/** Starts the program at `/`. */
-export function homeEntryOf({ plan, home }: App): string {
+/** Starts the program at `/`, with what it gets of the app. */
+export function homeEntryOf({ plan, home }: App, { client }: Places, worker: string): string {
+  const calls = (home?.calls ?? []).join(", ");
   // As text, for the reason that `entryOf` has.
   const options = text(JSON.stringify({ ...home?.with, name: plan.name }));
-  return `import { start } from ${text(home?.module)};
+  if (calls === "" && plan.accounts === undefined) {
+    return `import { start } from ${text(home?.module)};
 start(document.getElementById("app"), JSON.parse(${options}));
 ${ARRIVED}
 `;
+  }
+  const lines = [
+    `import { start } from ${text(home?.module)};`,
+    `import { openHome } from "@cplieger/pages/home";`,
+    ...(calls === "" ? [] : [`import { ${calls} } from ${text(client)};`]),
+    `openHome(document.getElementById("app"), {`,
+    `  name: ${text(plan.name)},`,
+    `  client: { ${calls} },`,
+    ...(plan.lists === undefined ? [] : [`  lists: ${text({ ...plan.lists, worker })},`]),
+    ...(plan.accounts === undefined ? [] : [`  accounts: ${text(plan.accounts)},`]),
+    `  start: (root, server) => start(root, JSON.parse(${options}), server),`,
+    `}, new AbortController().signal);`,
+    ARRIVED,
+  ];
+  return `${lines.join("\n")}\n`;
 }
 
 /** `worker` is the address of the script the live lists share. */

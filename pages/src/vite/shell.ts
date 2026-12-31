@@ -21,6 +21,8 @@ interface Shell {
     /** The fonts it asks for ahead. */
     readonly fonts: readonly string[];
     readonly theme?: "light" | "dark";
+    /** The stylesheet of the other pages, which its door needs. */
+    readonly door?: string;
   };
 }
 
@@ -93,6 +95,9 @@ export function shellOf({ title, brand, scripts, style, entry, imports, home }: 
       // Without `crossorigin` the browser fetches it a second time for the stylesheet.
       tag("link", { rel: "preload", href, as: "font", type: "font/woff2", crossorigin: "" }),
     ),
+    ...(home?.door === undefined
+      ? []
+      : [tag("meta", { name: "app-door-style", content: home.door })]),
     ...(style === undefined ? [] : [tag("link", { rel: "stylesheet", href: style })]),
     ...imports.map((href) => tag("link", { rel: "modulepreload", href })),
     script({ type: "module", src: entry }),
