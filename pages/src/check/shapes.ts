@@ -309,6 +309,7 @@ export const app = object<F.AppFile>(
           module: text,
           ahead: listOf(text),
           theme: oneOf(["light", "dark"], "there is no theme"),
+          calls: listOf(text),
           with: mapOf(() => true),
         },
         ["module"],

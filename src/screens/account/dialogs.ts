@@ -71,7 +71,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
   installDialogs(life);
   const opener =
     spec.opener ?? (isHTML(document.activeElement) ? document.activeElement : undefined);
-  const dialog = h("dialog", { class: "cp-dialog" });
+  const dialog = h("dialog", { class: "cp cp-dialog" });
   const form = accountForm();
   const head = h("header");
   const headline = heading(2, spec.title);
