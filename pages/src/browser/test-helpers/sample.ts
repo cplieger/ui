@@ -115,6 +115,7 @@ export function opened(
     },
     address: (terms, isNewStep) => {
       go(routes.href(routeOf({ page: name, path: {}, terms })), isNewStep);
+      return Promise.resolve(true);
     },
     titled: (title) => (document.title = title),
     signal,

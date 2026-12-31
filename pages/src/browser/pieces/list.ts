@@ -18,7 +18,7 @@ import { buttonsOf, thingsOf, type PieceMaker, type Site, type View } from "./pi
 type Drawn = Parameters<ReturnType<typeof draw<unknown>>["show"]>[0];
 
 export const list: PieceMaker<ListPlan> = (host, plan, site) => {
-  const { app, read, set, signal, retry, name } = site;
+  const { app, read, set, turn, signal, retry, name } = site;
   let view: View = { here: {}, title: "", terms: {} };
   /** Further rows are on their way, and the list itself takes them. */
   let isAdding = false;
@@ -77,6 +77,7 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
       site,
     });
   const order = read.terms.find(({ kind }) => kind === "order");
+  const { turns } = read;
 
   const options: ListOptions<unknown> = {
     name,
@@ -143,15 +144,25 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
         false,
       );
     },
-    more: async () => {
-      isAdding = true;
-      try {
-        await view.more?.();
-      } finally {
-        isAdding = false;
-      }
-      return drawn();
-    },
+    // A table shows one page at a time, and every other list grows.
+    ...(turns !== undefined
+      ? {
+          turn: (to) => {
+            const cursor = at(view.here.row, to === "after" ? "/next_cursor" : "/prev_cursor");
+            return turn(plain(cursor));
+          },
+        }
+      : {
+          more: async () => {
+            isAdding = true;
+            try {
+              await view.more?.();
+            } finally {
+              isAdding = false;
+            }
+            return drawn();
+          },
+        }),
   };
 
   const drawn = (): Drawn => {
@@ -177,7 +188,7 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
       ...(typeof sorted === "string" && {
         order: { by: sorted.replace(/^-/u, ""), down: sorted.startsWith("-") },
       }),
-      more: view.more !== undefined,
+      ...(turns !== undefined ? pageIn(view.here.row) : { more: view.more !== undefined }),
       terms: unseen(site, view.terms).map((term) => ({
         name: term.name,
         text: wordsOf(term, view.terms[term.name], app.words),
@@ -201,6 +212,19 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
       if (!isAdding) {
         made.show(drawn());
       }
+    },
+  };
+};
+
+/** Where the rows of an answer stand among all of them. */
+const pageIn = (answer: unknown): Pick<Drawn, "page"> => {
+  const first = at(answer, "/offset");
+  const has = (cursor: string): boolean => !isMissing(at(answer, cursor));
+  return {
+    page: {
+      first: typeof first === "number" ? first : 0,
+      before: has("/prev_cursor"),
+      after: has("/next_cursor"),
     },
   };
 };

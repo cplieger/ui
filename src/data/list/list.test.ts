@@ -2993,6 +2993,91 @@ describe("further rows", () => {
   });
 });
 
+describe("a list that shows one page at a time", () => {
+  const films = (from: number, n: number): Film[] =>
+    Array.from({ length: n }, (_, i) => ({
+      id: String(from + i),
+      title: `Film ${String(from + i)}`,
+    }));
+  const pager = (): HTMLElement | null => host.querySelector(".cp-pager");
+  const way = (name: string): HTMLButtonElement =>
+    [...(pager()?.querySelectorAll("button") ?? [])].find((one) => one.textContent === name)!;
+  const second = {
+    set: "2",
+    items: films(3, 2),
+    total: 5,
+    page: { first: 2, before: true, after: true },
+  };
+
+  it("says which rows stand there, and leads to the page on each side", async () => {
+    const turn = vi.fn(() => Promise.resolve(true));
+    const l = make({ turn });
+    l.show({
+      set: "1",
+      items: films(1, 2),
+      total: 5,
+      page: { first: 0, before: false, after: true },
+    });
+    expect(pager()?.querySelector("span")?.textContent).toBe("1 to 2 of 5");
+    expect(way("Previous").getAttribute("aria-disabled")).toBe("true");
+    way("Previous").click();
+    expect(turn).not.toHaveBeenCalled();
+    way("Next").focus();
+    way("Next").click();
+    way("Next").click();
+    expect(turn).toHaveBeenCalledExactlyOnceWith("after");
+    expect(way("Next").getAttribute("aria-busy")).toBe("true");
+    // News for the page that stands there is not the page that was asked for.
+    l.show({
+      set: "1",
+      items: films(1, 2),
+      total: 6,
+      page: { first: 0, before: false, after: true },
+    });
+    expect(way("Next").getAttribute("aria-busy")).toBe("true");
+    l.show(second);
+    expect(texts()).toEqual(["Film 3", "Film 4"]);
+    expect(pager()?.querySelector("span")?.textContent).toBe("3 to 4 of 5");
+    expect(way("Next").hasAttribute("aria-busy")).toBe(false);
+    await vi.waitFor(() => {
+      expect(heard()).toContain("3 to 4 of 5");
+    });
+    expect(pager()?.contains(document.activeElement)).toBe(false);
+    expect(host.contains(document.activeElement)).toBe(true);
+    way("Previous").click();
+    expect(turn).toHaveBeenLastCalledWith("before");
+  });
+
+  it("is no longer busy when the person has rather stayed", async () => {
+    const l = make({ turn: () => Promise.resolve(false) });
+    l.show(second);
+    way("Next").click();
+    expect(way("Next").getAttribute("aria-busy")).toBe("true");
+    await vi.waitFor(() => {
+      expect(way("Next").hasAttribute("aria-busy")).toBe(false);
+    });
+    expect(texts()).toEqual(["Film 3", "Film 4"]);
+  });
+
+  it("can be asked again when a page did not come, and has no pager for one page alone", () => {
+    const turn = vi.fn(() => Promise.resolve(true));
+    const l = make({ turn });
+    l.show(second);
+    way("Next").click();
+    l.show({ failed: "The server cannot be reached." });
+    expect(texts()).toEqual(["Film 3", "Film 4"]);
+    way("Next").click();
+    expect(turn).toHaveBeenCalledTimes(2);
+    l.show({
+      set: "all",
+      items: films(1, 2),
+      total: 2,
+      page: { first: 0, before: false, after: false },
+    });
+    expect(pager()).toBeNull();
+  });
+});
+
 describe("a long list", () => {
   it("draws only the rows in view", async () => {
     const many = Array.from({ length: 5000 }, (_, i) => ({

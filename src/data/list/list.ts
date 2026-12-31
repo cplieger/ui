@@ -23,7 +23,7 @@ import { focusOn, landing } from "../list-row/row.js";
 import { enhanceLoadMore, type LoadMorePage } from "../load-more/load-more.js";
 import { guardLeaving } from "../../forms/form/leaving.js";
 import { busyOf, menuOf, type Act, type Busy } from "./acts.js";
-import { foot, notice, orderMenu, reach, termsOf } from "./around.js";
+import { foot, notice, orderMenu, pagerOf, reach, termsOf } from "./around.js";
 import { editsOf } from "./edits.js";
 import {
   changeOf,
@@ -682,6 +682,39 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     });
   };
 
+  // ---- one page at a time
+  let turning: "before" | "after" | undefined;
+  const turnTo = (to: "before" | "after"): void => {
+    const ends = async (): Promise<void> => {
+      if ((await options.turn?.(to)) === false) {
+        turning = undefined;
+        shell();
+      }
+    };
+    turning = to;
+    shell();
+    ends().catch(reportError);
+  };
+  /** A page has come that a person has asked for: they read it from its top. */
+  const turnedOver = (): void => {
+    turning = undefined;
+    shell();
+    const [first] = entries;
+    const row = first && rowOf(first);
+    const { page, total } = shown;
+    if (host.getBoundingClientRect().top < 0) {
+      host.scrollIntoView({ block: "start" });
+    }
+    if (row !== undefined) {
+      focusOn(landing(row), { preventScroll: true });
+    }
+    if (page !== undefined && total !== undefined) {
+      announce(words.range(page.first + 1, page.first + entries.length, total), "polite", {
+        from: host,
+      });
+    }
+  };
+
   // ---- the order and the terms
   const tellOrder = (): void => {
     announce(orders.said(), "polite", { from: host });
@@ -782,6 +815,20 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
         stands && rows(),
         stands && more && foot(String(turn), wire, words),
         stands && more && shown.total !== undefined && reach(count, shown.total, words),
+        stands &&
+          options.turn !== undefined &&
+          shown.page !== undefined &&
+          (shown.page.before || shown.page.after) &&
+          pagerOf(
+            {
+              ...shown.page,
+              count,
+              total: shown.total ?? shown.page.first + count,
+              asked: turning,
+              turn: turnTo,
+            },
+            words,
+          ),
         // After the foot, which finds the rows right before it.
         saving,
         options.acts !== undefined && menuOf(menu, words.menu, actsAt, busy),
@@ -802,7 +849,9 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
     measure();
     body?.held.discard();
     place(coming, true);
-    if (begun !== undefined && turned) {
+    if (turning !== undefined) {
+      turnedOver();
+    } else if (begun !== undefined && turned) {
       tellOrder();
     } else if (begun !== undefined && begun.set !== shown.set && entries.length > 0) {
       announce(words.count(shown.total ?? shown.items?.length ?? 0), "polite", { from: host });
@@ -884,6 +933,9 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       (given.failed !== undefined && same) || page
         ? { ...rest, ...(given.failed === undefined && { more: false }), ...given }
         : given;
+    if (given.failed !== undefined) {
+      turning = undefined;
+    }
     // Where the app's `key` or `by` throws, nothing has changed yet.
     turned = orders.news(next.order) || turned;
     const got = arrange(next.items ?? []);

@@ -27,6 +27,9 @@ export interface Site {
   readonly seen: readonly string[];
   /** Puts terms into the address. `isTyping` while the person may go on. */
   readonly set: (terms: Terms, isTyping: boolean) => void;
+  /** Goes to the page of rows that begins at `cursor`. `false` where the person
+   *  has rather stayed. */
+  readonly turn: (cursor: string) => Promise<boolean>;
   readonly retry: () => void;
   readonly signal: AbortSignal;
 }

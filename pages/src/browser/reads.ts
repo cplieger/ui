@@ -104,6 +104,25 @@ export function readsOf(
     changed();
   };
 
+  /** Reads the one page that the address names. When its place is gone, or
+   *  nothing stands there any more, it is the page before, else the first. */
+  const oneOf = async (
+    name: string,
+    { call }: Read,
+    { cursor, ...args }: Readonly<Record<string, unknown>>,
+    reading: Reading,
+  ): Promise<Answer> => {
+    const from = (place: unknown): Promise<Answer> =>
+      send(call, isMissing(place) ? args : { ...args, cursor: place }, reading);
+    const answer = await from(cursor);
+    const isGone = answer.ok
+      ? (at(answer.data, `${rowsOf(plan, name)}/0`) ?? null) === null
+      : "code" in answer && answer.code === "cursor_invalid";
+    return isGone && !isMissing(cursor)
+      ? from(answer.ok ? at(answer.data, "/prev_cursor") : undefined)
+      : answer;
+  };
+
   /** Reads as many pages as were asked for, as one answer. */
   const whole = async (
     name: string,
@@ -158,7 +177,7 @@ export function readsOf(
       read: async (reading) => {
         const nth = (begun.get(name) ?? 0) + 1;
         begun.set(name, nth);
-        const answer = await whole(name, read, args, reading);
+        const answer = await (read.turns === undefined ? whole : oneOf)(name, read, args, reading);
         if (!reading.signal.aborted && hasCome(answer)) {
           answered.set(name, nth);
         }

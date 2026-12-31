@@ -169,3 +169,49 @@ export const foot = (key: string, use: Use, words: AllWords): Described =>
 /** How far the list goes: "50 of 412". */
 export const reach = (rows: number, total: number, words: AllWords): Kid =>
   h("p", { key: "reach", class: "cp-list-reach cp-meta" }, words.of(rows, total));
+
+interface Pager {
+  readonly first: number;
+  readonly count: number;
+  readonly total: number;
+  readonly before: boolean;
+  readonly after: boolean;
+  /** The page that is on its way. */
+  readonly asked: "before" | "after" | undefined;
+  readonly turn: (to: "before" | "after") => void;
+}
+
+/** Which rows stand there, and the way to the page on each side. */
+export const pagerOf = (
+  { first, count, total, before, after, asked, turn }: Pager,
+  words: AllWords,
+): Described => {
+  const way = (to: "before" | "after", is: boolean): Described =>
+    h(
+      "button",
+      {
+        key: to,
+        class: "cp-button",
+        type: "button",
+        "data-size": "sm",
+        "aria-busy": asked === to ? "true" : undefined,
+        // It keeps the focus at the last page, where it leads nowhere any more.
+        "aria-disabled": !is || asked !== undefined ? "true" : undefined,
+        on: {
+          click: () => {
+            if (is && asked === undefined) {
+              turn(to);
+            }
+          },
+        },
+      },
+      words[to],
+    );
+  return h(
+    "nav",
+    { key: "pager", class: "cp-pager", "aria-label": words.pager },
+    h("span", null, words.range(Math.min(first + 1, total), first + count, total)),
+    way("before", before),
+    way("after", after),
+  );
+};

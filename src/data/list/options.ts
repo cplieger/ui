@@ -58,6 +58,10 @@ export interface ListOptions<T> extends RowOptions<T> {
   /** Reads further rows and gives what to show then: all rows, those of
    *  before too. It is dropped when another set was asked for meanwhile. */
   readonly more?: (signal: AbortSignal) => Promise<Shown<T>>;
+  /** Shows the page before or after the one that stands there, by `show` with
+   *  another `set`, or gives `false` where nothing will come. With it the list has a pager under it, by `Shown.page`, in
+   *  place of the button for further rows. */
+  readonly turn?: (to: "before" | "after") => Promise<boolean>;
   /** Reads again after a failure. */
   readonly retry?: () => void;
   readonly words?: ListWords;
@@ -75,6 +79,9 @@ export interface Shown<T> {
   readonly more?: boolean;
   /** How many rows the set has in all. Default: the items. */
   readonly total?: number;
+  /** Where the items stand among all, for a list that shows one page at a time:
+   *  how many are before the first, and whether there is a page on each side. */
+  readonly page?: { readonly first: number; readonly before: boolean; readonly after: boolean };
   /** The order the server gave them. */
   readonly order?: Order;
   /** The terms in force that nothing else on the page shows. */

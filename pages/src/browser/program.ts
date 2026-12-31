@@ -297,9 +297,9 @@ function open(
       },
       address: (terms, isNewStep) => {
         const here = placeOf(router.current.value.route);
-        if (here !== undefined) {
-          router.go(routeOf({ ...here, terms }), { replace: !isNewStep }).catch(reportError);
-        }
+        return here === undefined
+          ? Promise.resolve(false)
+          : router.go(routeOf({ ...here, terms }), { replace: !isNewStep });
       },
       titled: (text, isReady) => {
         const title = `${text} · ${plan.name}`;

@@ -29,8 +29,8 @@ interface PageOptions {
   readonly choices: ReadChoices;
   readonly reads: (changed: () => void) => Reads;
   /** Puts the terms into the address, in place of the last ones or as a new
-   *  step for Back. */
-  readonly address: (terms: Terms, isNewStep: boolean) => void;
+   *  step for Back. `false` where a person has rather stayed. */
+  readonly address: (terms: Terms, isNewStep: boolean) => Promise<boolean>;
   /** Told the page's title, and whether all that was asked for has come:
    *  first, and whenever one of them changes. */
   readonly titled: (title: string, isReady: boolean) => void;
@@ -53,18 +53,36 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
   let terms: Terms = {};
   let typing: ReturnType<typeof setTimeout> | undefined;
 
-  const set = (some: Terms, isTyping: boolean): void => {
+  /** What the address holds. */
+  let there: Terms = {};
+  /** Where each table's page begins, which is so for no other search. */
+  const places = Object.values(plan.data).flatMap(({ turns = [] }) => turns);
+  const follow = async (isNewStep: boolean): Promise<boolean> => {
+    const wanted = terms;
+    const isMoved = await address(terms, isNewStep);
+    if (!isMoved && terms === wanted) {
+      terms = there;
+      draw();
+    }
+    return isMoved;
+  };
+  const put = async (some: Terms, isTyping: boolean): Promise<boolean> => {
     // What is set stands there at once, and the address follows.
-    terms = { ...terms, ...some };
+    const isTurn = Object.keys(some).every((name) => places.includes(name));
+    const first = isTurn ? {} : Object.fromEntries(places.map((name) => [name, null]));
+    terms = { ...terms, ...first, ...some };
     draw();
     clearTimeout(typing);
-    if (isTyping) {
-      typing = setTimeout(() => {
-        address(terms, false);
-      }, TYPING_MS);
-    } else {
-      address(terms, true);
+    if (!isTyping) {
+      return follow(true);
     }
+    typing = setTimeout(() => {
+      follow(false).catch(reportError);
+    }, TYPING_MS);
+    return true;
+  };
+  const set: Site["set"] = (some, isTyping) => {
+    put(some, isTyping).catch(reportError);
   };
   signal.addEventListener("abort", () => {
     clearTimeout(typing);
@@ -91,6 +109,7 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
         read,
         seen: seenOf(plan, piece),
         set,
+        turn: (cursor) => put({ [read.turns ?? ""]: cursor }, false),
         retry: () => {
           reads.now([piece.data]).catch(reportError);
         },
@@ -174,7 +193,7 @@ export function pageOf(host: HTMLElement, plan: PagePlan, options: PageOptions):
     go: (nextPath, nextTerms, depths) => {
       clearTimeout(typing);
       path = nextPath;
-      terms = nextTerms;
+      terms = there = nextTerms;
       last = "";
       reads.go(path, terms, depths);
       draw();

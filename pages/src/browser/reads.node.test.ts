@@ -215,6 +215,45 @@ describe("what a page reads", () => {
   });
 });
 
+describe("one page of rows at a time", () => {
+  /** Rows, two a page. A cursor is `from`, the row its page begins at. */
+  const send =
+    (rows: readonly number[]): Send =>
+    (_, { cursor }) => {
+      const from = cursor === undefined ? 0 : Number(cursor);
+      return Number.isNaN(from)
+        ? refused("cursor_invalid")
+        : done({
+            items: rows.slice(from, from + 2),
+            offset: from,
+            total: rows.length,
+            ...(from > 0 && { prev_cursor: String(from - 2) }),
+            ...(from + 2 < rows.length && { next_cursor: String(from + 2) }),
+          });
+    };
+  const films = read("films.list", { turns: "cursor" });
+  const at = async (rows: readonly number[], cursor: string) => {
+    const { reads, sent } = open({ films }, send(rows));
+    reads.go({}, { cursor });
+    await settled();
+    return { is: (reads.state("films").is as { items: unknown }).items, sent };
+  };
+
+  test("is the one that the address names", async () => {
+    const { is, sent } = await at([0, 1, 2, 3, 4], "2");
+    expect(is).toEqual([2, 3]);
+    expect(sent).toEqual(['films.list {"cursor":"2"}']);
+  });
+
+  test("is the one before when its rows are gone, and the first when its place is", async () => {
+    expect((await at([0, 1, 2, 3], "4")).is).toEqual([2, 3]);
+    const { is, sent } = await at([0, 1, 2], "of another day");
+    expect(is).toEqual([0, 1]);
+    expect(sent).toEqual(['films.list {"cursor":"of another day"}', "films.list {}"]);
+    expect((await at([], "2")).is).toEqual([]);
+  });
+});
+
 describe("further rows", () => {
   /** Five rows, two a page. The cursor is the row it begins at. */
   const rows =

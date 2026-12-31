@@ -129,12 +129,13 @@ describe("a page", () => {
     expect(document.title).toBe("Library");
   });
 
-  test("adds further rows behind those there are", async () => {
-    const { go } = open([film(1, "Heat"), film(2, "Alien"), film(3, "Ran")]);
+  test("shows the next page of its table in place of the first, as a step for Back", async () => {
+    const { go, steps } = open([film(1, "Heat"), film(2, "Alien"), film(3, "Ran")]);
     go("/library");
-    await until(() => expect(titles()).toHaveLength(2));
-    button("Show more").click();
-    await until(() => expect(titles()).toEqual(["Heat", "Alien", "Ran"]));
+    await until(() => expect(titles()).toEqual(["Heat", "Alien"]));
+    button("Next").click();
+    await until(() => expect(titles()).toEqual(["Ran"]));
+    expect(steps.at(-1)).toMatch(/^to \/library\?cursor=/u);
   });
 
   test("searches while one types, with the address behind it and no step for Back", async () => {
