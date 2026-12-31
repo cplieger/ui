@@ -5,7 +5,7 @@
  * @module
  */
 
-import { OWN, type Fault, type PagePlan, type Plan, type OwnName } from "../plan.ts";
+import { type Fault, type PagePlan, type Plan, type OwnName } from "../plan.ts";
 import { type Address, addressesOf } from "./addresses.ts";
 import { type ApiDocument, readApi } from "./api.ts";
 import { againOf, looksOf, menuOf } from "./app.ts";
@@ -18,7 +18,7 @@ import type { App } from "./scope.ts";
 import { fileOf, isObject, type Say } from "./shape.ts";
 import * as shapes from "./shapes.ts";
 import { sayUndrawn } from "./undrawn.ts";
-import { signOf } from "./sign.ts";
+import { needsOf, signOf } from "./sign.ts";
 import { readWords } from "./words.ts";
 
 export type { AppFiles } from "./read-app.ts";
@@ -66,12 +66,24 @@ export function check(files: AppFiles): {
   // access and httpwire name their calls alike in every app.
   const accounts = pathOf("auth.state")?.replace(/\/state$/u, "");
   const version = pathOf("document.version");
-  const own: readonly OwnName[] = accounts === undefined ? ["settings"] : ["account", "settings"];
+  const written = pagesOf(files.pages, sayIn);
+  const waits = pathOf("needs.list");
+  // A page of the app that shows what waits stands in the place of ui's.
+  const isTheirs = [...written.values()].some(
+    (page) =>
+      page?.at !== undefined &&
+      Object.values(page.data ?? {}).some(({ call }) => call === "needs.list"),
+  );
+  const own: readonly OwnName[] = [
+    ...(accounts === undefined ? [] : (["account"] as const)),
+    ...(waits === undefined || isTheirs ? [] : (["needs"] as const)),
+    "settings",
+  ];
   const app: App = {
     api: readApi(document),
     client: readClient(files.client),
     words: readWords(files.words, sayIn(WORDS)),
-    pages: pagesOf(files.pages, sayIn),
+    pages: written,
     own,
     looks: file.looks ?? {},
     calls: new Map(),
@@ -99,6 +111,11 @@ export function check(files: AppFiles): {
     );
   }
 
+  for (const name of own) {
+    if (app.pages.has(name)) {
+      sayIn(fileOf(name))("/page", `"${name}" is the name of a page that ui draws in every app`);
+    }
+  }
   const pages: PagePlan[] = [];
   for (const [name, page] of app.pages) {
     if (page !== undefined) {
@@ -113,6 +130,8 @@ export function check(files: AppFiles): {
     ...(home !== undefined && { home: true }),
     ...(accounts !== undefined && { accounts }),
     ...(live !== undefined && now !== undefined && { lists: { live, now } }),
+    wire: app.api.version,
+    ...(waits !== undefined && own.includes("needs") && { needs: needsOf(waits, app) }),
     own,
     ...(version !== undefined && { version }),
     menu: menuOf(file.menu, app, sayApp),
@@ -167,9 +186,6 @@ function pagesOf(
     pages.set(name, page);
     if (page === undefined) {
       continue;
-    }
-    if (Object.hasOwn(OWN, name)) {
-      say("/page", `"${name}" is the name of a page that ui draws in every app`);
     }
     if (page.page !== name) {
       say("/page", `the page "${page.page}" stands in the file of "${name}"`);

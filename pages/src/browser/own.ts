@@ -11,10 +11,13 @@ import type { Terms } from "./address.ts";
 import { mayOf, type Door } from "./door.ts";
 import type { Look } from "./look.ts";
 import type * as ofAccess from "./own/account.ts";
+import type * as ofNeeds from "./own/needs.ts";
+import type { Waits } from "./own/needs.ts";
 import type { Page } from "./page.ts";
 
 export const TITLES: Readonly<Record<OwnName, string>> = {
   account: "Account and security",
+  needs: "What waits for you",
   settings: "Settings",
 };
 const WORDS = {
@@ -34,6 +37,8 @@ export interface OwnSite {
   readonly look: Look;
   readonly door?: Door | undefined;
   readonly own: Own;
+  /** What waits for the person, where the server says it. */
+  readonly waits?: Promise<Waits> | undefined;
   /** The search terms the window came with, once, and only for the page it came
    *  to. The login service comes back with some that no address of the app has. */
   readonly arrived: () => string | undefined;
@@ -56,6 +61,7 @@ export interface Own {
   readonly settings: () => Promise<{ readonly settings: OwnMaker }>;
   /** The account, and the two sections of the settings that belong to it. */
   readonly account?: (() => Promise<typeof ofAccess>) | undefined;
+  readonly needs?: (() => Promise<typeof ofNeeds>) | undefined;
 }
 interface OwnPage extends Page {
   again(): void;
@@ -76,7 +82,7 @@ export function lostIn(box: HTMLElement): void {
 }
 
 export function ownPage(host: HTMLElement, name: OwnName, site: OwnSite): OwnPage {
-  const { own, door, signal, titled } = site;
+  const { own, door, waits, signal, titled } = site;
   const box = el("div");
   host.replaceChildren(
     el("div", { className: "cp-stack" }, el("h1", { tabIndex: -1 }, TITLES[name]), box),
@@ -113,9 +119,11 @@ export function ownPage(host: HTMLElement, name: OwnName, site: OwnSite): OwnPag
     });
     try {
       const [make] = await Promise.all([
-        name === "settings"
-          ? own.settings().then((all) => all.settings)
-          : own.account?.().then((all) => all.account),
+        {
+          account: () => own.account?.().then((all) => all.account),
+          needs: () => waits?.then((all) => all.screen),
+          settings: () => own.settings().then((all) => all.settings),
+        }[name](),
         // Which sections there are hangs on what the person may do now.
         name === "settings" ? door?.renew() : undefined,
       ]);

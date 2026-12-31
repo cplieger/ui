@@ -58,7 +58,7 @@ The name stands before the menu, behind the title of each page in the browser ta
 - When neither a page nor a [home](#a-home-that-is-a-program) has the address `/`, the first page of the menu opens there.
 - An icon is named like its file in [`icons/svg`](https://github.com/cplieger/ui/tree/HEAD/icons/svg), without the ending. For a name that does not exist, the checker lists all that do.
 - Every person sees the whole menu. No entry can be hidden from some of them.
-- The menu holds only pages of your own. What every app has stands [at the right end of the header](#the-right-end-of-the-header) by itself.
+- The menu holds only pages of your own, and the one of [what waits for a person](#what-waits-for-a-person). What every app has stands [at the right end of the header](#the-right-end-of-the-header) by itself.
 
 `count` takes the `call` to read and the `field` of its answer that holds the number. With `with`, it gives the call [values](values.md#where-a-value-comes-from), and only fixed ones, since the menu is on no page. The number is shown while it is above 0. It is read at the start, after each act, and when the server [says that it has changed](api.md#changes-that-show-by-themselves).
 
@@ -122,6 +122,16 @@ The sentence of each stands in the [words file](words.md#problems-and-warnings),
 - When no answer comes, the sign says "Reconnecting…", and "Offline" after ten seconds. What it said before stays in the panel with its time.
 - It is read at the start, after each act, and when the server [says that it has changed](api.md#changes-that-show-by-themselves). Without that it is read every minute while somebody can see the page. None of these readings keeps a sign-in alive.
 - When the API document has the codes as a fixed list, the checker names each that has no sentence. Without it, a condition that has none shows its code.
+
+## What waits for a person
+
+An app whose server has the calls of [storewire's `needsapi`](https://github.com/cplieger/go/blob/dev/storewire/docs/needs.md) has a page for it at `/needs`: a refused key, a review that somebody asks for. The checker knows it by the call `needs.list`.
+
+- The panel of the sign says how many things wait and leads to the page. For an entry in the menu with that number, put `{ "page": "needs", "icon": "inbox" }` there.
+- The sentence of each code is `needs.<code>` in the words file, with the facts of the entry in braces. A condition of the app that waits too has its sentence under `conditions.<code>` already.
+- The way to where it is put right stands in `app.json` under `conditions`, by the same code. Its values come from the entry.
+- Whoever has the right that `needs.mute` asks for can mute an entry until something new happens, for a day or for a week.
+- A page of your own that reads `needs.list` and has an address takes the place of this one.
 
 ## A home that is a program
 

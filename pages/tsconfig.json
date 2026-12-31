@@ -17,6 +17,7 @@
       "@cplieger/ui/header-status": ["../src/navigation/header-status/header-status.ts"],
       "@cplieger/ui/list": ["../src/data/list/list.ts"],
       "@cplieger/ui/menu": ["../src/overlays/menu/menu.ts"],
+      "@cplieger/ui/needs": ["../src/screens/needs/needs.ts"],
       "@cplieger/ui/parts": ["../src/layout/parts/parts.ts"],
       "@cplieger/ui/secret": ["../src/forms/secret/secret.ts"],
       "@cplieger/ui/settings": ["../src/layout/settings/settings.ts"],

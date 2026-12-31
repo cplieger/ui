@@ -25,7 +25,9 @@ import { frameOf } from "./frame.ts";
 import { still, type Live } from "./live.ts";
 import { lookOf } from "./look.ts";
 import { ownPage, type Own } from "./own.ts";
+import type { Waits } from "./own/needs.ts";
 import { pageOf, type Makers, type Page } from "./page.ts";
+import { plainOf } from "./plain.ts";
 import { fillIn, showOnce } from "./question.ts";
 import { signOf } from "./sign.ts";
 import { readsOf, type Depths } from "./reads.ts";
@@ -368,6 +370,47 @@ function open(
   host.replaceChildren(frame.root);
   const around = (): Promise<unknown> => Promise.all([frame.now(), sign.now()]);
 
+  /** What waits for the person, for the numbers and for its page. */
+  const waitsIn = async (
+    { path, mute }: NonNullable<Plan["needs"]>,
+    file: NonNullable<Own["needs"]>,
+  ): Promise<Waits> => {
+    const { waitsOf } = await file();
+    const isLive = plan.calls["needs.list"]?.live === true;
+    return waitsOf({
+      plan,
+      app,
+      send: plainOf({ wire: plan.wire, door, fetchFn: program.fetchFn })(path),
+      on: isLive
+        ? (moved, its) => {
+            // It is read for the news alone. What came is read once more by its page.
+            const shown = lists.show({
+              call: "needs.list",
+              read: (reading) => send("needs.list", { limit: 1 }, reading),
+              draw: moved,
+              clear: moved,
+              onState: () => undefined,
+            });
+            its.addEventListener("abort", () => {
+              shown.stop();
+            });
+          }
+        : undefined,
+      mayMute: () => {
+        const me = door?.person();
+        const { right } = mute ?? {};
+        return (
+          mute !== undefined &&
+          (right === undefined ||
+            door === undefined ||
+            me?.owner === true ||
+            me?.user.rights.some(({ name, counts }) => name === right && counts) === true)
+        );
+      },
+      signal,
+    });
+  };
+
   /** How far each address was read, for whoever comes back to it. */
   const depths = new Map<string, Depths>();
   /** How the router hears that the page stands there, once. */
@@ -390,6 +433,16 @@ function open(
     hear?.(title, isReady);
   };
 
+  const waits = plan.needs && program.own.needs && waitsIn(plan.needs, program.own.needs);
+  waits
+    ?.then(({ count }) => {
+      count(({ waiting }) => {
+        sign.waits(waiting);
+        frame.waits(waiting);
+      }, signal);
+    })
+    .catch(reportError);
+
   const makeOwn = (name: OwnName): Shown => {
     const life = new AbortController();
     const root = el("div");
@@ -400,6 +453,7 @@ function open(
       look,
       door,
       own: program.own,
+      waits,
       arrived: () => {
         // They are for the page the window came to, as long as it is there.
         const isHere = !isTaken && location.pathname === came.path;

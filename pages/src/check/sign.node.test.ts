@@ -140,3 +140,56 @@ describe("the conditions of an app", () => {
     ]);
   });
 });
+
+describe("what waits for a person", () => {
+  /** Gives the app storewire's calls for it. */
+  const waiting = (app: Sample): void => {
+    const call = (operationId: string, right?: string) => ({
+      operationId,
+      ...(right !== undefined && { "x-access": { class: "scoped", scope: right } }),
+      responses: {
+        200: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: { items: { type: "array", items: CONDITION } },
+              },
+            },
+          },
+        },
+      },
+    });
+    app.api.paths["/api/needs"] = { get: call("needs.list") };
+    app.api.paths["/api/needs/mute"] = { post: call("needs.mute", "operate") };
+    app.words.needs = { review: "Your review is asked for." };
+  };
+
+  it("has a page of ui, with its number where the menu names it", () => {
+    const { faults, plan } = checked("machines", (app) => {
+      waiting(app);
+      app.app.menu.push({ page: "needs", icon: "inbox" });
+      app.app.conditions = { review: { go: { page: "settings" } } };
+    });
+    expect(faults.filter((one) => one.note !== true)).toEqual([]);
+    expect(plan?.own).toEqual(["needs", "settings"]);
+    expect(plan?.needs).toEqual({ path: "/api/needs", mute: { right: "operate" } });
+    expect(plan?.menu.at(-1)).toEqual({ page: "needs", icon: "inbox", label: "pages.needs.title" });
+    expect(plan?.words["pages.needs.title"]).toBe("What waits for you");
+    expect(plan?.words["needs.review"]).toBe("Your review is asked for.");
+  });
+
+  it("has none where a page of the app shows it", () => {
+    const { plan } = checked("reviews");
+    expect(plan?.own).toEqual(["settings"]);
+    expect(plan?.needs).toBeUndefined();
+  });
+
+  it("has a fault for a code that has no sentence", () => {
+    const { faults } = checked("machines", (app) => {
+      waiting(app);
+      app.app.conditions = { rewiew: { go: { page: "settings" } } };
+    });
+    expect(faults.map(({ at }) => at)).toContain("/conditions/rewiew");
+  });
+});

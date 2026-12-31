@@ -16,6 +16,7 @@ export const PLACES = ["/sign-in", "/setup", "/invite", "/register"] as const;
  *  password manager is sent to some below `/account`. */
 export const OWN = {
   account: ["/account", "/account/:part*"],
+  needs: ["/needs"],
   settings: ["/settings/:section?"],
 } as const;
 export type OwnName = keyof typeof OWN;
@@ -349,6 +350,11 @@ export interface Plan {
   /** Where the server says which lists have changed: the paths of its
    *  `lists.live` and `lists.now`. */
   readonly lists?: { readonly live: string; readonly now: string };
+  /** The version of the app's API. */
+  readonly wire: string;
+  /** Where the server says what waits for a person, for ui's page of it: the path
+   *  of `needs.list`, and who may mute, where somebody may. */
+  readonly needs?: { readonly path: string; readonly mute?: { readonly right?: string } };
   /** The pages of ui's own that the app has. */
   readonly own: readonly OwnName[];
   /** The path of the call that says the app's version. */

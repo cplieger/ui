@@ -13,6 +13,7 @@ useSystemSheet();
 
 const plan: Plan = {
   name: "Reel",
+  wire: "1.0",
   own: ["settings"],
   menu: [],
   pages: [
@@ -160,6 +161,16 @@ describe("the sign in the header", () => {
     await now();
     heard(true);
     expect(button.dataset["state"]).toBe("problem");
+  });
+
+  test("says how many things wait, which is no problem by itself", async () => {
+    const { button, panel, waits } = sign(() => done({ conditions: [] }));
+    waits(1);
+    expect(button.textContent).toBe("Looking…");
+    await until(() => expect(button.textContent).toBe("All good"));
+    expect(panel.querySelector('a[href="/needs"]')?.textContent).toContain("1 thing waits for you");
+    waits(0);
+    expect(panel.querySelector('a[href="/needs"]')).toBeNull();
   });
 
   test("says no more than that the server is there in an app that does not say how it is", () => {

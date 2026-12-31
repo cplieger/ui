@@ -5,21 +5,21 @@
  */
 
 import { el } from "@cplieger/reactive/dom";
-import { bytes, date, duration, number } from "@cplieger/ui/format";
+import { number } from "@cplieger/ui/format";
 import { createHeaderStatus, type StatusCondition } from "@cplieger/ui/header-status";
-import { textOf, type Thing } from "@cplieger/ui/list";
 
-import type { Plan } from "../plan.ts";
+import { OWN, type Plan } from "../plan.ts";
+import { sentenceOf } from "./facts.ts";
 import type { Live } from "./live.ts";
 import type { Send } from "./send.ts";
 import type { App } from "./shown.ts";
-import { argsOf, at, isMissing, plain } from "./values.ts";
-import { say } from "./words.ts";
+import { argsOf, at, plain } from "./values.ts";
 
 const WORDS = {
   looking: "Looking…",
   /** For an app that does not say how it is. */
   connected: "Connected",
+  waits: (n: number) => (n === 1 ? "1 thing waits for you" : `${number(n)} things wait for you`),
 };
 const PANEL = "app-sign";
 /** How often it is asked where the server does not say by itself that it has
@@ -42,6 +42,8 @@ interface Sign {
   readonly banner: HTMLElement;
   /** Told of each answer: whether one came at all. */
   readonly heard: (isReached: boolean) => void;
+  /** Told how many things wait for the person. */
+  readonly waits: (n: number) => void;
   readonly now: () => Promise<unknown>;
 }
 
@@ -73,8 +75,15 @@ export function signOf({ plan, app, live, send, isSeen, signal }: SignOptions): 
     now().catch(reportError);
   };
   let conditions: readonly StatusCondition[] = [];
+  let waiting = 0;
   const show = (): void => {
-    begun().update({ conditions, work: [], reconnect });
+    begun().update({
+      conditions,
+      work: [],
+      notices:
+        waiting === 0 ? [] : [{ id: "waits", title: WORDS.waits(waiting), href: OWN.needs[0] }],
+      reconnect,
+    });
   };
   const link = (isUp: boolean): void => {
     if (isLost === isUp) {
@@ -124,7 +133,18 @@ export function signOf({ plan, app, live, send, isSeen, signal }: SignOptions): 
     shown?.stop();
     pill?.destroy();
   });
-  return { tools: [button, panel], banner, heard: link, now };
+  return {
+    tools: [button, panel],
+    banner,
+    heard: link,
+    waits: (n) => {
+      waiting = n;
+      if (pill !== undefined) {
+        show();
+      }
+    },
+    now,
+  };
 }
 
 /** A condition of the server in the app's words. One that came later than this
@@ -146,32 +166,4 @@ function conditionOf(one: unknown, { conditions }: Plan, app: App): StatusCondit
     ...(seen !== undefined && { seen }),
     ...(href !== undefined && { href }),
   };
-}
-
-/** `sentence` with the facts of a condition at their names. */
-function sentenceOf(sentence: string, facts: unknown): string {
-  const all = Object.entries(typeof facts === "object" && facts !== null ? facts : {});
-  return textOf(
-    say(
-      sentence,
-      Object.fromEntries(all.map(([name, value]) => [name, factOf(name, value)])),
-      Object.fromEntries(all.map(([name, value]) => [name, Number(value)])),
-    ),
-  );
-}
-
-/** A fact as a person reads it: its name ends with what it is. */
-function factOf(name: string, value: unknown): Thing {
-  if (isMissing(value)) {
-    return "";
-  }
-  if (typeof value === "number") {
-    return name.endsWith("_bytes")
-      ? bytes(value)
-      : name.endsWith("_ms")
-        ? duration(value)
-        : number(value);
-  }
-  const moment = name.endsWith("_at") ? Date.parse(plain(value)) : Number.NaN;
-  return Number.isNaN(moment) ? plain(value) : date(moment, "near");
 }

@@ -38,6 +38,7 @@ The checker names each word that is missing, each that nothing uses, and each th
 | an act | `acts.<name>`, with [the act's name](acts.md) | `acts.films.hide` |
 | an error code | `errors.<code>` | `errors.film_in_use` |
 | a problem or a warning of the app | `conditions.<code>` | `conditions.disk_low` |
+| something else that waits for a person | `needs.<code>` | `needs.review_asked` |
 
 `<schema>` and `<list>` are names from `components.schemas` in the API document. A key for `words` or `label` in a page is written without `pages` before it.
 

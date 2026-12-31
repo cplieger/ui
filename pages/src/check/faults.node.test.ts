@@ -599,6 +599,12 @@ describe("a way to a page", () => {
   ]);
 });
 
+describe("the title of a page", () => {
+  named("tasks", "pages/tasks.json", [
+    ["has a word", (a) => delete a.words.pages.tasks.title, 'no word "pages.tasks.title"'],
+  ]);
+});
+
 describe("a way to a page of ui", () => {
   named("tasks", "pages/task.json", [
     [
@@ -655,11 +661,6 @@ describe("where a page stands", () => {
     ],
   ]);
   named("reviews", "pages/needs.json", [
-    [
-      "without the word for its title",
-      (a) => delete a.words.pages.needs.title,
-      'no word "pages.needs.title"',
-    ],
     [
       "with an act that nobody presses and nothing starts",
       (a) => (needs(a).acts = [{ call: "pulls.close", with: { id: { is: "1" } } }]),
@@ -1040,7 +1041,6 @@ describe("the name of the app", () => {
 describe("several faults", () => {
   it("are all named at once, sorted by their file", () => {
     const { faults } = checked("reviews", (a) => {
-      delete a.words.pages.needs.title;
       pull(a).pieces = [];
       items(a).colour = "red";
       items(a).row.end = "/nothing";
@@ -1049,11 +1049,9 @@ describe("several faults", () => {
     expect(faults.map((one) => `${one.file} ${one.at}`)).toEqual([
       "app.json /color",
       "app.json /looks/words",
-      "app.json /menu/0",
       "pages/needs.json /pieces/list",
       "pages/needs.json /pieces/list/colour",
       "pages/needs.json /pieces/list/row/end/0",
-      "pages/needs.json /title",
       "pages/pull.json /pieces",
     ]);
   });

@@ -26,6 +26,7 @@ useSystemSheet();
 
 const plan: Plan = {
   name: "Reel",
+  wire: "1.0",
   conditions: {},
   own: ["account", "settings"],
   version: "/api/version",
@@ -341,6 +342,88 @@ describe("the settings", () => {
     });
     await until(() => expect(section()?.querySelector("button")?.textContent).toBe("Reload"));
     expect(reported).toHaveBeenCalledOnce();
+  });
+});
+
+describe("what waits for the person", () => {
+  const need = (code: string, id: string, facts: unknown, level = "broken") => ({
+    code,
+    id,
+    mark: "1",
+    level,
+    new: true,
+    facts,
+  });
+  const waiting: Plan = {
+    ...plan,
+    own: ["account", "needs", "settings"],
+    needs: { path: "/api/needs", mute: { right: "operate" } },
+    menu: [...plan.menu, { page: "needs", icon: "inbox", label: "pages.needs.title" }],
+    conditions: { key_refused: { go: { page: "settings", with: {} } } },
+    words: {
+      ...plan.words,
+      "pages.needs.title": "What waits for you",
+      "conditions.key_refused": "{name} refuses the API key.",
+      "needs.review": "Your review is asked for.",
+    },
+  };
+  let sent: Request[];
+  const fetchFn: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    sent.push(request.clone());
+    const items = [
+      need("key_refused", "7", { name: "Sonarr" }),
+      need("review", "12", undefined, "decide"),
+    ];
+    const data =
+      request.method === "GET"
+        ? { at: "2026-12-31T00:00:00Z", total: 2, counts: { new: { true: 2 } }, items }
+        : { refused: [] };
+    return Promise.resolve(
+      new Response(JSON.stringify(data), {
+        headers: { "Content-Type": "application/json", "Wire-Version": "1.0" },
+      }),
+    );
+  };
+  const opened = (address: string, rights: string[]): void => {
+    sent = [];
+    const me = meWith(
+      {},
+      { user: { ...MIKA, rights: rights.map((name) => ({ name, counts: true })) } },
+    );
+    open(address, {
+      plan: waiting,
+      own: { ...own, needs: () => import("./own/needs.ts") },
+      door: doorOf(me),
+      fetchFn,
+    });
+  };
+  const entry = (): Element | null => host.querySelector('.cp-nav a[href="/needs"]');
+
+  test("has its number in the menu and in the sign, with the way to its page", async () => {
+    opened("/films", ["operate"]);
+    await until(() => expect(entry()?.querySelector(".cp-badge")?.textContent).toBe("2"));
+    expect(host.querySelector('.cp-status-panel a[href="/needs"]')?.textContent).toContain(
+      "2 things wait for you",
+    );
+    host.querySelector<HTMLElement>('.cp-nav a[href="/needs"]')?.click();
+    await until(() => expect(heading()).toBe("What waits for you"));
+    const rows = (): string[] =>
+      [...host.querySelectorAll("main .cp-list > li")].map((one) => one.textContent);
+    await until(() => expect(rows()).toHaveLength(2));
+    expect(rows()[0]).toContain("Sonarr refuses the API key.");
+    expect(rows()[1]).toContain("Your review is asked for.");
+    expect(host.querySelector('main .cp-list a[href="/settings"]')).not.toBeNull();
+  });
+
+  test("can be muted only by whoever has the right for it", async () => {
+    opened("/needs", []);
+    await until(() => expect(host.querySelectorAll("main .cp-list > li")).toHaveLength(2));
+    expect(host.querySelector("main .cp-list [aria-label^='More']")).toBeNull();
+    leave();
+    opened("/needs", ["operate"]);
+    await until(() => expect(host.querySelectorAll("main .cp-list > li")).toHaveLength(2));
+    expect(host.querySelector("main .cp-list [aria-label^='More']")).not.toBeNull();
   });
 });
 
