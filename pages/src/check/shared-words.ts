@@ -31,7 +31,7 @@ const ERRORS = {
   address_opened_elsewhere: "Open the app by this address first, and save it there.",
   address_passkeys_stop: "Passkeys stop working: they belong to the old address.",
   address_passkeys_stop_count:
-    "{count, plural, one {# passkey stops} other {# passkeys stop}} working: they belong to the old address.",
+    "{count, plural, one {# passkey stops working: it belongs} other {# passkeys stop working: they belong}} to the old address.",
   address_people_locked_out: "Somebody has no other way in after this.",
   address_people_locked_out_count:
     "{count, plural, one {# person has} other {# people have}} no other way in after this.",

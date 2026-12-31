@@ -52,14 +52,32 @@ export function confirmsIn(app: App, say: Say): true | undefined {
   return true;
 }
 
-/** access's settings of the sign-in, in the order they stand under "Security",
- *  and what the app has put beside them. */
+/** access's settings of the sign-in and their fields, in the order they stand:
+ *  the API document has them by another. */
+const SIGN_IN = [
+  "address",
+  "aliases",
+  "factors",
+  "second_factor",
+  "owner_passwords_only",
+  "stay",
+  "trusted_days",
+  "other_minutes",
+];
+
+/** The settings of the sign-in under "Security": access's own, and below them
+ *  what the app has put there. */
 export function signInOf(app: App, say: Say): readonly SectionPlan[] {
-  const names = sectionsIn(app, "signin");
-  const first = ["address", "factors", "stay"].filter((name) => names.includes(name));
-  return [...first, ...names.filter((name) => !first.includes(name))].map((name) =>
-    sectionOf(name, {}, app, say, "signin"),
-  );
+  const place = (name: string): number => (SIGN_IN.includes(name) ? SIGN_IN.indexOf(name) : 99);
+  const nameOf = (part: SectionPlan["fields"][number]): string =>
+    "group" in part ? "" : part.name;
+  return [...sectionsIn(app, "signin")]
+    .sort((a, b) => place(a) - place(b))
+    .map((name) => {
+      const section = sectionOf(name, {}, app, say, "signin");
+      const fields = [...section.fields].sort((a, b) => place(nameOf(a)) - place(nameOf(b)));
+      return { ...section, fields };
+    });
 }
 
 /** The section `name` with its form. */

@@ -38,17 +38,20 @@ export function signInIn(
   let due: string | undefined;
   box.className = "cp-stack";
   const forms = signInOf(site, door).map((form) => {
-    const above = el("div");
-    const part = el("section", { className: "cp-stack" }, el("h3", {}, form.label), above);
+    const part = el("section", { className: "cp-stack" }, el("h3", {}, form.label));
     box.append(part);
+    /** What stands above the form, where there is something to offer. */
+    let above: HTMLElement | undefined;
     const section =
       form.name === "address" && form.closed === undefined
         ? telling(form, (value) => {
-            above.replaceChildren(
-              ...offerOf(value, here, (values) => {
-                drawn.fill(values);
-              }),
-            );
+            above?.remove();
+            above = offerOf(value, here, (values) => {
+              drawn.fill(values);
+            });
+            if (above !== undefined) {
+              part.children[0]?.after(above);
+            }
           })
         : form;
     const drawn = formIn(
@@ -122,11 +125,15 @@ function telling(form: FormSection, seen: (value: unknown) => void): FormSection
 /** Offers the address `here`, where the app has another one: it is saved only on
  *  the page that it names, so nobody has to type it. The old one stays a name of
  *  the app. */
-function offerOf(value: unknown, here: string, take: (values: Values) => void): HTMLElement[] {
+function offerOf(
+  value: unknown,
+  here: string,
+  take: (values: Values) => void,
+): HTMLElement | undefined {
   const now = at(value, "/address");
   const names = at(value, "/aliases");
   if (now === here || !isName(here) || !Array.isArray(names)) {
-    return [];
+    return undefined;
   }
   const aliases = [...new Set([...names, ...(now === "" ? [] : [now])])].filter(
     (one) => one !== here,
@@ -134,17 +141,15 @@ function offerOf(value: unknown, here: string, take: (values: Values) => void): 
   const run = (): void => {
     take({ address: here, aliases });
   };
-  return [
+  return el(
+    "div",
+    { className: "cp-notice", "data-tone": "accent" },
+    el("span", { className: "cp-icon", "data-cp-icon": "info", "aria-hidden": "true" }),
+    el("div", { "data-part": "body" }, el("p", {}, WORDS.opened(here))),
     el(
-      "div",
-      { className: "cp-notice", "data-tone": "accent" },
-      el("span", { className: "cp-icon", "data-cp-icon": "info", "aria-hidden": "true" }),
-      el("div", { "data-part": "body" }, el("p", {}, WORDS.opened(here))),
-      el(
-        "button",
-        { type: "button", className: "cp-button", "data-size": "sm", onclick: run },
-        WORDS.take,
-      ),
+      "button",
+      { type: "button", className: "cp-button", "data-size": "sm", onclick: run },
+      WORDS.take,
     ),
-  ];
+  );
 }

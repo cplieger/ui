@@ -153,7 +153,7 @@ describe("the app's own settings", () => {
       });
       withSection(app, "factors", {
         of: "signin",
-        value: { second_factor: { type: "boolean" }, owner_passwords_only: { type: "boolean" } },
+        value: { owner_passwords_only: { type: "boolean" }, second_factor: { type: "boolean" } },
       });
     });
     expect(faults.filter(({ note }) => note !== true)).toEqual([]);
@@ -163,9 +163,16 @@ describe("the app's own settings", () => {
       ["factors", "signin", "What people need to sign in"],
       ["stay", "signin", "How long somebody stays signed in"],
     ]);
-    expect(plan?.signin?.[0]?.fields.map((one) => "kind" in one && [one.name, one.kind])).toEqual([
+    const fieldsOf = (nth: number) =>
+      plan?.signin?.[nth]?.fields.map((one) => "kind" in one && [one.name, one.kind]);
+    expect(fieldsOf(0)).toEqual([
       ["address", "text"],
       ["aliases", "tokens"],
+    ]);
+    // Not as the document has them: what counts for everybody stands first.
+    expect(fieldsOf(1)).toEqual([
+      ["second_factor", "yes"],
+      ["owner_passwords_only", "yes"],
     ]);
     expect(plan?.words["errors.address_passkeys_stop_count"]).toContain("passkeys stop");
     expect(plan?.calls["signin.address.save"]?.access).toEqual({ class: "scoped", right: "owner" });
