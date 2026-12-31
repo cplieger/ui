@@ -167,6 +167,24 @@ const endpoint = (name: string, method: string, path: string): Program["endpoint
   }),
   decode: (value) => value,
 });
+/** The same app with a table, and a filter over it. */
+const paged: Plan = {
+  ...plan,
+  pages: pages.map((page) => {
+    const { row: _row, acts: _acts, ...rest } = table;
+    const films = page.data["films"];
+    return page.page !== "bands" || films === undefined
+      ? page
+      : {
+          ...page,
+          data: { films: { ...films, turns: "cursor" } },
+          pieces: {
+            ...page.pieces,
+            table: { ...rest, columns: [{ label: "fields.Film.title", title: field("title") }] },
+          },
+        };
+  }),
+};
 /** The same app, where the page of a film can hide it and leads on. */
 const leading: Plan = {
   ...plan,
@@ -253,6 +271,8 @@ beforeEach(() => {
           : {
               items: all.slice(from, from + 40),
               total: many,
+              offset: from,
+              ...(from > 0 && { prev_cursor: String(Math.max(from - 40, 0)) }),
               ...(from + 40 < many && { next_cursor: String(from + 40) }),
             }
         : (many === undefined ? films : all).find((one) => String(one.id) === nth);
@@ -383,6 +403,41 @@ describe("an app", () => {
     history.back();
     await until(() => expect(main().textContent).toContain("80 of 90"));
     await until(() => expect(scrollY).toBe(1500));
+  });
+
+  test("turns the pages of a table, with Back, a reload and another search", async () => {
+    many = 90;
+    const at = (rows: string): Promise<void> =>
+      until(() => expect(main().querySelector(".cp-pager span")?.textContent).toBe(rows));
+    open("/bands", { plan: paged });
+    await at("1 to 40 of 90");
+    press("Next");
+    await at("41 to 80 of 90");
+    expect(location.search).toBe("?cursor=40");
+    expect(main().textContent).toContain("Film 41");
+    expect(main().textContent).not.toContain("Film 40");
+    press("Next");
+    await at("81 to 90 of 90");
+    history.back();
+    await at("41 to 80 of 90");
+    // Pressed twice in a row, Back and Next leave nothing busy.
+    press("Next");
+    history.back();
+    await until(() => expect(main().querySelector(".cp-pager [aria-busy]")).toBeNull());
+    life.abort();
+    resetActionFramework();
+    life = new AbortController();
+    open("/bands?cursor=40", { plan: paged });
+    await at("41 to 80 of 90");
+    press("Previous");
+    await at("1 to 40 of 90");
+    press("Next");
+    await at("41 to 80 of 90");
+    [...main().querySelectorAll("label")]
+      .find((one) => one.textContent.startsWith("Broken"))
+      ?.click();
+    await until(() => expect(location.search).toBe("?band=broken"));
+    await at("1 to 40 of 90");
   });
 
   test("leaves the focus where a person has put it while the page they came back to was loading", async () => {
