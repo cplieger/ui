@@ -2,12 +2,12 @@ import type { StateResponse } from "@cplieger/access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { _resetForTest } from "./passkey-page.js";
 import { mountRegister, type RegisterOptions } from "./register.js";
 import { leaveAndReturn } from "./test-helpers/cached.js";
 import { keepCode } from "./test-helpers/code.js";
 import { everyMethod, Fake, noSSO, ok, plainPage, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { newPage } from "./test-helpers/page.js";
 import { dialogOf } from "./test-helpers/security.js";
 import { said } from "./test-helpers/sign-in.js";
 
@@ -30,7 +30,7 @@ beforeEach(async () => {
 afterEach(() => {
   life.abort();
   life = new AbortController();
-  _resetForTest();
+  newPage();
   sheet.remove();
   document.documentElement.classList.remove("cp");
   document.body.replaceChildren();
@@ -180,7 +180,7 @@ describe("mountRegister: each registration mode", () => {
   });
 
   it("says that a passkey needs the app's name when it was the one way and the page is at an IP address", async () => {
-    _resetForTest("192.168.1.20");
+    newPage("192.168.1.20");
     const { panel } = mount(
       new Fake().always(
         "state",

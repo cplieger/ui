@@ -7,13 +7,12 @@
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { _resetForTest } from "../passkey-page.js";
-import { _resetForTest as forgetReturn } from "../resume.js";
 import type { AccountAction } from "../run.js";
 import { mountSecurity, type SecurityOptions, type SecurityScreen } from "../security.js";
 import { Fake } from "./fake.js";
 import { loadFonts } from "./fonts.js";
 import { reduceMotion } from "./motion.js";
+import { newPage } from "./page.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -46,8 +45,7 @@ export function useScreen(): void {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     endScreen();
-    _resetForTest();
-    forgetReturn();
+    newPage();
     sheet.remove();
     document.documentElement.classList.remove("cp");
     document.body.replaceChildren();
