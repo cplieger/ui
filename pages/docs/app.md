@@ -42,6 +42,7 @@ This page covers `web/app.json`, which holds what is true for all pages of an ap
 | `looks` | the tone and the icon of each value of a fixed list of the API | none |
 | `conditions` | [where a problem of the app is put right](#what-is-wrong-in-the-app), and which of them nobody may miss | none |
 | `settings` | [your app's own settings](settings.md): their order, their headings, and what their types do not say | all of them, as the API has them |
+| `first_start` | [what a new app asks for](settings.md#the-first-start) after the first account | the account alone |
 | `errors` | what else an error code of the API means | none |
 
 The name stands before the menu, behind the title of each page in the browser tab, and under the icon of the installed app.
@@ -168,7 +169,7 @@ The module exports `start(root, options, server)` and imports its stylesheet. `r
 - `server.lists` are the app's [live lists](api.md#changes-that-show-by-themselves), in an app that has them.
 - `server.account` is there in an app with accounts. Call its `ended()` when the server says that the sign-in has ended, such as by the close code of a WebSocket. It resolves once the same person is there again. While its `isAway()` is true nobody may see the program, so it says nothing then and keeps nothing. What it keeps in `localStorage` for the person has a key that begins with `keptUnder`, and is deleted when the sign-in ends, wherever in the app that is. Its `sections` are what a person sets about their sign-in, for [`@cplieger/ui/settings`](https://github.com/cplieger/ui/blob/main/docs/layout/settings.md) in the program.
 
-In an app with accounts the stylesheet of the home has `@cplieger/ui/css/system` in it, since the sign-in is drawn with it. Somebody who is not signed in gets it at `/` before the program starts, or the first setup in an app that nobody has set up. When a sign-in may have ended, the program is covered at once, also for the keyboard. Its open dialog, its messages and its title are away too. The same person finds all of it as it was. For another person the page loads anew, and nothing that was typed goes out in their name.
+In an app with accounts the stylesheet of the home has `@cplieger/ui/css/system` in it, since the sign-in is drawn with it. Somebody who is not signed in gets it at `/` before the program starts. A new app, or one that lacks something it cannot do without, asks for that [in its first start](settings.md#the-first-start) and then leads back to the program. An app without accounts does the same with what it lacks. When a sign-in may have ended, the program is covered at once, also for the keyboard. Its open dialog, its messages and its title are away too. The same person finds all of it as it was. For another person the page loads anew, and nothing that was typed goes out in their name.
 
 - The home has a shell of its own, `home.html`, with its own script and stylesheet. So it gets neither the stylesheet nor the theme of the described pages, and they load nothing of it.
 - It imports one stylesheet. That one takes what it needs of ui with `@import`, since a stylesheet that the pages import too would become a second file.

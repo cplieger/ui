@@ -59,8 +59,10 @@ export function sectionOf(
       app.words.need(`errors.${code}`, at, say);
     }
   }
-  if (app.api.calls.has(`settings.${name}.test`)) {
-    say(at, `"settings.${name}.test" is not on the page yet, so nobody can try it there`, true);
+  const test = `settings.${name}.test`;
+  const hasTest = app.api.calls.has(test);
+  if (hasTest) {
+    useCall(app, test, at, say);
   }
   const heading = (one: string): string => app.words.need(`pages.settings.${one}`, at, say);
   return trim<SectionPlan>({
@@ -68,6 +70,7 @@ export function sectionOf(
     label: heading(name),
     group: group && heading(group),
     check: hasCheck ? true : undefined,
+    test: hasTest ? true : undefined,
     fields: formOf(
       { call, value, secrets: takes?.get("secrets")?.schema, files: fields },
       `${at}/fields`,

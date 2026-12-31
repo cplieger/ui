@@ -12,6 +12,7 @@ import { installAnnouncer } from "@cplieger/ui/announce";
 import { ask } from "@cplieger/ui/ask";
 import { closeDialog, installDialogs } from "@cplieger/ui/dialog";
 import { leavePage } from "@cplieger/ui/form";
+import { isBringing } from "@cplieger/ui/setup";
 import { toast } from "@cplieger/ui/toast";
 import { installTooltips } from "@cplieger/ui/tooltip";
 
@@ -22,10 +23,14 @@ import { mayWith, type Behind, type Door } from "./door.ts";
 import { hasReached, type Answer } from "./calls.ts";
 import { choicesBy } from "./choices.ts";
 import { frameOf } from "./frame.ts";
+import { gateOf, waitIn } from "./gate.ts";
 import { still, type Live } from "./live.ts";
 import { lookOf } from "./look.ts";
-import { ownPage, type Own } from "./own.ts";
+import { lostIn, ownPage, type Own } from "./own.ts";
+import type { firstIn as FirstIn } from "./own/first.ts";
 import type { Waits } from "./own/needs.ts";
+import type { SectionsSite } from "./own/sections.ts";
+import { missingOf } from "./missing.ts";
 import { pageOf, type Makers, type Page } from "./page.ts";
 import { plainOf } from "./plain.ts";
 import { fillIn, showOnce } from "./question.ts";
@@ -49,8 +54,9 @@ export interface Program {
   readonly live?: ((changed: () => void, signal: AbortSignal) => Live) | undefined;
   /** Who may come in. Without it the app is open to whoever reaches it. */
   readonly door?: ((behind: Behind) => Door) | undefined;
-  /** Another `fetch`, for tests. */
+  /** Another `fetch`, for tests, and what loads another page. */
   readonly fetchFn?: typeof fetch;
+  readonly load?: (address: string, how: "assign" | "replace") => void;
 }
 
 const WORDS = {
@@ -62,6 +68,8 @@ const WORDS = {
   reload: "Reload",
 };
 
+/** How long the page waits to hear whether the app lacks something, in ms. */
+const PATIENCE_MS = 3000;
 /** How often it is looked whether the app is shown again, in ms. */
 const HIDDEN_MS = 250;
 /** An answer that comes faster than this has no message that one waits, in ms. */
@@ -120,22 +128,143 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
       door?.other();
     },
   };
+  installDialogs({ signal });
+  installTooltips({ signal });
+  installAnnouncer({ signal });
+  const { first } = program.plan;
+  /** What the app cannot do without is asked for there, before its page. */
+  let steps: HTMLElement | undefined;
+  /** Something stood in front of the app, and took the focus along. */
+  let wasGated = false;
+  /** Where the focus was before that. */
+  let held: Element | null | undefined;
+  /** The home that is a program of its own, where a person wants to go. */
+  let away = program.door === undefined ? homeIn(program.plan) : undefined;
+  const loadFirst = program.own.first;
+  const {
+    load = (address: string, how: "assign" | "replace"): void => {
+      location[how](address);
+    },
+  } = program;
+  /** What the first start is made from, before the app is open. */
+  const siteOf = (by: Door | undefined): SectionsSite => {
+    const { plan, endpoints, fetchFn } = program;
+    const send = senderOf(plan.calls, endpoints, messages, watch, signal);
+    return {
+      plan,
+      words: plan.words,
+      send: confirmedBy(send, plan.calls, by, messages),
+      choices: choicesBy(send),
+      account: watch.account,
+      plain: plainOf({ wire: plan.wire, door: by, fetchFn }),
+    };
+  };
+  /** Fills `panel` with the first start, or says that it did not come. */
+  const setUp = async (
+    panel: HTMLElement,
+    more: Omit<Parameters<typeof FirstIn>[1], "name" | "plan" | "site" | "fetchFn">,
+  ): Promise<void> => {
+    if (first === undefined || loadFirst === undefined) {
+      return;
+    }
+    const over = waitIn(panel);
+    try {
+      const { firstIn } = await loadFirst();
+      over();
+      if (!more.signal.aborted) {
+        const { fetchFn } = program;
+        firstIn(panel, { name, plan: first, site: siteOf(door), fetchFn, ...more });
+      }
+    } catch (error) {
+      if (!more.signal.aborted) {
+        lostIn(panel);
+        reportError(error);
+      }
+    }
+  };
+  /** Asks for what the app cannot do without. Where the server does not say in
+   *  time what that is, the page itself says what is wrong. */
+  const complete = async (): Promise<void> => {
+    if (first === undefined) {
+      return;
+    }
+    const box = el("div", { className: "cp-gate" });
+    shell.replaceChildren(box);
+    const over = waitIn(box);
+    const answer = await siteOf(door).send(
+      "settings.sections",
+      {},
+      {
+        // The home has sent the person here for the answer, so it is waited for.
+        signal:
+          away === undefined ? AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]) : signal,
+      },
+    );
+    over();
+    box.remove();
+    const missing = answer?.ok === true ? missingOf(answer.data, first.steps) : [];
+    if (signal.aborted || (missing.length === 0 && !isBringing())) {
+      return;
+    }
+    const life = new AbortController();
+    const { root, panel } = gateOf(name, true);
+    steps = root;
+    root.hidden = shell.hidden;
+    host.append(root);
+    await new Promise<void>((end) => {
+      const done = (): void => {
+        // Nobody goes on while the sign-in stands over the steps.
+        if (!root.hidden) {
+          end();
+        }
+      };
+      const until = AbortSignal.any([signal, life.signal]);
+      setUp(panel, { door, missing, done, signal: until })
+        .then(() => {
+          if (wasGated) {
+            panel.querySelector<HTMLElement>("h1")?.focus();
+          }
+        })
+        .catch(reportError);
+    });
+    life.abort();
+    root.remove();
+    steps = undefined;
+    wasGated = true;
+  };
   const door = program.door?.({
     name,
     host,
+    ...(first !== undefined &&
+      loadFirst !== undefined && {
+        setup: (panel, at) => {
+          void setUp(panel, { account: at, done: at.done, signal: at.signal });
+        },
+      }),
     ...(program.plan.home === true && {
       home: (address: string) => {
-        location.replace(address);
+        away = address;
       },
     }),
     hide: (isHidden) => {
+      if (isHidden) {
+        held ??= document.activeElement;
+      }
+      wasGated ||= isHidden;
       shell.hidden = isHidden;
+      if (steps !== undefined) {
+        steps.hidden = isHidden;
+      }
       titled(title);
       if (isHidden) {
         quiet();
       } else {
         bringBack();
         again();
+        if (held instanceof HTMLElement && held !== document.body && held.isConnected) {
+          held.focus({ preventScroll: true });
+        }
+        held = undefined;
       }
     },
     reload: () => {
@@ -144,7 +273,7 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     },
     leave: (address) => {
       forget();
-      location.assign(address);
+      load(address, "assign");
     },
     signal,
   });
@@ -168,17 +297,51 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
     forget();
     shell.remove();
   });
-  if (door === undefined) {
-    open(shell, program, { messages, titled, signal });
-    return;
-  }
-  door
-    .admit()
-    .then(() => {
-      again = open(shell, program, { messages, titled, door, watch, signal });
-    })
-    .catch(reportError);
+  const come = async (): Promise<void> => {
+    await door?.admit();
+    await complete();
+    if (signal.aborted) {
+      return;
+    }
+    if (away !== undefined) {
+      load(away, "replace"); // and this page is over
+      return;
+    }
+    again = open(shell, program, { messages, titled, ...(door && { door, watch }), signal });
+    if (wasGated) {
+      shell.querySelector<HTMLElement>("#main")?.focus({ preventScroll: true });
+    }
+  };
+  come().catch(reportError);
 }
+
+/** The home that is a program of its own, where it has led here for the first start
+ *  of an app without accounts. */
+function homeIn({ home, first }: Plan): string | undefined {
+  const next = new URLSearchParams(location.search).get("next") ?? "";
+  return home === true && first !== undefined && /^\/(?:\?|$)/u.test(next) ? next : undefined;
+}
+
+/** `send`, once more after a fresh sign-in where the server wants one. It gives no
+ *  answer where the person gave none. */
+const confirmedBy =
+  (send: Send, calls: Plan["calls"], door: Door | undefined, messages: Teller) =>
+  async (...[call, args, how]: Parameters<Send>): Promise<Answer | undefined> => {
+    if (door === undefined || calls[call]?.reads === true) {
+      return send(call, args, how);
+    }
+    const answer = await door.confirm((own) =>
+      send(call, args, {
+        ...how,
+        signal: how.signal === undefined ? own : AbortSignal.any([own, how.signal]),
+      }),
+    );
+    if (typeof answer === "string") {
+      messages.tell({ kind: "danger", title: answer });
+      return undefined;
+    }
+    return answer;
+  };
 
 /** The page that is open, with what the program keeps of it. */
 interface Shown {
@@ -224,9 +387,6 @@ function open(
   let isTaken = false;
   const { routes, placeOf, routeOf, href } = addressesOf(plan.pages, plan.own);
   const app: App = { words: plan.words, looks: plan.looks, href };
-  installDialogs({ signal });
-  installTooltips({ signal });
-  installAnnouncer({ signal });
   /** What the page is drawn into. What nobody may miss stands above it. */
   const stage = el("div");
   const main = el("main", { className: "cp-main", id: "main", tabIndex: -1 });
@@ -247,24 +407,7 @@ function open(
     return answer;
   };
 
-  /** Sends it once more after a fresh sign-in, where the server wants one. No
-   *  answer where the person gave none. */
-  const confirmed = async (...[call, args, how]: Parameters<Send>): Promise<Answer | undefined> => {
-    if (door === undefined || plan.calls[call]?.reads === true) {
-      return send(call, args, how);
-    }
-    const answer = await door.confirm((own) =>
-      send(call, args, {
-        ...how,
-        signal: how.signal === undefined ? own : AbortSignal.any([own, how.signal]),
-      }),
-    );
-    if (typeof answer === "string") {
-      messages.tell({ kind: "danger", title: answer });
-      return undefined;
-    }
-    return answer;
-  };
+  const confirmed = confirmedBy(send, plan.calls, door, messages);
 
   const choices = choicesBy(send);
 
@@ -526,6 +669,7 @@ function open(
         words: plan.words,
         send: confirmed,
         choices,
+        account: () => door?.account(),
         plain: plain((isReached) => {
           sign.heard(isReached);
         }),

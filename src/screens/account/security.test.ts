@@ -4,7 +4,6 @@ import { userEvent } from "vitest/browser";
 
 import { attributeWrites } from "../../core/test-helpers/writes.js";
 
-import { _resetForTest } from "./passkey-page.js";
 import { mountAccessSettings } from "./settings.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
@@ -21,6 +20,7 @@ import {
   refuse,
 } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { newPage } from "./test-helpers/page.js";
 import { nextTask } from "./test-helpers/task.js";
 import {
   actions,
@@ -835,7 +835,7 @@ describe("mountSecurity: passkeys", () => {
       ["192.168.1.20", true],
       ["tracker.example.com", false],
     ] as const) {
-      _resetForTest(hostname);
+      newPage(hostname);
       const fake = new Fake()
         .answer("state", ok({ ...everyMethod, passkeys: false, passkey_login: false }))
         .answer("me", ok(meWith({ passkey_count: 0, passkeys_available: false })))

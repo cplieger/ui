@@ -7,11 +7,11 @@
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { _resetForTest } from "../passkey-page.js";
 import { mountSignIn, type SignInOptions } from "../sign-in.js";
 import { Fake, refuse } from "./fake.js";
 import { loadFonts } from "./fonts.js";
 import { reduceMotion } from "./motion.js";
+import { newPage } from "./page.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -37,7 +37,7 @@ export function useSignIn(): void {
 
   afterEach(async () => {
     endScreen();
-    _resetForTest();
+    newPage();
     sheet.remove();
     document.documentElement.classList.remove("cp");
     document.body.replaceChildren();

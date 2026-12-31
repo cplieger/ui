@@ -4,7 +4,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
-import { _resetForTest, noteRefusal } from "./passkey-page.js";
+import { noteRefusal } from "./passkey-page.js";
 import type { AccountPart } from "./screen.js";
 import { mountSetup } from "./setup.js";
 import { leaveAndReturn } from "./test-helpers/cached.js";
@@ -21,6 +21,7 @@ import {
 } from "./test-helpers/fake.js";
 import { formsOf, sendsOnSubmitCall, submitsNatively } from "./test-helpers/native.js";
 import { firstNotice } from "./test-helpers/notices.js";
+import { newPage } from "./test-helpers/page.js";
 import { nextTask } from "./test-helpers/task.js";
 import {
   button,
@@ -2501,7 +2502,7 @@ describe("mountSignIn: opened by an IP address", () => {
   it.each(["192.168.1.20", "[fd00::20]"])(
     "says before the hint why it offers no passkey at %s",
     async (hostname) => {
-      _resetForTest(hostname);
+      newPage(hostname);
       const { panel } = mount(new Fake(), { state: noPasskeys });
       await drawn(panel);
       const why = panel.querySelector("p.cp-meta[data-part='passkeys']");
@@ -2513,7 +2514,7 @@ describe("mountSignIn: opened by an IP address", () => {
   );
 
   it("says it in place of Sign-in is turned off when no other way in is left", async () => {
-    _resetForTest("192.168.1.20");
+    newPage("192.168.1.20");
     const { panel } = mount(new Fake(), { state: passkeyOnly, parts: NO_PASSWORD });
     await drawn(panel);
     expect(noticeOf(panel)?.textContent).toBe(BY_ADDRESS);
@@ -2524,7 +2525,7 @@ describe("mountSignIn: opened by an IP address", () => {
   it.each(["localhost", "1password.example.com", "tracker.example.com"])(
     "says nothing of passkeys at %s in an app with passkeys off",
     async (hostname) => {
-      _resetForTest(hostname);
+      newPage(hostname);
       const { panel } = mount(new Fake(), { state: noPasskeys });
       await drawn(panel);
       expect(panel.textContent).not.toMatch(/passkey/iu);
@@ -2535,7 +2536,7 @@ describe("mountSignIn: opened by an IP address", () => {
   );
 
   it("says nothing of passkeys in an app that does not mount them", async () => {
-    _resetForTest("192.168.1.20");
+    newPage("192.168.1.20");
     const { panel } = mount(new Fake(), {
       state: noPasskeys,
       parts: ["password", "single-sign-on"],
@@ -2545,7 +2546,7 @@ describe("mountSignIn: opened by an IP address", () => {
   });
 
   it("says nothing of passkeys in a browser that runs none", async () => {
-    _resetForTest("192.168.1.20");
+    newPage("192.168.1.20");
     const fake = new Fake().answer("passkeySupport", { webauthn: false, conditional: false });
     const { panel } = mount(fake, { state: noPasskeys });
     await drawn(panel);

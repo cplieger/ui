@@ -1,5 +1,5 @@
 import { resetActionFramework } from "@cplieger/reactive/actions/testing";
-import { createFetch, onAccountChanged } from "@cplieger/reactive/fetch";
+import { accountChanged, createFetch, onAccountChanged } from "@cplieger/reactive/fetch";
 import {
   afterAll,
   afterEach,
@@ -24,7 +24,7 @@ import {
 } from "../../../src/screens/account/test-helpers/fake.js";
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { Answer } from "./calls.ts";
-import { door, doorOf, type Door } from "./door.ts";
+import { door, doorOf, type Behind, type Door } from "./door.ts";
 import { watching } from "./naming.ts";
 
 useSystemSheet();
@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 /** The door of an app at `address`. */
-function at(address: string, fake: Fake) {
+function at(address: string, fake: Fake, more: Partial<Behind> = {}) {
   history.replaceState(null, "", address);
   const hide = vi.fn<(isHidden: boolean) => void>();
   const reload = vi.fn();
@@ -62,6 +62,7 @@ function at(address: string, fake: Fake) {
     reload,
     leave,
     signal: life.signal,
+    ...more,
   });
   const admitted = vi.fn();
   own.admit().then(admitted).catch(reportError);
@@ -104,7 +105,7 @@ describe("the door of an app", () => {
       signal: life.signal,
     };
     door(client, trustedDevice(), behind).admit().then(admitted).catch(reportError);
-    await until(() => expect(home.mock.calls.length + admitted.mock.calls.length).toBe(1));
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
     expect(home.mock.calls).toEqual(to === undefined ? [] : [[to]]);
   });
 
@@ -289,6 +290,51 @@ describe("the door of an app", () => {
     host.querySelector("button")?.click();
     await until(() => expect(hide).toHaveBeenLastCalledWith(false));
     expect(host.childElementCount).toBe(0);
+  });
+});
+
+describe("the first start of an app", () => {
+  const isNew = ok({ ...everyMethod, setup_required: true });
+  /** The app's own first start, whose account mika has just made. */
+  const begun = async (fake: Fake) => {
+    const setup = vi.fn<NonNullable<Behind["setup"]>>((panel) => {
+      panel.textContent = "Step 1";
+    });
+    const all = at("/films?q=heat", fake.answer("me", nobody).always("state", isNew), { setup });
+    await until(() => expect(setup).toHaveBeenCalledOnce());
+    const start = setup.mock.calls[0]![1];
+    fake.always("me", mika);
+    await start.learn();
+    return { ...all, setup, start };
+  };
+
+  test("lets nobody in before it is done, whatever the other tabs say", async () => {
+    const fake = new Fake();
+    const { own, admitted, start, setup } = await begun(fake);
+    expect(own.person()?.user.username).toBe("mika");
+    accountChanged();
+    await until(() => expect(fake.named("me")).toHaveLength(3));
+    await new Promise((over) => setTimeout(over, 50));
+    expect(host.textContent).toContain("Step 1");
+    expect(admitted).not.toHaveBeenCalled();
+    start.done();
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
+    expect(host.childElementCount).toBe(0);
+    expect(setup).toHaveBeenCalledOnce();
+    expect(location.pathname + location.search).toBe("/films?q=heat");
+  });
+
+  test("asks for the sign-in when that has ended meanwhile, and goes into the app then", async () => {
+    const fake = new Fake();
+    const { own, admitted, start } = await begun(fake);
+    fake.always("me", nobody).always("state", ok(everyMethod));
+    own.ask();
+    await until(() => expect(title()).toBe("Sign in"));
+    expect(host.textContent).toContain("ended");
+    expect(start.signal.aborted).toBe(true);
+    fake.always("me", mika);
+    await signIn();
+    await until(() => expect(admitted).toHaveBeenCalledOnce());
   });
 });
 

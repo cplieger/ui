@@ -3,12 +3,13 @@ import type { AuthClient, Settled } from "@cplieger/access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { _resetForTest, noteRefusal } from "./passkey-page.js";
+import { noteRefusal } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
 import { everyMethod, Fake, meWith, noSSO, ok, plainPage, refuse } from "./test-helpers/fake.js";
 import { reduceMotion } from "./test-helpers/motion.js";
 import { firstNotice } from "./test-helpers/notices.js";
+import { newPage } from "./test-helpers/page.js";
 import { defaultAccountWords } from "./words.js";
 
 let life = new AbortController();
@@ -29,7 +30,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  _resetForTest();
+  newPage();
   life.abort();
   life = new AbortController();
   sheet.remove();

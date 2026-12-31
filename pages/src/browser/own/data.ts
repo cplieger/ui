@@ -18,6 +18,7 @@ import {
   formOf,
   hasSecrets,
   lacking,
+  namesIn,
   seesData,
   type SectionsSite,
 } from "./sections.ts";
@@ -99,14 +100,6 @@ export function dataIn(
     },
   };
 }
-
-/** The app's names for what a backup counts and lacks. */
-const namesIn = ({ words }: SectionsSite): Readonly<Record<string, string>> =>
-  Object.fromEntries(
-    Object.entries(words).flatMap(([key, text]) =>
-      key.startsWith("backups.") ? [[key.slice("backups.".length), text]] : [],
-    ),
-  );
 
 interface Change {
   readonly id: string;
