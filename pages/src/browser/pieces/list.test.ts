@@ -212,14 +212,14 @@ describe("a table that is longer than a page", () => {
             });
       },
     });
-    go("/settings/repositories");
+    go("/repositories");
     await until(() => expect(host.textContent).toContain("1 to 2 of 5"));
     expect(host.textContent).not.toContain("Show more");
     named("Next").click();
     await until(() => expect(host.textContent).toContain("3 to 4 of 5"));
     expect(host.textContent).toContain("kim/2");
     expect(host.textContent).not.toContain("kim/0");
-    expect(steps.at(-1)).toBe("to /settings/repositories?cursor=2");
+    expect(steps.at(-1)).toBe("to /repositories?cursor=2");
     named("Previous").click();
     await until(() => expect(host.textContent).toContain("1 to 2 of 5"));
     named("Next").click();
