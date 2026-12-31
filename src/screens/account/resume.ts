@@ -79,7 +79,9 @@ export function returnPath(redirect: string | undefined): string {
 // read, and screens sharing a page each read the return, after another has
 // cleaned the address or with the same `search`. `resume` goes once its
 // screen takes it.
-let last: { readonly from: string; readonly at: number; resume: Resume | undefined } | undefined;
+export const returned: {
+  last?: { readonly from: string; readonly at: number; resume: Resume | undefined } | undefined;
+} = {};
 
 /**
  * What a step-up's return in `search` holds for `screen`: its action, or
@@ -89,11 +91,15 @@ let last: { readonly from: string; readonly at: number; resume: Resume | undefin
  */
 export function resumed(search: string, screen: ReturnScreen): Held | "elsewhere" | undefined {
   const q = new URLSearchParams(search);
-  if (last?.from !== search && !q.has("auth_error") && q.getAll("oidc").join() === "stepped_up") {
+  if (
+    returned.last?.from !== search &&
+    !q.has("auth_error") &&
+    q.getAll("oidc").join() === "stepped_up"
+  ) {
     const v: unknown = continuation.take(search);
     cleanAddress();
     const r = typeof v === "object" && v !== null ? (v as Partial<Resume>) : {};
-    last = {
+    returned.last = {
       from: search,
       at: Date.now(),
       resume:
@@ -105,6 +111,7 @@ export function resumed(search: string, screen: ReturnScreen): Held | "elsewhere
           : undefined,
     };
   }
+  const { last } = returned;
   const held = last?.resume;
   if (last === undefined || held === undefined || Date.now() - last.at > WAIT_MS) {
     return undefined;
@@ -114,12 +121,6 @@ export function resumed(search: string, screen: ReturnScreen): Held | "elsewhere
   }
   last.resume = undefined;
   return { action: held.action, user: held.user };
-}
-
-/** Test seam: forgets the last return decoded. */
-// deadset:ignore DS1102 -- test seam: the account tests start each case with no return decoded
-export function _resetForTest(): void {
-  last = undefined;
 }
 
 const TYPED =

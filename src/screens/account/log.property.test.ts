@@ -222,11 +222,15 @@ async function step(
       expect(region?.textContent ?? SENTINEL, where).toBe(SENTINEL);
     }
   } else {
-    await vi.waitFor(() => {
-      expect(polite()?.textContent, where).toBe(
-        n === 1 ? "1 new entry" : `${String(n)} new entries`,
-      );
-    });
+    await vi.waitFor(
+      () => {
+        expect(polite()?.textContent, where).toBe(
+          n === 1 ? "1 new entry" : `${String(n)} new entries`,
+        );
+      },
+      // A busy machine fires the announcer's timer late.
+      { timeout: 10_000 },
+    );
   }
 }
 

@@ -16,9 +16,13 @@ interface PolicyView {
   features(): string[];
 }
 
-let refused = false;
-let hostname: string | undefined;
-const retirers = new Set<() => void>();
+/** What is known of this page for its life. */
+export const page = {
+  hostname: (): string => location.hostname,
+  isRefused: false,
+  /** What runs once the page is refused. */
+  retirers: new Set<() => void>(),
+};
 
 /** Whether this page may run a `use` ceremony. Where one works at all is
  *  the server's to say (`state()`, `methods`, `step_up`) and
@@ -33,7 +37,8 @@ export function passkeysWork(use: PasskeyUse): boolean {
   const policy = doc.permissionsPolicy ?? doc.featurePolicy;
   const feature = `publickey-credentials-${use}`;
   return (
-    !refused && (policy?.features().includes(feature) !== true || policy.allowsFeature(feature))
+    !page.isRefused &&
+    (policy?.features().includes(feature) !== true || policy.allowsFeature(feature))
   );
 }
 
@@ -41,16 +46,16 @@ export function passkeysWork(use: PasskeyUse): boolean {
  *  to a name, never to an IP address. The URL parser writes IPv4 as four
  *  decimal parts and IPv6 in brackets. True at an IP address in an app
  *  without passkeys too, so the words for it tell nobody which it is. */
-export function passkeysNeedName(page: {
+export function passkeysNeedName(shown: {
   readonly state: Pick<StateResponse, "passkeys">;
   readonly has: (part: AccountPart) => boolean;
   readonly webauthn: boolean;
 }): boolean {
   return (
-    !page.state.passkeys &&
-    page.has("passkeys") &&
-    page.webauthn &&
-    /^(?:\[|\d+(?:\.\d+){3}$)/u.test(hostname ?? location.hostname)
+    !shown.state.passkeys &&
+    shown.has("passkeys") &&
+    shown.webauthn &&
+    /^(?:\[|\d+(?:\.\d+){3}$)/u.test(page.hostname())
   );
 }
 
@@ -59,10 +64,10 @@ export function passkeysNeedName(page: {
  *  every passkey control `whenRefused` holds. */
 export function noteRefusal<T>(outcome: T): T {
   const failed = outcome as { readonly kind?: unknown; readonly error?: unknown } | null;
-  if (!refused && failed?.kind === "failed" && failed.error === "SecurityError") {
-    refused = true;
-    const run = [...retirers];
-    retirers.clear();
+  if (!page.isRefused && failed?.kind === "failed" && failed.error === "SecurityError") {
+    page.isRefused = true;
+    const run = [...page.retirers];
+    page.retirers.clear();
     for (const retire of run) {
       retire();
     }
@@ -76,21 +81,12 @@ export function whenRefused(retire: () => void, signal?: AbortSignal): void {
   if (signal?.aborted === true) {
     return;
   }
-  retirers.add(retire);
+  page.retirers.add(retire);
   signal?.addEventListener(
     "abort",
     () => {
-      retirers.delete(retire);
+      page.retirers.delete(retire);
     },
     { once: true },
   );
-}
-
-/** Test seam: clears the page's refusal mark and sets the host name it
- *  answers for, by default the test page's own. */
-// deadset:ignore DS1102 -- test seam: the account tests reset the page's refusal mark and host name between cases
-export function _resetForTest(name?: string): void {
-  refused = false;
-  hostname = name;
-  retirers.clear();
 }

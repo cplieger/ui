@@ -2,7 +2,6 @@ import type { RegisterOutcome, StateResponse } from "@cplieger/access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { _resetForTest } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { mountSetup, type SetupOptions } from "./setup.js";
 import { leaveAndReturn } from "./test-helpers/cached.js";
@@ -23,6 +22,7 @@ import {
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { reduceMotion } from "./test-helpers/motion.js";
 import { firstNotice } from "./test-helpers/notices.js";
+import { newPage } from "./test-helpers/page.js";
 import { dialogOf } from "./test-helpers/security.js";
 
 let life = new AbortController();
@@ -44,7 +44,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  _resetForTest();
+  newPage();
   life.abort();
   life = new AbortController();
   sheet.remove();
