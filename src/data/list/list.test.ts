@@ -13,6 +13,7 @@ import {
   type ListOptions,
   type ManyAct,
   type Refusal,
+  type Shown,
 } from "./list.js";
 
 vi.mock("../relative-time/relative-time.js", { spy: true });
@@ -2990,6 +2991,153 @@ describe("further rows", () => {
     make({ more: () => Promise.resolve({}) }).show({ items: films("A"), more: true });
     const foot = host.querySelector(".cp-list-foot") as HTMLElement;
     expect(foot.querySelector("button")?.offsetWidth).toBe(foot.clientWidth);
+  });
+});
+
+describe("a list that shows one page at a time", () => {
+  const films = (from: number, n: number): Film[] =>
+    Array.from({ length: n }, (_, i) => ({
+      id: String(from + i),
+      title: `Film ${String(from + i)}`,
+    }));
+  const pager = (): HTMLElement | null => host.querySelector(".cp-pager");
+  const range = (): string | null | undefined => pager()?.querySelector("span")?.textContent;
+  const way = (name: string): HTMLButtonElement =>
+    [...(pager()?.querySelectorAll("button") ?? [])].find((one) => one.textContent === name)!;
+  const isBusy = (name: string): boolean => way(name).getAttribute("aria-busy") === "true";
+  const first = (more: Partial<Shown<Film>> = {}): Shown<Film> => ({
+    set: "all",
+    items: films(1, 2),
+    total: 5,
+    page: { at: "", first: 0, after: "c2" },
+    ...more,
+  });
+  const second = (more: Partial<Shown<Film>> = {}): Shown<Film> => ({
+    set: "all",
+    items: films(3, 2),
+    total: 5,
+    page: { at: "c2", first: 2, before: "c0", after: "c4" },
+    ...more,
+  });
+  const coming = () => vi.fn<(to: string) => Promise<boolean>>(() => new Promise(() => undefined));
+
+  it("says which rows stand there, and leads to the page on each side", async () => {
+    const turn = coming();
+    const l = make({ turn });
+    l.show(first());
+    expect(range()).toBe("1 to 2 of 5");
+    expect(way("Previous").getAttribute("aria-disabled")).toBe("true");
+    way("Previous").click();
+    expect(turn).not.toHaveBeenCalled();
+    way("Next").focus();
+    way("Next").click();
+    way("Next").click();
+    expect(turn).toHaveBeenCalledExactlyOnceWith("c2");
+    expect(isBusy("Next")).toBe(true);
+    // News for the page that stands there is not the page that was asked for.
+    l.show(first({ total: 6 }));
+    expect(isBusy("Next")).toBe(true);
+    l.show(second());
+    expect(texts()).toEqual(["Film 3", "Film 4"]);
+    expect(range()).toBe("3 to 4 of 5");
+    expect(isBusy("Next")).toBe(false);
+    await vi.waitFor(() => {
+      expect(heard()).toContain("3 to 4 of 5");
+    });
+    expect(rows()[0]?.contains(document.activeElement)).toBe(true);
+    way("Previous").click();
+    expect(turn).toHaveBeenLastCalledWith("c0");
+  });
+
+  it("is ready again once it is certain that no page comes", async () => {
+    const report = vi.fn();
+    vi.stubGlobal("reportError", report);
+    const turn = coming();
+    const l = make({ turn });
+    l.show(second());
+    turn.mockResolvedValueOnce(false);
+    way("Next").click();
+    expect(isBusy("Next")).toBe(true);
+    await vi.waitFor(() => {
+      expect(isBusy("Next")).toBe(false);
+    });
+    turn.mockRejectedValueOnce(new Error("no"));
+    way("Next").click();
+    await vi.waitFor(() => {
+      expect(report).toHaveBeenCalledOnce();
+    });
+    expect(isBusy("Next")).toBe(false);
+    way("Next").click();
+    l.show({ failed: "The server cannot be reached." });
+    expect(isBusy("Next")).toBe(false);
+    expect(texts()).toEqual(["Film 3", "Film 4"]);
+    vi.unstubAllGlobals();
+  });
+
+  it("has no pager for one page alone, and none for an empty set", () => {
+    const l = make({ turn: coming() });
+    l.show(first({ total: 2, page: { at: "", first: 0 } }));
+    expect(pager()).toBeNull();
+    l.show({ set: "none", items: [], total: 0, page: { at: "", first: 0 } });
+    expect(pager()).toBeNull();
+  });
+
+  it("leaves the focus with whoever has gone on meanwhile, and takes it to no row after Back", () => {
+    const other = document.createElement("input");
+    document.body.append(other);
+    const l = make({ turn: coming() });
+    l.show(first());
+    way("Next").focus();
+    way("Next").click();
+    other.focus();
+    l.show(second());
+    expect(document.activeElement).toBe(other);
+    l.show(first());
+    expect(document.activeElement).toBe(other);
+    other.remove();
+  });
+
+  it("counts the rows and no heading, also aloud", async () => {
+    const l = make({ turn: coming(), by: { of: (f) => f.id } });
+    l.show(first());
+    way("Next").focus();
+    way("Next").click();
+    l.show(second());
+    expect(range()).toBe("3 to 4 of 5");
+    await vi.waitFor(() => {
+      expect(heard()).toContain("3 to 4 of 5");
+    });
+  });
+
+  it("speaks of the rows that stand while news of other ones wait", () => {
+    const turn = coming();
+    const l = make({ turn, go: (f) => `#${f.id}` });
+    l.show(second());
+    host.querySelector("a")?.focus();
+    // Others have deleted a row of this page, and one has moved up.
+    l.show(second({ items: films(4, 2), total: 4, page: { at: "c2", first: 2, before: "c1" } }));
+    expect(texts()).toEqual(["Film 3", "Film 4"]);
+    expect(range()).toBe("3 to 4 of 5");
+    way("Next").click();
+    expect(turn).toHaveBeenCalledExactlyOnceWith("c4");
+    offer()?.querySelector("button")?.click();
+    expect(texts()).toEqual(["Film 4", "Film 5"]);
+    expect(range()).toBe("3 to 4 of 4");
+    expect(way("Next").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("keeps the whole set chosen over another page", async () => {
+    const run = vi.fn(() => Promise.resolve());
+    const l = make({ turn: coming(), many: [{ name: "hide", label: "Hide", run, every: true }] });
+    l.show(first());
+    for (const box of host.querySelectorAll<HTMLInputElement>("li input[type=checkbox]")) {
+      box.click();
+    }
+    host.querySelector<HTMLElement>("[data-part=every]")?.click();
+    expect(host.querySelector(".cp-batch-count")?.textContent).toContain("5");
+    l.show(second());
+    expect(host.querySelector(".cp-batch-count")?.textContent).toContain("5");
+    expect(host.querySelector<HTMLInputElement>("li input[type=checkbox]")?.checked).toBe(true);
   });
 });
 

@@ -43,11 +43,12 @@ films.show({ items: await server.films() });
   - `items` are the items in their order, or `undefined` while none have ever come. A first reading that takes over 200ms shows a skeleton, for at least 400ms.
   - `set` names the rows asked for, such as the search terms. Another name is another list, which begins at its start and says how many rows it has. The same name is news for the list a person is reading.
   - `more` says that further rows can be read.
+  - `page` = `{ at, first, before?, after? }` is for a list with `turn`, which shows one page of the set at a time. `at` is its name: another name brings another page, whose rows take the place of these at once. `first` is how many rows of the set are before it. `before` and `after` are what `turn` is given for the page on each side, where there is one.
   - `total` is how many rows the set has in all, by default as many as `items`. While further rows can be read, the list says "50 of 412" with it.
   - `order` = `{ by, down }` is the order the server gave the rows, by a column's `sort` name. Another order is shown at once, also to a person who reads the list.
   - `terms` are the search terms in force that nothing else on the page shows, each `{ name, text }`. They stand above the rows, so no term is hidden.
   - `failed` is why the last reading failed, as a sentence. What you leave out beside it, such as `items`, stays as it was, unless `set` names another list.
-- `ListOptions` = `{ name, key, row?, columns?, by?, parent?, open?, go?, current?, acts?, many?, save?, each?, unfold?, order?, terms?, fresh?, old?, empty, more?, retry?, words?, signal? }`.
+- `ListOptions` = `{ name, key, row?, columns?, by?, parent?, open?, go?, current?, acts?, many?, save?, each?, unfold?, order?, terms?, fresh?, old?, empty, more?, turn?, retry?, words?, signal? }`.
   - `name` is the list's name for a screen reader.
   - `key(item)` tells items apart. When two have the same key, the list says so and shows no row.
   - `row` = `{ lead?, title, line?, facts?, state?, end? }` draws rows. Each part is a function that gives a [thing](#things). The title holds words, since the row's buttons are named by them. Beside `columns`, `row` is what a narrow page shows.
@@ -74,6 +75,7 @@ films.show({ items: await server.films() });
   - `fresh(item)` sets the title in the heading weight, and `old(item)` sets the row in muted ink.
   - `empty` is what stands there when there is no item.
   - `more(signal)` reads further rows and returns what `show` would be given: all rows, those of before too, and whether there are more. Its button is shown while `shown.more` is true. When another set was asked for meanwhile, `signal` has aborted and the page is dropped. A page with `failed`, or a call that throws, turns the button into another try.
+  - `turn(to)` goes to another page: `to` is what `page` has for that side. The page comes by `show` with the same `set` and another `page.at`, and the pager is busy until then. Return a promise that resolves to `false` once it is certain that no page comes, such as after another search. Take it for a table that people compare, and `more` for rows they read on. A list has one of the two.
   - `retry()` reads again after a failure. With none, no button is shown.
   - `words` replaces every word the list says by itself. `ListWords` names them, those of the boxes and their bar under `ticks`.
   - `signal` ends everything in the list. What is drawn stays.
@@ -96,6 +98,7 @@ A part of a row is a thing: a text, a number, or one of these. Several are an ar
 - News never moves a row under a person who reads. While the focus or the pointer is in the list, a row's menu is open, or the list's start is out of view, rows that come, go or move wait behind an offer such as "2 new rows", as in [held-list](held-list.md). What changes inside a row shows at once, and a row that an act of the person's own has taken away goes at once.
 - A row keeps its element through every change, so the focus, a selection and a press that began before the change stay. A row that moves to another group glides there.
 - A long list draws only the rows in view, as in [keyed-list](keyed-list.md).
+- With `turn` a pager stands under the rows, such as "51 to 100 of 412" with "Previous" and "Next". The page that comes is read from its top: its first row has the focus, and its range is said.
 - "Show more" adds the rows after the others and moves the focus to the first of them, as in [load-more](load-more.md).
 - A function of yours that throws for one item leaves the others as they are. That row reads "This row cannot be shown.", and the error is reported to the page as an uncaught one.
 - A failure, an empty list and how many rows another set has are said through [announce](../feedback/announce.md), as well as shown.
