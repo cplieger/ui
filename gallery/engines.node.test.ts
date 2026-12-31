@@ -10,11 +10,18 @@ import config from "../vitest.config.js";
 
 const ROOT = join(import.meta.dirname, "..");
 
-const { browsers, vitestShards } = (
-  JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
-    cplieger: { browsers: string[]; vitestShards: number };
-  }
-).cplieger;
+interface Runs {
+  readonly browsers: string[];
+  readonly vitestShards?: number;
+  readonly shards?: number;
+}
+// The key and its count of shards have one name here and one in the CI the repo
+// moves to, which renames them.
+const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
+  readonly ci?: Runs;
+  readonly cplieger?: Runs;
+};
+const { browsers, shards: ofOrg = 1, vitestShards = ofOrg } = pkg.ci ?? pkg.cplieger!;
 
 /** The one check that asks what only Chromium's DevTools say. */
 const CHROMIUM_ONLY =

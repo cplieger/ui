@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { _resetForTest, reopen, resumed } from "./resume.js";
+import { reopen, resumed } from "./resume.js";
 import { slot } from "./screen.js";
 import { Fake, ok } from "./test-helpers/fake.js";
+import { newPage } from "./test-helpers/page.js";
 import { nextTask } from "./test-helpers/task.js";
 import { defaultAccountWords } from "./words.js";
 
@@ -14,7 +15,7 @@ afterEach(() => {
   vi.useRealTimers();
   life.abort();
   life = new AbortController();
-  _resetForTest();
+  newPage();
   document.body.replaceChildren();
 });
 

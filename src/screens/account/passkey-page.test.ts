@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import * as thisPage from "./passkey-page.js";
-import { _resetForTest, noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
+import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
+import { newPage } from "./test-helpers/page.js";
 
 const REFUSED = { kind: "failed", error: "SecurityError" } as const;
 
 afterEach(() => {
-  _resetForTest();
+  newPage();
 });
 
 /** Gives the page a permissions policy that denies `denied`, as Chromium
