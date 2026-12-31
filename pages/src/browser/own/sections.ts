@@ -114,10 +114,12 @@ export const sectionsOf = (
     )
     .map((one) => formOf(one, site, door));
 
-/** The settings of the sign-in that the person may read, a form for each. */
+/** What stands first under "Security", a form for each that the person may read. */
 export const signInOf = (site: SectionsSite, door: Door | undefined): readonly FormSection[] =>
   (site.plan.signin ?? [])
-    .filter(({ name }) => mayWith(door, site.plan.calls[`signin.${name}.get`]?.access?.right))
+    .filter(({ name, of = "settings" as const }) =>
+      mayWith(door, site.plan.calls[`${of}.${name}.get`]?.access?.right),
+    )
     .map((one) => formOf(one, site, door));
 
 /** A person did not say again who they are, so nothing was sent. */

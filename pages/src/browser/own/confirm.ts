@@ -9,6 +9,7 @@ import { el } from "@cplieger/reactive/dom";
 import { valueText, type Field, type Value, type Values } from "@cplieger/ui/form";
 import type { OwnSection, Part } from "@cplieger/ui/settings";
 
+import type { SectionPlan } from "../../plan.ts";
 import { segmentOf } from "../address.ts";
 import { mayWith, type Door } from "../door.ts";
 import { sentenceOf } from "../facts.ts";
@@ -89,7 +90,8 @@ export function confirmIn(
   box.append(said, host);
   const { plan } = site;
   /** A yes counts as a save of every section, so it asks for the right of each. */
-  let may = ["confirm", ...(plan.sections ?? []).map(({ name }) => `${name}.save`)].every((call) =>
+  const saved = [...(plan.sections ?? []), ...underSecurity(site)];
+  let may = ["confirm", ...saved.map(({ name }) => `${name}.save`)].every((call) =>
     mayWith(door, plan.calls[`settings.${call}`]?.access?.right),
   );
   let turn = 0;
@@ -220,6 +222,10 @@ export function confirmIn(
   };
 }
 
+/** The app's own sections that stand under "Security". */
+const underSecurity = ({ plan: { signin = [] } }: SectionsSite): readonly SectionPlan[] =>
+  signin.filter(({ of }) => of === undefined);
+
 const textsOf = (value: unknown): readonly string[] =>
   Array.isArray(value) ? value.filter((one) => typeof one === "string") : [];
 /** "a, b and c". */
@@ -237,7 +243,8 @@ async function linesOf(
 ): Promise<readonly Line[] | undefined> {
   const { sections = [], data } = site.plan;
   const kept = data?.backups?.kept;
-  const every = [...sections, ...(kept === undefined ? [] : [kept])];
+  const secured = underSecurity(site);
+  const every = [...sections, ...secured, ...(kept === undefined ? [] : [kept])];
   const listed = (at(state, "/sections") ?? []) as readonly Listed[];
   const all = await Promise.all(
     listed.map(async ({ name, title = name, invalid = false, effects = [], deletes }) => {
@@ -254,7 +261,8 @@ async function linesOf(
         stored = at(answer.data, "/value");
       }
       const form = plan && formOf(plan, site, door);
-      const page = `/settings/${plan === kept ? "data" : segmentOf(name)}`;
+      const isSecured = plan !== undefined && secured.includes(plan);
+      const page = `/settings/${plan === kept ? "data" : isSecured ? "security" : segmentOf(name)}`;
       const notesOf = (effect: string, field?: string): readonly string[] => [
         ...(invalid ? [WORDS.invalid] : []),
         ...(effect === "deletes" ? (deletes ?? []) : [])

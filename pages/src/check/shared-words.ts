@@ -39,6 +39,19 @@ const ERRORS = {
   address_shuts_this_page:
     "The app would no longer answer to the address of this page. Keep that one, or remove it from another one.",
   auth_unavailable: "Nobody can sign in right now. Try again.",
+  certificate_bad_path: "Enter the full path, which begins with a slash and has no .. in it.",
+  certificate_expired: "It has run out. Let the program that renews it run, and save again.",
+  certificate_half: "Enter both files, the certificate and its key, or none.",
+  certificate_link_broken:
+    "It is a link to a file that the app cannot find. Mount the whole folder, for certbot /etc/letsencrypt.",
+  certificate_malformed: "This is no certificate in PEM form, or no key without a password.",
+  certificate_mismatch:
+    "The key does not belong to this certificate. For certbot these are fullchain.pem and privkey.pem.",
+  certificate_missing: "There is no such file. Look whether its folder is mounted into the app.",
+  certificate_no_host_name: "This certificate names no address, so no browser takes it.",
+  certificate_not_yet_valid: "It is not valid yet. Look whether the clock of the server is right.",
+  certificate_unreadable:
+    "The app cannot read it. Look whether it may, and whether the share it is on answers.",
   bad_body: "The server could not read this. Reload the page.",
   bad_header: "The server could not read this. Reload the page.",
   bad_query: "This search cannot be read. Change it and try again.",
@@ -80,6 +93,16 @@ const ERRORS = {
   person_required: "Only a person can do this. A key is not enough.",
   precondition_failed: "Somebody else was faster. Look at it again.",
   rate_limited: "That was too much at once. Try again in a moment.",
+  reach_addresses_unread:
+    "The app cannot read the addresses of its server at the moment. Try again.",
+  reach_certificate_needs_number:
+    "Open the app by its number at home, and change the certificate there. A browser that knows this name does not take the app's own.",
+  reach_gateway_trusted:
+    "This is an address of the server itself or of its gateway. Trust it only when the proxy runs on the server and not in a container. Whoever comes through it can claim any address, and whoever opens the app from it without the proxy is refused.",
+  reach_network_trusted:
+    "This is a whole network, and every device in it can claim any address. Enter the address of the proxy alone if it keeps one.",
+  reach_shuts_this_page:
+    "The app would refuse the page you are on now. Keep the proxy that you came through, and let it send X-Forwarded-Proto. Or open the app by its number at home, from a device that is no proxy, and change it there.",
   right_missing: "You may not do this.",
   save_deletes: "A day from now this deletes what is older. Until then you can set it back.",
   save_deletes_count:
@@ -137,6 +160,18 @@ const SETTINGS = {
   "fields.signin.address.save.aliases": "Its other names",
   "help.signin.address.save.aliases":
     "Further addresses the app answers to, such as https://notes.example.org. A new address begins here.",
+  "pages.settings.reach": "Proxies, certificate and monitoring",
+  "fields.settings.reach.save.trusted_proxies": "Trusted proxies",
+  "help.settings.reach.save.trusted_proxies":
+    "A reverse proxy in front of the app, such as Caddy: its address, 172.20.0.5, or in Docker the network it shares with the app, 172.20.0.0/16. The app then knows each visitor by their own address. If two proxies run on the same machine, let them reach each other by 127.0.0.1 or by their container names. Otherwise this app takes all their visitors for one.",
+  "fields.settings.reach.save.certificate_path": "Certificate file",
+  "help.settings.reach.save.certificate_path":
+    "A certificate that another program renews, such as certbot: the path of fullchain.pem, as the app sees it. The app takes the new file by itself. Without one it has a certificate of its own.",
+  "fields.settings.reach.save.key_path": "Key file",
+  "help.settings.reach.save.key_path": "The key of that certificate, such as privkey.pem.",
+  "fields.settings.reach.save.monitoring_names": "Names for monitoring",
+  "help.settings.reach.save.monitoring_names":
+    "The names by which a program such as Prometheus calls the app. A number needs none.",
   "pages.signin.factors": "What people need to sign in",
   "fields.signin.factors.save.second_factor": "Everybody needs a second factor",
   "help.signin.factors.save.second_factor":

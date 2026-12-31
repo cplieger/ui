@@ -87,6 +87,27 @@ export function signOf(
   };
 }
 
+/** The field under "Security" where each of these is put right, by the save that
+ *  the app has for it. */
+const UNDER_SECURITY = {
+  "settings.reach.save": {
+    trusted_proxies_refused: "trusted_proxies",
+    trusted_proxies_unverifiable: "trusted_proxies",
+    proxy_not_named: "trusted_proxies",
+    tls_files_expiring: "certificate_path",
+    tls_files_failing: "certificate_path",
+  },
+  "signin.address.save": {
+    host_list_empty: "address",
+    host_list_refused: "aliases",
+    host_setting_refused: "aliases",
+  },
+  "signin.factors.save": {
+    second_factor_off: "second_factor",
+    second_factor_off_outside: "second_factor",
+  },
+};
+
 /** `ways`, and those to ui's own sections for the conditions of the shared
  *  libraries, unless the app says another. */
 function withDefaults(
@@ -94,14 +115,26 @@ function withDefaults(
   { api: { calls } }: App,
   said: readonly string[] | undefined,
 ): Plan["conditions"] {
-  const to = (section: string) =>
-    ({ page: "settings", with: { section: { from: "is", value: section } } }) as const;
+  const to = (section: string, item?: string) =>
+    ({
+      page: "settings",
+      with: {
+        section: { from: "is", value: section },
+        ...(item !== undefined && { item: { from: "is" as const, value: item } }),
+      },
+    }) as const;
   const all: Plan["conditions"] = {
     ...(calls.has("backups.state") &&
       Object.fromEntries(OF_BACKUPS.map((code) => [code, { go: to("data") }]))),
     ...(calls.has("settings.confirm") && {
       settings_unconfirmed: { go: to("by_itself"), urgent: true },
     }),
+    ...Object.fromEntries(
+      Object.entries(UNDER_SECURITY)
+        .filter(([call]) => calls.has(call))
+        .flatMap(([, codes]) => Object.entries(codes))
+        .map(([code, item]) => [code, { go: to("security", item) }]),
+    ),
   };
   const known = Object.entries(all).filter(([code]) => said?.includes(code) !== false);
   return {

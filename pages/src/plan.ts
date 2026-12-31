@@ -487,7 +487,8 @@ export interface Plan {
   readonly first?: FirstPlan;
   /** The app waits until somebody has looked at what it does by itself. */
   readonly confirms?: true;
-  /** What people need to sign in, and by which address: access's own settings. */
+  /** The forms under "Security": access's own settings of the sign-in, and
+   *  storewire's of the way into the app. */
   readonly signin?: readonly SectionPlan[];
   /** The path of the call that says the app's version. */
   readonly version?: string;

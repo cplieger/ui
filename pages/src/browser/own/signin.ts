@@ -1,7 +1,7 @@
 /**
- * signin.ts — the settings of the sign-in under "Security": by which address the
- * app is opened, what people need, and how long they stay. They are access's own,
- * and each is a form over its calls `signin.<name>.get` and `.save`.
+ * signin.ts — the forms under "Security": by which address the app is opened and
+ * through which proxies, what people need to sign in, and how long they stay. They
+ * are access's `signin.<name>` and storewire's `settings.reach`.
  * @module
  */
 
@@ -16,8 +16,13 @@ import { allIn, fieldIn, formIn, signInOf, type SectionsSite } from "./sections.
 const WORDS = {
   opened: (here: string) => `This page is open at ${here}, and that is not the app's address.`,
   take: "Make it the app's address",
-  pattern:
+};
+/** What to write where the server takes only one form, by the section. */
+const PATTERNS: Readonly<Record<string, string>> = {
+  address:
     "Write it like https://notes.example.org, with nothing behind it. A number is only possible among the other names.",
+  reach:
+    "Write an address such as 172.20.0.5, a network such as 172.20.0.0/16, or for monitoring a name such as prometheus.",
 };
 
 interface SignInSite {
@@ -44,11 +49,11 @@ export function signInIn(
     box.append(part);
     /** What stands above the form, where there is something to offer. */
     let above: HTMLElement | undefined;
-    const isAddress = form.name === "address";
+    const pattern = PATTERNS[form.name];
     const section: FormSection = {
       ...form,
-      ...(isAddress && { texts: { ...form.texts, pattern: WORDS.pattern } }),
-      ...(isAddress &&
+      ...(pattern !== undefined && { texts: { ...form.texts, pattern } }),
+      ...(form.name === "address" &&
         form.closed === undefined && {
           onStored: (value) => {
             above?.remove();

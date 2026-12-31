@@ -8,7 +8,7 @@
 import type { SectionPlan } from "../plan.ts";
 import type { AppFile, SectionFile } from "./format.ts";
 import { formOf } from "./form.ts";
-import { OF_ACCOUNTS, sectionsIn } from "./go.ts";
+import { isSection, OF_ACCOUNTS, sectionsIn } from "./go.ts";
 import { type App, nowhere, trim, useCall, useRead } from "./scope.ts";
 import type { Say } from "./shape.ts";
 
@@ -52,11 +52,16 @@ export function confirmsIn(app: App, say: Say): true | undefined {
   return true;
 }
 
-/** access's settings of the sign-in and their fields, in the order they stand:
- *  the API document has them by another. */
-const SIGN_IN = [
+/** The forms under "Security" and their fields, in the order they stand: the API
+ *  document has them by another. */
+const SECURITY = [
   "address",
   "aliases",
+  "reach",
+  "trusted_proxies",
+  "certificate_path",
+  "key_path",
+  "monitoring_names",
   "factors",
   "second_factor",
   "owner_passwords_only",
@@ -65,16 +70,19 @@ const SIGN_IN = [
   "other_minutes",
 ];
 
-/** The settings of the sign-in under "Security": access's own, and below them
- *  what the app has put there. */
+/** The forms under "Security": access's of the sign-in, storewire's of the way
+ *  into the app, and below them what the app has put there. */
 export function signInOf(app: App, say: Say): readonly SectionPlan[] {
-  const place = (name: string): number => (SIGN_IN.includes(name) ? SIGN_IN.indexOf(name) : 99);
+  const place = (name: string): number => (SECURITY.includes(name) ? SECURITY.indexOf(name) : 99);
   const nameOf = (part: SectionPlan["fields"][number]): string =>
     "group" in part ? "" : part.name;
-  return [...sectionsIn(app, "signin")]
-    .sort((a, b) => place(a) - place(b))
-    .map((name) => {
-      const section = sectionOf(name, {}, app, say, "signin");
+  return [
+    ...sectionsIn(app, "signin").map((name) => ({ name, of: "signin" as const })),
+    ...(isSection("reach", app) ? [{ name: "reach", of: "settings" as const }] : []),
+  ]
+    .sort((a, b) => place(a.name) - place(b.name))
+    .map(({ name, of }) => {
+      const section = sectionOf(name, {}, app, say, of);
       const fields = [...section.fields].sort((a, b) => place(nameOf(a)) - place(nameOf(b)));
       return { ...section, fields };
     });
