@@ -899,9 +899,10 @@ describe("mountSecurity: the password", () => {
     ["takes a password that rests away, and changes none", true, ["Remove password…"]],
     ["asks for none", false, []],
   ])("where only an owner may use a password, %s", async (_, password, offered) => {
-    const state = ok({ ...everyMethod, owner_passwords_only: true });
-    const fake = new Fake().always("state", state).always("me", ok(meWith({ password })));
-    const { region } = mount(fake, { state: state.data });
+    const fake = new Fake()
+      .always("state", ok({ ...everyMethod, owner_passwords_only: true }))
+      .always("me", ok(meWith({ password })));
+    const { region } = mount(fake);
     await ready(region);
     const names = [...region.querySelectorAll("tr > th[scope=row]")].map((th) => th.textContent);
     expect(names.includes("Password")).toBe(password);
