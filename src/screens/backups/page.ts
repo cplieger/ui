@@ -23,6 +23,7 @@ import {
   OTHER,
   questionTitle,
   restLines,
+  UNREADABLE,
   type AppFacts,
   type Question,
 } from "./question.js";
@@ -312,7 +313,8 @@ export function mountBackups(host: HTMLElement, options: BackupsPageOptions): vo
         counts: run.counts,
         missing: run.missing ?? [],
         without: run.without ?? [],
-        asks: run.asks ?? [],
+        // The settings alone take the place of no file of today.
+        asks: (run.asks ?? []).filter((one) => !isAlone || !one.startsWith(UNREADABLE)),
         isAlone,
       });
       return undefined;
