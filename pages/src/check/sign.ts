@@ -8,7 +8,7 @@ import type { Plan } from "../plan.ts";
 import type { Schema } from "./api.ts";
 import type { AppFile } from "./format.ts";
 import { goOf } from "./go.ts";
-import { type App, type Scope, trim, useRead } from "./scope.ts";
+import { type App, nowhere, trim, useRead } from "./scope.ts";
 import type { Say } from "./shape.ts";
 
 /** Their names are the same in every app. */
@@ -93,13 +93,7 @@ function waysOf(
   say: Say,
   rowFor: (code: string, at: string, isUrgent: boolean) => Schema | undefined,
 ): Plan["conditions"] {
-  const nowhere: Scope = {
-    app,
-    page: { page: "", at: "/", title: "", pieces: {}, zones: "" },
-    answers: new Map(),
-    unsure: new Set(),
-    say,
-  };
+  const scope = nowhere(app, say);
   const ways = new Map<string, Plan["conditions"][string]>();
   for (const [code, { go, urgent }] of Object.entries(file)) {
     const at = `/conditions/${code}`;
@@ -107,7 +101,7 @@ function waysOf(
     ways.set(
       code,
       trim<Plan["conditions"][string]>({
-        go: go && goOf(go, { row }, `${at}/go`, nowhere),
+        go: go && goOf(go, { row }, `${at}/go`, scope),
         urgent: urgent === true ? true : undefined,
       }),
     );

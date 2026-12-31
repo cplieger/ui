@@ -15,6 +15,7 @@ import { type Home, homeOf } from "./home.ts";
 import { pageOf } from "./page.ts";
 import type { AppFiles } from "./read-app.ts";
 import type { App } from "./scope.ts";
+import { sectionsOf } from "./settings.ts";
 import { fileOf, isObject, type Say } from "./shape.ts";
 import * as shapes from "./shapes.ts";
 import { needsOf, signOf, WAITS } from "./sign.ts";
@@ -135,6 +136,7 @@ export function check(files: AppFiles): {
   );
   const sign = signOf(file.conditions ?? {}, app, sayApp);
   const needs = waits === undefined ? undefined : needsOf(waits, theirs, app, sayApp);
+  const sections = sectionsOf(file.settings ?? {}, app, sayApp);
   const plan: Plan = {
     name: file.name,
     ...(home !== undefined && { home: true }),
@@ -143,6 +145,7 @@ export function check(files: AppFiles): {
     wire: app.api.version,
     ...(needs !== undefined && { needs }),
     own,
+    ...(sections.length > 0 && { sections }),
     ...(version !== undefined && { version }),
     menu: menuOf(file.menu, app, sayApp),
     pages,

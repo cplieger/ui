@@ -41,6 +41,7 @@ This page covers `web/app.json`, which holds what is true for all pages of an ap
 | `colours` | a CSS file in the web folder with the app's colour seeds | the colours of `@cplieger/ui` |
 | `looks` | the tone and the icon of each value of a fixed list of the API | none |
 | `conditions` | [where a problem of the app is put right](#what-is-wrong-in-the-app), and which of them nobody may miss | none |
+| `settings` | [your app's own settings](settings.md): their order, their headings, and what their types do not say | all of them, as the API has them |
 | `errors` | what else an error code of the API means | none |
 
 The name stands before the menu, behind the title of each page in the browser tab, and under the icon of the installed app.
@@ -77,7 +78,8 @@ The settings have a section for each address below `/settings`:
 
 | Section | What it holds | Which app has it |
 | --- | --- | --- |
-| General | light, dark or as the system, kept in this browser | every app |
+| General | light, dark or as the system, kept in this browser. Below it is your app's own section `general` | every app |
+| [your app's own](settings.md) | a form for each section of your API | an app with settings |
 | People | the accounts, their permissions, the invites and everybody's API keys | an app with several people, for whoever manages people |
 | Security | how people sign in with a login service, and the security log | the same |
 | About | the app's name and version, and the licences of what it is built with | every app |
@@ -88,7 +90,7 @@ The settings have a section for each address below `/settings`:
 - Each of them is loaded when somebody opens it, so the first page of your app carries nothing of it.
 - A password manager sends a person to `/account/password`, `/account/passkeys` or `/account/passkeys/new`. The account opens there with the focus on the right button.
 - Somebody who is given or loses the right to manage people has the two sections, or has them no more, as soon as they open the settings or the menu with their name.
-- Your app's own settings, notifications and backups are not there yet.
+- The notifications and the backups are not there yet.
 
 ## What is wrong in the app
 

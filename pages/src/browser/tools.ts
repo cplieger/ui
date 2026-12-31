@@ -9,6 +9,7 @@ import { enhanceMenu } from "@cplieger/ui/menu";
 import { enhanceToggle } from "@cplieger/ui/toggle";
 import { viewTransition } from "@cplieger/ui/view-transition";
 
+import { FIRST_SECTION } from "./address.ts";
 import type { Door } from "./door.ts";
 import type { Look } from "./look.ts";
 import { TITLES } from "./own.ts";
@@ -44,7 +45,7 @@ export function toolsOf({ sign, look, door, signOut, renewed, signal }: ToolsOpt
       {
         className: "cp-button",
         "data-variant": "quiet",
-        href: "/settings",
+        href: `/settings/${FIRST_SECTION}`,
         "aria-label": TITLES.settings,
         "data-cp-tip": TITLES.settings,
       },

@@ -8,8 +8,8 @@ import type { Plan } from "../plan.ts";
 import { argsOf } from "./args.ts";
 import type { AppFile, MenuFile } from "./format.ts";
 import { isOwn, sayNoPage } from "./go.ts";
-import type { App, Scope } from "./scope.ts";
-import { trim, useRead } from "./scope.ts";
+import type { App } from "./scope.ts";
+import { nowhere, trim, useRead } from "./scope.ts";
 import type { Say } from "./shape.ts";
 import { FASTER } from "./shared-words.ts";
 import { fitsKind, partsOf } from "./sources.ts";
@@ -56,15 +56,7 @@ function countOf(
   if (field !== undefined && !fitsKind(field.kind, "number")) {
     say(at, `${file.field} is no number`);
   }
-  // The menu is on no page, so a value can only be a fixed one.
-  const nowhere: Scope = {
-    app,
-    page: { page: "", at: "/", title: "", pieces: {}, zones: "" },
-    answers: new Map(),
-    unsure: new Set(),
-    say,
-  };
-  const args = argsOf(call, { with: file.with }, {}, at, nowhere);
+  const args = argsOf(call, { with: file.with }, {}, at, nowhere(app, say));
   return { call: call.name, args, at: file.field };
 }
 

@@ -222,6 +222,35 @@ export interface PageFile {
   readonly acts?: readonly ActFile[];
 }
 
+/** A field of a form: its name in what the call takes, with what its type
+ *  cannot say. */
+export interface FormFieldFile {
+  readonly name: string;
+  readonly when?: WhenFile;
+  readonly from?: ChoicesFile;
+  /** A box of this many lines. */
+  readonly lines?: number;
+  readonly as?: "code";
+  /** The unit beside an amount, and of a number alone in it. */
+  readonly unit?: string;
+  /** Of each thing in a list. */
+  readonly fields?: readonly (string | FormFieldFile)[];
+}
+export interface FormGroupFile {
+  readonly group: string;
+  readonly when?: WhenFile;
+  readonly folded?: boolean;
+  readonly fields: readonly (string | FormFieldFile)[];
+}
+export type FormPartFile = string | FormFieldFile | FormGroupFile;
+/** A section of the settings. */
+export interface SectionFile {
+  readonly group?: string;
+  /** Every field of the section in its order. Without it, that of the API's
+   *  document. */
+  readonly fields?: readonly FormPartFile[];
+}
+
 export interface MenuFile {
   readonly page: string;
   readonly icon: string;
@@ -254,6 +283,9 @@ export interface AppFile {
   /** By the list and the value. `words` has those of a page's own words, by
    *  their key. */
   readonly looks?: Readonly<Record<string, Readonly<Record<string, Look>>>>;
+  /** The app's own sections of the settings, in their order. One that is not
+   *  named here comes after them. */
+  readonly settings?: Readonly<Record<string, SectionFile>>;
   /** By the code of a condition that the server names in `status.get`: the way
    *  to where it is put right, and whether it stands above every page. */
   readonly conditions?: Readonly<

@@ -40,6 +40,11 @@ interface Addresses {
   readonly href: (go: Go, here: Here) => string | undefined;
 }
 
+/** The section of the settings that an address without one opens. */
+export const FIRST_SECTION = "general";
+/** A section's part of the address: `media_servers` stands at `media-servers`. */
+export const segmentOf = (section: string): string => section.replaceAll("_", "-");
+
 const text = codec.text({ minBytes: 1 });
 
 const FIELDS = {
@@ -126,6 +131,10 @@ export function addressesOf(pages: readonly PagePlan[], own: readonly OwnName[] 
       }
       const parts = new Map<string, string>();
       const path = paths.get(page) ?? "";
+      const isSettings = page === "settings";
+      if (isSettings) {
+        parts.set("section", FIRST_SECTION);
+      }
       const inPath = new Set([...path.matchAll(PART)].map(([, name]) => name));
       for (const [name, from] of Object.entries(given)) {
         const value = valueOf(from, here);
@@ -136,7 +145,8 @@ export function addressesOf(pages: readonly PagePlan[], own: readonly OwnName[] 
           return undefined;
         }
         if (inPath.has(name)) {
-          parts.set(name, encodeURIComponent(plain(value)));
+          const part = isSettings ? segmentOf(plain(value)) : plain(value);
+          parts.set(name, encodeURIComponent(part));
         } else {
           add(name, value);
         }

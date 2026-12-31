@@ -1,0 +1,71 @@
+/**
+ * settings.ts — the app's own sections of the settings: each is a form over its
+ * calls `settings.<name>.get`, `.save` and `.save.check`, which storewire gives
+ * every app.
+ * @module
+ */
+
+import type { SectionPlan } from "../plan.ts";
+import type { AppFile, SectionFile } from "./format.ts";
+import { formOf } from "./form.ts";
+import { OF_ACCOUNTS, sectionsIn } from "./go.ts";
+import { type App, nowhere, trim, useCall, useRead } from "./scope.ts";
+import type { Say } from "./shape.ts";
+
+export function sectionsOf(
+  files: NonNullable<AppFile["settings"]>,
+  app: App,
+  say: Say,
+): readonly SectionPlan[] {
+  const names = sectionsIn(app);
+  for (const name of Object.keys(files).filter((one) => !names.includes(one))) {
+    say(
+      `/settings/${name}`,
+      `the API has no section "${name}": its calls are "settings.${name}.get" and "settings.${name}.save", which takes a "value" and "If-Match"`,
+    );
+  }
+  if (names.length === 0) {
+    return [];
+  }
+  // It says which of them the person may read.
+  useRead(app, "settings.sections", "/settings", say);
+  const named = Object.keys(files).filter((name) => names.includes(name));
+  return [...named, ...names.filter((name) => !named.includes(name))].flatMap((name) => {
+    if (["about", ...OF_ACCOUNTS].includes(name)) {
+      say(`/settings/${name}`, `"${name}" is a section that ui draws in every app`);
+      return [];
+    }
+    return [sectionOf(name, files[name] ?? {}, app, say)];
+  });
+}
+
+function sectionOf(name: string, { group, fields }: SectionFile, app: App, say: Say): SectionPlan {
+  const at = `/settings/${name}`;
+  const call = `settings.${name}.save`;
+  const check = `${call}.check`;
+  useRead(app, `settings.${name}.get`, at, say);
+  const { takes, warns = [] } = useCall(app, call, at, say) ?? {};
+  const value = takes?.get("value")?.schema ?? {};
+  const hasCheck = app.api.calls.has(check);
+  if (hasCheck) {
+    useCall(app, check, at, say);
+    for (const code of warns) {
+      app.words.need(`errors.${code}`, at, say);
+    }
+  }
+  if (app.api.calls.has(`settings.${name}.test`)) {
+    say(at, `"settings.${name}.test" is not on the page yet, so nobody can try it there`, true);
+  }
+  const heading = (one: string): string => app.words.need(`pages.settings.${one}`, at, say);
+  return trim<SectionPlan>({
+    name,
+    label: heading(name),
+    group: group && heading(group),
+    check: hasCheck ? true : undefined,
+    fields: formOf(
+      { call, value, secrets: takes?.get("secrets")?.schema, files: fields },
+      `${at}/fields`,
+      nowhere(app, say),
+    ),
+  });
+}

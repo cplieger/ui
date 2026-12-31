@@ -58,6 +58,16 @@ export interface Here {
   readonly edited?: readonly string[];
 }
 
+/** The scope of what stands on no page, such as the menu. A value can only be a
+ *  fixed one there. */
+export const nowhere = (app: App, say: Say): Scope => ({
+  app,
+  page: { page: "", at: "/", title: "", pieces: {}, zones: "" },
+  answers: new Map(),
+  unsure: new Set(),
+  say,
+});
+
 const NOT_IN_A_BROWSER = new Set(["host", "none", "key"]);
 
 /** `value` without the keys that hold nothing. */

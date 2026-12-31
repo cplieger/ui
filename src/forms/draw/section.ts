@@ -85,6 +85,8 @@ export interface SectionOptions<V> {
   readonly test?: NonNullable<FormOptions["test"]>;
   /** As a form's: a yes or no and a choice are saved as soon as they are made. */
   readonly each?: boolean;
+  /** As a form's: why this person can change nothing in it. */
+  readonly closed?: string;
   /** As a form's: the button that always stands under it, in place of the bar
    *  that comes with the first change. */
   readonly submit?: string;
@@ -130,6 +132,8 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   let view: SectionView<V> | undefined;
   let hasFailed = false;
   let turn = 0;
+  /** Rises when a save begins and when it is over. */
+  let saves = 0;
   let made: Form | undefined;
 
   const saidOf = ({ path, code, range }: Fault): string =>
@@ -197,8 +201,14 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   const reload = async (): Promise<void> => {
     turn += 1;
     const mine = turn;
+    const had = saves;
     const result = await calls.get({ signal });
     if (mine !== turn || signal.aborted) {
+      return;
+    }
+    if (had !== saves) {
+      // It can be older than what that save has stored.
+      await reload();
       return;
     }
     if (result.ok) {
@@ -237,6 +247,7 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
           !hasFailed &&
           h("p", { key: "reading", class: "cp-help" }, words.loading),
         offered !== undefined &&
+          options.closed === undefined &&
           notice("offered", "accent", words.offered, words.fill, () => {
             made?.fill(offered as Values);
           }),
@@ -248,6 +259,7 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
               fields: options.fields,
               save: (saving, ends, again) => {
                 const mine = turn;
+                saves += 1;
                 return answered(
                   calls.save(
                     { ifMatch: saving.version ?? "", body: bodyOf(saving) },
@@ -261,11 +273,14 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
                     texts,
                     words,
                   },
-                );
+                ).finally(() => {
+                  saves += 1;
+                });
               },
               ...(calls.check !== undefined && { check }),
               ...(options.test !== undefined && { test: options.test }),
               ...(options.each !== undefined && { each: options.each }),
+              ...(options.closed !== undefined && { closed: options.closed }),
               ...(options.submit !== undefined && { submit: options.submit }),
               ...(options.onSaved !== undefined && { onSaved: options.onSaved }),
               ...(options.within !== undefined && { within: options.within }),
