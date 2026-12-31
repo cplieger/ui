@@ -274,6 +274,16 @@ describe("a field of a section", () => {
     ]);
   });
 
+  it("can be a secret alone, in a section with no other value", () => {
+    const { says, sections } = settingsOf((app) => {
+      withSection(app, "tmdb", { value: {}, secrets: ["api_key"] });
+      app.words.pages["settings.tmdb"] = "TMDB";
+      app.words.fields = { ...app.words.fields, "settings.tmdb.save.api_key": "API key" };
+    });
+    expect(says).toEqual([]);
+    expect(sections?.[0]?.fields).toMatchObject([{ kind: "secret", name: "api_key" }]);
+  });
+
   it("is named by its path where it stands in an object", () => {
     const limits = {
       type: "object",
@@ -433,6 +443,7 @@ describe("a field of a section", () => {
     const union = { oneOf: [plain, { ...plain, properties: { b: TEXT } }] };
     expect(why(union)).toEqual(["one of several shapes"]);
     expect(why(plain, { optional: true })).toEqual(["an object that can be left out"]);
+    expect(why({ type: "object", properties: {} })).toEqual(["an object with nothing in it"]);
     expect(why({ anyOf: [plain, { type: "null" }] })).toEqual(["an object that can be left out"]);
     expect(why({ type: "array", items: map })).toEqual([
       "a list, and each thing in it is an object whose names are not known",
@@ -467,6 +478,9 @@ describe("a field of a section", () => {
     const id = { type: "integer" };
     const on = { type: "boolean" };
     expect(rows({ id, address: TEXT, on })[0]).toContain(
+      "a list of things whose id cannot be empty",
+    );
+    expect(rows({ id: { type: "string", enum: ["a", "b"] }, address: TEXT, on })[0]).toContain(
       "a list of things whose id cannot be empty",
     );
     const when = { field: "/on", is: true };

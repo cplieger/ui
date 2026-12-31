@@ -393,6 +393,13 @@ describe("the app's own settings", () => {
     await userEvent.fill(input("note"), "typed");
     host.querySelector<HTMLElement>('.cp-header a[aria-label="Settings"]')!.click();
     await ready("motto");
+    const link = document.createElement("a");
+    link.href = "/settings/about?key=12";
+    host.append(link);
+    link.click();
+    await until(() => {
+      expect(location.pathname).toBe("/settings/about");
+    });
     expect(document.querySelector("dialog[open]")).toBeNull();
     host.querySelector<HTMLElement>('.cp-settings-nav a[href="/settings/mail"]')!.click();
     await ready("note");

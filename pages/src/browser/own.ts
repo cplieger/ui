@@ -153,8 +153,8 @@ export function ownPage(host: HTMLElement, name: OwnName, site: OwnSite): OwnPag
       clearTimeout(quiet);
     }
   };
-  /** Makes it anew where the person may do something else than before, as soon as
-   *  nothing is typed in it. */
+  /** Makes it anew where the person may do something else than before. What is
+   *  typed in it stays, and then it is made anew the next time. */
   const renewed = (): boolean => {
     const isOther =
       name !== "account" &&
