@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { page } from "vitest/browser";
+
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import {
@@ -132,6 +134,113 @@ describe("a form", () => {
     expect(box("mode").querySelector<HTMLInputElement>("input:checked")?.value).toBe("safe");
     expect(box("token").textContent).toContain("Saved");
     expect(bar()).toBeUndefined();
+  });
+
+  it("puts what explains a field behind a glyph beside its name, and what is to be known in sight", async () => {
+    const explained = (name: string, more: object) => ({
+      name,
+      label: name,
+      kind: "text",
+      help: `About it: ${name}.`,
+      ...more,
+    });
+    const choices = [{ value: "a", text: "A" }];
+    make({
+      fields: [
+        explained("address", { note: "It holds from now on." }),
+        explained("on", { kind: "yes" }),
+        explained("way", { kind: "choice", choices }),
+        { group: "Limits", help: "What a job may take.", fields: [{ ...explained("time", {}) }] },
+      ] as FormOptions["fields"],
+    }).show({ of: "1", data: {} });
+    const glyphs = [...host.querySelectorAll<HTMLElement>("button.cp-info")];
+    expect(glyphs.map((one) => [one.textContent, one.dataset["cpTip"]])).toEqual([
+      ["About address", "About it: address."],
+      ["About on", "About it: on."],
+      ["About way", "About it: way."],
+      ["About Limits", "What a job may take."],
+      ["About time", "About it: time."],
+    ]);
+    // None stands in a label, whose press would go to it.
+    expect(host.querySelectorAll("label .cp-info")).toHaveLength(0);
+    const help = [...host.querySelectorAll(".cp-help:not([hidden])")].map((one) => one.textContent);
+    expect(help).toEqual(["It holds from now on."]);
+    await expect
+      .element(page.getByRole("textbox", { name: "address", exact: true }))
+      .toHaveAccessibleDescription("About it: address. It holds from now on.");
+    await expect
+      .element(page.getByRole("checkbox", { name: "on", exact: true }))
+      .toHaveAccessibleDescription("About it: on.");
+    await expect
+      .element(page.getByRole("radiogroup", { name: "way", exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("group", { name: "Limits", exact: true }))
+      .toBeInTheDocument();
+  });
+
+  describe("whose fields are explained", () => {
+    const way = {
+      name: "way",
+      label: "Way",
+      kind: "choice",
+      needed: true,
+      help: "How it goes.",
+      choices: [
+        { value: "a", text: "A" },
+        { value: "b", text: "B" },
+      ],
+    };
+    const drawn = (fields: readonly object[], data = {}) => {
+      make({ fields: fields as FormOptions["fields"] }).show({ of: "1", data });
+    };
+
+    it("gives the focus of an error to the choice and not to the glyph", async () => {
+      drawn([{ name: "name", label: "Name", kind: "text" }, way]);
+      type("name", "Ada");
+      button("Save").click();
+      await expect
+        .poll(() => document.activeElement)
+        .toBe(host.querySelector<HTMLInputElement>("input[value=a]"));
+      const group = page.getByRole("radiogroup", { name: /^Way/ });
+      await expect.element(group).toHaveAttribute("aria-invalid", "true");
+      await expect.element(group).toHaveAttribute("aria-required", "true");
+    });
+
+    it("gives the focus of a new row to its first field", async () => {
+      const address = { name: "address", label: "Address", kind: "text", help: "Where it is." };
+      drawn([
+        { name: "sites", label: "Sites", kind: "rows", add: "Add a site", fields: [address] },
+      ]);
+      await page.getByRole("button", { name: "Add a site" }).click();
+      expect(document.activeElement).toBe(host.querySelector("input"));
+    });
+
+    it("begins at the first field when its dialog opens", () => {
+      const dialog = document.createElement("dialog");
+      host.replaceWith(dialog);
+      dialog.append(host);
+      drawn([{ name: "name", label: "Name", kind: "text", help: "As others see it." }]);
+      dialog.showModal();
+      expect(document.activeElement).toBe(host.querySelector("input"));
+      dialog.close();
+      dialog.replaceWith(host);
+    });
+
+    it("says it in sight in a list that cannot be changed, and shows its tips by itself", async () => {
+      const address = { name: "address", label: "Address", kind: "text", help: "Where it is." };
+      const sites = {
+        ...{ name: "sites", label: "Sites", kind: "rows", add: "Add a site", fields: [address] },
+        ...{ help: "Where it looks.", closed: () => "Somebody else keeps them." },
+      };
+      drawn([sites], { sites: [{ address: "a" }] });
+      expect([...host.querySelectorAll(".cp-info")].map((one) => one.textContent)).toEqual([
+        "About Sites",
+      ]);
+      await expect.element(page.getByText("Where it is.")).toBeVisible();
+      await page.getByRole("button", { name: "About Sites" }).click();
+      await expect.element(page.getByRole("tooltip")).toHaveTextContent("Where it looks.");
+    });
   });
 
   it("ties each field to its name, its help and its error", async () => {

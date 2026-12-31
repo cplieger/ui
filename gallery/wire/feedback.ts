@@ -349,7 +349,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-b
 
 // Once Run the jobs is pressed, each job gains a step every 700 ms and
 // finishes at its end: a job's end is said, so it never starts on view.
-// Stop takes 600 ms, and the foot adds the three other running jobs.
+// Cancel takes 600 ms, and the foot adds the three other running jobs.
 function wireJobs(list: HTMLElement): void {
   const template = list.querySelector("li:has(> .cp-list-row)")?.cloneNode(true);
   const jobs = enhanceJobs(list, { stop: (_row, signal) => after(600, signal) });

@@ -157,7 +157,7 @@ describe("a job that runs", () => {
     const box = document.querySelector("pre") as HTMLElement;
     expect(box.textContent.split("\n")).toHaveLength(20);
     expect(box.scrollHeight - box.scrollTop - box.clientHeight).toBeLessThan(2);
-    await press("Stop");
+    await press("Cancel");
     await expect.poll(() => change(b)).toBe("POST /jobs/1/cancel");
   });
 
@@ -170,7 +170,7 @@ describe("a job that runs", () => {
       return { status: 202, body: { job: running } };
     });
     await press("Update all");
-    const stop = page.getByRole("button", { name: "Stop the update" });
+    const stop = page.getByRole("button", { name: "Cancel the update" });
     await expect.element(stop).toBeVisible();
     await expect.element(stop).toHaveFocus();
   });

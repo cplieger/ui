@@ -42,7 +42,7 @@ export interface SecurityOptions extends SignedInOptions {
   /** The app's passkey relying party ID. Default: a passkey is usable here
    *  when this page's host is its `rp_id` or under it. */
   readonly rpId?: string;
-  /** In place of Create key…, for a person who may not make keys here: a
+  /** In place of Create API key…, for a person who may not make keys here: a
    *  link to where they are made, worded by `words`. */
   readonly keysCreatedElsewhere?: { readonly words: string; readonly href: string };
   /** The app's line under a key's new secret, such as where to put it. */

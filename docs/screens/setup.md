@@ -15,7 +15,7 @@ if (state.ok && state.data.setup_required) {
   const NEEDED = "Without Sonarr or Radarr there is nothing to track.";
   firstStart(document.getElementById("panel"), {
     app: "Release tracker",
-    account: { client: auth, token: { command: "docker exec tracker tracker setup-token" } },
+    account: { client: auth, token: { command: "docker exec tracker tracker admin setup-token" } },
     sections,
     steps: ["address", "sonarr", "radarr"],
     why: { sonarr: NEEDED, radarr: NEEDED },

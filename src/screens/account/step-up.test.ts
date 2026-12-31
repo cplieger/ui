@@ -39,7 +39,7 @@ afterEach(() => {
 
 const { withStepUp: real } = await vi.importActual<typeof access>("@cplieger/access");
 
-const REASON = "Revoking a key needs a recent sign-in.";
+const REASON = "Revoking an API key needs a recent sign-in.";
 const recent = refuse(403, "auth_recent_auth_required");
 
 type Options = Partial<Omit<StepUpOptions, "client">>;

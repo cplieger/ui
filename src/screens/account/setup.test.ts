@@ -115,7 +115,7 @@ async function create(region: HTMLElement): Promise<void> {
   await userEvent.click(button(region, "Create account"));
 }
 
-const COMMAND = "docker exec release-tracker release-tracker setup-token";
+const COMMAND = "docker exec release-tracker release-tracker admin setup-token";
 
 const withToken = { token: { command: COMMAND } };
 
@@ -143,7 +143,7 @@ describe("mountSetup: the form", () => {
       "Setup token",
       `Run this on the app's host to print it: ${COMMAND}`,
       "Email address",
-      "You sign in with it. An address such as ada@home works too.",
+      "About Email address",
       "Password",
       "15 to 128 characters. A few unrelated words make a strong one.",
       "Create account",
@@ -152,6 +152,10 @@ describe("mountSetup: the form", () => {
       region.querySelector(".cp-help")?.id,
     );
     expect(region.querySelector(".cp-help code")?.textContent).toBe(COMMAND);
+    const says = "You sign in with it. An address such as ada@home works too.";
+    expect(region.querySelector<HTMLElement>(".cp-info")?.dataset["cpTip"]).toBe(says);
+    const described = input(region, "username").getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(described)?.textContent).toBe(says);
     expect(input(region, "password").getAttribute("autocomplete")).toBe("new-password");
     expect(input(region, "password").hasAttribute("minlength")).toBe(false);
     expect(input(region, "password").hasAttribute("maxlength")).toBe(false);
