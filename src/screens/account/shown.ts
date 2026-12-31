@@ -41,7 +41,7 @@ interface ShownSpec {
  *  so only the person closes it, even after the screen that asked ended. */
 export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
   installDialogs();
-  const dialog = h("dialog", { class: "cp-dialog" });
+  const dialog = h("dialog", { class: "cp cp-dialog" });
   const headline = heading(2, spec.title);
   dialog.setAttribute("aria-labelledby", headline.id);
   const head = h("header");
