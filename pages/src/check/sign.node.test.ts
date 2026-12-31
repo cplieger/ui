@@ -96,9 +96,9 @@ describe("the conditions of an app", () => {
   >([
     [
       "a condition without a sentence",
-      ["disk_low", "source_down", "store_damaged"],
+      ["disk_low", "source_down", "engine_cold"],
       () => undefined,
-      'app.json /conditions: no word "conditions.store_damaged"',
+      'app.json /conditions: no word "conditions.engine_cold"',
     ],
     [
       "one that the server does not have",

@@ -145,4 +145,35 @@ describe("the data of an app, in its settings", () => {
     });
     expect(plan?.words["conditions.backup_late"]).toBe("The nightly backup is late.");
   });
+
+  it("has a section for what the app does by itself once somebody has to say yes to it", () => {
+    const row = {
+      type: "object",
+      properties: { code: { type: "string", "x-extensible-enum": ["settings_unconfirmed"] } },
+    };
+    const answer = { type: "object", properties: { conditions: { type: "array", items: row } } };
+    const { plan, says } = planned((app) => {
+      withSection(app, "log", { value: { on: { type: "boolean" } } });
+      app.words.fields = { ...app.words.fields, "settings.log.save.on": "On" };
+      app.api.paths["/api/settings/confirm"] = { post: { operationId: "settings.confirm" } };
+      app.api.paths["/api/status"] = {
+        get: {
+          operationId: "status.get",
+          responses: { 200: { content: { "application/json": { schema: answer } } } },
+        },
+      };
+      app.client += '\nconst statusGetCodes = ["internal_error"] as const;\n';
+      app.client += '\nconst settingsConfirmCodes = ["internal_error"] as const;\n';
+    });
+    expect(says).toEqual([]);
+    expect(plan?.confirms).toBe(true);
+    expect(plan?.calls).toHaveProperty(["settings.confirm"]);
+    // Nobody may miss it, since the app leaves its work undone.
+    expect(plan?.conditions).toEqual({
+      settings_unconfirmed: {
+        go: { page: "settings", with: { section: { from: "is", value: "by_itself" } } },
+        urgent: true,
+      },
+    });
+  });
 });

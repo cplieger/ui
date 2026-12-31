@@ -31,12 +31,25 @@ export function sectionsOf(
   useRead(app, "settings.sections", "/settings", say);
   const named = Object.keys(files).filter((name) => names.includes(name));
   return [...named, ...names.filter((name) => !named.includes(name))].flatMap((name) => {
-    if (["about", "data", ...OF_ACCOUNTS].includes(name)) {
+    if (["about", "data", BY_ITSELF, ...OF_ACCOUNTS].includes(name)) {
       say(`/settings/${name}`, `"${name}" is a section that ui draws in every app`);
       return [];
     }
     return [sectionOf(name, files[name] ?? {}, app, say)];
   });
+}
+
+/** The section of ui for what the app does by its settings alone. */
+const BY_ITSELF = "by_itself";
+
+/** Whether the app waits until somebody has looked at what it does by itself. */
+export function confirmsIn(app: App, say: Say): true | undefined {
+  if (!app.api.calls.has("settings.confirm")) {
+    return undefined;
+  }
+  useRead(app, "settings.sections", "/settings", say);
+  useCall(app, "settings.confirm", "/settings", say);
+  return true;
 }
 
 /** The section `name` with its form. */
@@ -57,6 +70,11 @@ export function sectionOf(
     useCall(app, check, at, say);
     for (const code of warns) {
       app.words.need(`errors.${code}`, at, say);
+      // It is said with its numbers where the check has them.
+      const counted = `errors.${code}_count`;
+      if (app.words.has(counted)) {
+        app.words.need(counted, at, say, app.words.namesOf(counted));
+      }
     }
   }
   const test = `settings.${name}.test`;

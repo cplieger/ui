@@ -222,6 +222,8 @@ describe("the menu of the person", () => {
         answer = over;
       });
     open("/films", { door: doorOf(meWith(), { signOut: leaving, gone }) });
+    // The page draws itself anew once, which would take the form below with it.
+    await until(() => expect(heading()).toBe("Films"));
     await menu();
     const form = document.createElement("form");
     const field = document.createElement("input");

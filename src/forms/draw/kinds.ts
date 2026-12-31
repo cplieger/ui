@@ -77,6 +77,24 @@ interface Row<K extends Kind> {
 const inputOf = (event: Event): HTMLInputElement => event.currentTarget as HTMLInputElement;
 const textIn = (value: Value): string =>
   typeof value === "string" || typeof value === "number" ? String(value) : "";
+/** An address typed as a host, with a port or a path: what stands in front of it. */
+const BARE = /^(?:\[[\da-f:.]+\]|[a-z\d_-]+(?:\.[a-z\d_-]+)*\.?)(?::\d+)?(?:[/?#].*)?$/iu;
+/** A host at home, by the list of `httpclient.HomeProxyFunc` in cplieger/go: a
+ *  name without a dot, or with an ending that only one's own network has, and
+ *  a private, shared, link-local or loopback address. */
+const HOME =
+  /^(?:[^.[]+|.+\.(?:local|lan|home|localdomain|home\.arpa|internal|localhost|fritz\.box)|(?:10|127|192\.168|169\.254|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.[\d.]+|\[(?:::1|f[cd]|fe[89ab]).*)\.?$/iu;
+/** `typed` with its scheme, `http` at home and `https` elsewhere. It stands in
+ *  the field before it is saved, so nobody sends a secret in the open without
+ *  having seen it. */
+const whole = (typed: string): string => {
+  const address = `http://${typed}`;
+  return !BARE.test(typed) || !URL.canParse(address)
+    ? typed
+    : HOME.test(new URL(address).hostname)
+      ? address
+      : `https://${typed}`;
+};
 const icon = (name: string, part?: string): Kid =>
   h("span", { class: "cp-icon", "data-cp-icon": name, "data-part": part, "aria-hidden": "true" });
 
@@ -592,6 +610,13 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
           input: (event: Event) => {
             put(inputOf(event).value);
           },
+          ...(field.format === "url"
+            ? {
+                change: (event: Event) => {
+                  put(whole(inputOf(event).value));
+                },
+              }
+            : {}),
         },
       };
       return field.lines === undefined
@@ -734,7 +759,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
     },
     wrong: (field, value, words) =>
       typeof value !== "number" ? words.noNumber : limits(value, field, (n) => String(n), words),
-    say: (_, value) => textIn(value),
+    say: ({ unit }, value) => (unit === undefined ? textIn(value) : `${textIn(value)} ${unit}`),
   },
 
   amount: {
