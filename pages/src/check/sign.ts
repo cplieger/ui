@@ -53,7 +53,8 @@ export function signOf(
     unsure: new Set(),
     say,
   };
-  const conditions = Object.entries(file).map(([code, { go, urgent }]) => {
+  const conditions = new Map<string, Plan["conditions"][string]>();
+  for (const [code, { go, urgent }] of Object.entries(file)) {
     const at = `/conditions/${code}`;
     if (!known.includes(code)) {
       say(
@@ -63,14 +64,14 @@ export function signOf(
           : `"${CALL}" has no condition "${code}"`,
       );
     }
-    return [
+    conditions.set(
       code,
       trim<Plan["conditions"][string]>({
         go: go && goOf(go, { row }, `${at}/go`, nowhere),
         urgent: urgent === true ? true : undefined,
       }),
-    ];
-  });
+    );
+  }
   return {
     ...(call !== undefined && { status: { call: CALL, args: [] } }),
     conditions: Object.fromEntries(conditions),

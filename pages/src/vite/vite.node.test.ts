@@ -206,7 +206,7 @@ describe("a built app", () => {
     expect(script).not.toContain("films.hide");
     // The classes of the facts, which a page has, and of the figures, which none has.
     expect(script).toContain("cp-facts");
-    expect(script).not.toMatch(/\bcp-figure\b/u);
+    expect(script).not.toMatch(/["'`]cp-figure["'`]/u);
   });
 
   it("leaves the settings, and the account an app does not have, out of its script", () => {

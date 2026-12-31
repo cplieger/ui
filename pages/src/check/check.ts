@@ -107,6 +107,7 @@ export function check(files: AppFiles): {
   }
   const [live, now] = [pathOf("lists.live"), pathOf("lists.now")];
   const home = homeOf(file.home, sayApp);
+  const sign = signOf(file.conditions ?? {}, app, sayApp);
   const plan: Plan = {
     name: file.name,
     ...(home !== undefined && { home: true }),
@@ -118,7 +119,7 @@ export function check(files: AppFiles): {
     pages,
     calls: Object.fromEntries(app.calls),
     looks: looksOf(app, sayApp),
-    ...signOf(file.conditions ?? {}, app, sayApp),
+    ...sign,
     again: againOf(file.errors ?? {}, app, sayApp),
     words: app.words.used(),
   };

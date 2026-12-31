@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+
+import { checked, type Sample } from "./test-helpers/samples.ts";
+
+const CONDITION = {
+  type: "object",
+  required: ["code", "id", "level", "since"],
+  properties: {
+    code: { type: "string" },
+    id: { type: "string" },
+    level: { type: "string", enum: ["problem", "warning"] },
+    since: { type: "string", format: "date-time" },
+    facts: { type: "object" },
+  },
+};
+/** Gives the app the call by which its server says how it is. */
+const saying =
+  (codes: readonly string[] | undefined, more: (app: Sample) => void = () => undefined) =>
+  (app: Sample): void => {
+    const { code, ...rest } = CONDITION.properties;
+    app.api.paths["/api/status"] = {
+      get: {
+        operationId: "status.get",
+        responses: {
+          200: {
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    conditions: {
+                      type: "array",
+                      items: {
+                        ...CONDITION,
+                        properties: { ...rest, code: { ...code, ...(codes && { enum: codes }) } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    app.client += '\nconst statusGetCodes = ["internal_error"] as const;\n';
+    app.words.conditions = {
+      disk_low: "The disk is nearly full: {free_bytes} are left.",
+      source_down: "{name} does not answer.",
+    };
+    more(app);
+  };
+const says = (change: (app: Sample) => void): readonly string[] =>
+  checked("machines", change).faults.flatMap(({ file, at, why, note }) =>
+    /condition/u.test(at + why) ? [`${note === true ? "note " : ""}${file} ${at}: ${why}`] : [],
+  );
+
+describe("the conditions of an app", () => {
+  it("stand in the plan with their call, their sentences and the way to where each is put right", () => {
+    const { faults, plan } = checked(
+      "machines",
+      saying(["disk_low", "source_down"], ({ app }) => {
+        app.conditions = {
+          disk_low: { go: { page: "settings", with: { section: { is: "about" } } }, urgent: true },
+        };
+      }),
+    );
+    expect(faults.filter((one) => one.note !== true)).toEqual([]);
+    expect(plan?.status).toEqual({ call: "status.get", args: [] });
+    expect(plan?.calls["status.get"]).toEqual({ run: "statusGet", reads: true });
+    expect(plan?.conditions).toEqual({
+      disk_low: {
+        go: { page: "settings", with: { section: { from: "is", value: "about" } } },
+        urgent: true,
+      },
+    });
+    expect(plan?.words["conditions.source_down"]).toBe("{name} does not answer.");
+  });
+
+  it("are not there where the API has no such call, or one that says something else", () => {
+    expect(checked("machines").plan?.status).toBeUndefined();
+    const { plan } = checked("machines", (app) => {
+      saying(undefined)(app);
+      delete app.words.conditions;
+      app.api.paths["/api/status"].get.responses[200].content["application/json"].schema = {
+        type: "object",
+        properties: { version: { type: "string" } },
+      };
+    });
+    expect(plan?.status).toBeUndefined();
+    expect(plan?.calls["status.get"]).toBeUndefined();
+  });
+
+  it.each<
+    [what: string, codes: readonly string[] | undefined, change: (app: Sample) => void, why: string]
+  >([
+    [
+      "a condition without a sentence",
+      ["disk_low", "source_down", "store_damaged"],
+      () => undefined,
+      'app.json /conditions: no word "conditions.store_damaged"',
+    ],
+    [
+      "one that the server does not have",
+      ["disk_low", "source_down"],
+      ({ app }) => (app.conditions = { disk_lost: { urgent: true } }),
+      'app.json /conditions/disk_lost: "status.get" has no condition "disk_lost"',
+    ],
+    [
+      "one without a sentence where the server names none",
+      undefined,
+      ({ app }) => (app.conditions = { disk_lost: { urgent: true } }),
+      'app.json /conditions/disk_lost: no word "conditions.disk_lost"',
+    ],
+    [
+      "a sentence that nobody needs",
+      ["disk_low"],
+      () => undefined,
+      'words/en.json /conditions/source_down: nobody uses the word "conditions.source_down"',
+    ],
+    [
+      "a way with a field that a condition has not",
+      ["disk_low", "source_down"],
+      ({ app }) =>
+        (app.conditions = {
+          disk_low: { go: { page: "settings", with: { section: "/section" } } },
+        }),
+      "app.json /conditions/disk_low/go/with/section",
+    ],
+  ])("name %s", (_what, codes, change, why) => {
+    expect(says(saying(codes, change))).toContainEqual(expect.stringContaining(why));
+  });
+
+  it("have a note where nobody can say which there are", () => {
+    expect(says(saying(undefined))).toEqual([
+      expect.stringMatching(/^note app\.json : the API does not say which codes/u),
+    ]);
+    expect(says(({ app }) => (app.conditions = { disk_low: { urgent: true } }))).toEqual([
+      'app.json /conditions/disk_low: the API has no "status.get" with "conditions", so nothing says it',
+    ]);
+  });
+});

@@ -40,6 +40,7 @@ This page covers `web/app.json`, which holds what is true for all pages of an ap
 | `logo` | an SVG file in the web folder, shown as the icon of the browser tab and of the installed app | none |
 | `colours` | a CSS file in the web folder with the app's colour seeds | the colours of `@cplieger/ui` |
 | `looks` | the tone and the icon of each value of a fixed list of the API | none |
+| `conditions` | [where a problem of the app is put right](#what-is-wrong-in-the-app), and which of them nobody may miss | none |
 | `errors` | what else an error code of the API means | none |
 
 The name stands before the menu, behind the title of each page in the browser tab, and under the icon of the installed app.
@@ -67,6 +68,7 @@ Every app has the same there, in this order, and nothing in `app.json` names it:
 
 | What | Which app has it |
 | --- | --- |
+| a sign that says how the app is, such as "All good", "2 problems" or "Offline", with a panel of what is wrong | every app |
 | a sun or a moon, which changes between light and dark | every app |
 | a cog, which opens the settings at `/settings` | every app |
 | the letters of the person who is signed in, with a menu: "Account and security" at `/account`, and "Sign out" | an app where people sign in |
@@ -87,6 +89,39 @@ The settings have a section for each address below `/settings`:
 - A password manager sends a person to `/account/password`, `/account/passkeys` or `/account/passkeys/new`. The account opens there with the focus on the right button.
 - Somebody who is given or loses the right to manage people has the two sections, or has them no more, as soon as they open the settings or the menu with their name.
 - Your app's own settings, notifications and backups are not there yet.
+
+## What is wrong in the app
+
+Your server says it in the call `status.get`: a source that does not answer, a disk that is nearly full. Its answer has a list `conditions`, in the form of [`health.Condition`](https://github.com/cplieger/go/blob/dev/health/docs/conditions.md):
+
+```json
+{
+  "conditions": [
+    { "code": "source_down", "id": "7", "level": "problem", "since": "2026-12-30T20:00:00Z", "facts": { "name": "Sonarr" } },
+    { "code": "disk_low", "id": "", "level": "warning", "since": "2026-12-29T20:00:00Z", "facts": { "free_bytes": 2147483648 } }
+  ]
+}
+```
+
+The sentence of each stands in the [words file](words.md#problems-and-warnings), and `app.json` says the rest about a code:
+
+```json
+"conditions": {
+  "source_down": { "go": { "page": "source", "with": { "id": "/id" } } },
+  "disk_low": { "go": { "page": "settings", "with": { "section": { "is": "about" } } }, "urgent": true }
+}
+```
+
+| Field | What it is | Default |
+| --- | --- | --- |
+| `go` | the way to where it is put right, with values from the condition itself | none |
+| `urgent` | with `true` it stands above every page as well, and names the sign | `false` |
+
+- Problems come before warnings, and the oldest first in each.
+- The sign says "Looking…" until the server has answered for the first time. An app without this call has "Connected" in its place.
+- When no answer comes, the sign says "Reconnecting…", and "Offline" after ten seconds. What it said before stays in the panel with its time.
+- It is read at the start, after each act, and when the server [says that it has changed](api.md#changes-that-show-by-themselves). Without that it is read every minute while somebody can see the page. None of these readings keeps a sign-in alive.
+- When the API document has the codes as a fixed list, the checker names each that has no sentence. Without it, a condition that has none shows its code.
 
 ## A home that is a program
 

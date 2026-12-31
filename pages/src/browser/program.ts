@@ -218,7 +218,6 @@ function open(
   installDialogs({ signal });
   installTooltips({ signal });
   installAnnouncer({ signal });
-  let sign: ReturnType<typeof signOf> | undefined;
   /** What the page is drawn into. What nobody may miss stands above it. */
   const stage = el("div");
   const main = el("main", { className: "cp-main", id: "main", tabIndex: -1 });
@@ -229,7 +228,7 @@ function open(
     const answer = await sender(...args);
     const isCancelled = !answer.ok && answer.failure === "cancelled";
     if (!isCancelled) {
-      sign?.heard(answer.status > 0);
+      sign.heard(answer.status > 0);
     }
     return answer;
   };
@@ -308,7 +307,7 @@ function open(
     copy: (text) => navigator.clipboard.writeText(text),
   });
 
-  sign = signOf({
+  const sign = signOf({
     plan,
     app,
     live,
@@ -367,7 +366,7 @@ function open(
   const frame = frameOf(plan, app, home, main, { live, send, tools, signal });
   main.append(sign.banner, stage);
   host.replaceChildren(frame.root);
-  const around = (): Promise<unknown> => Promise.all([frame.now(), sign?.now()]);
+  const around = (): Promise<unknown> => Promise.all([frame.now(), sign.now()]);
 
   /** How far each address was read, for whoever comes back to it. */
   const depths = new Map<string, Depths>();

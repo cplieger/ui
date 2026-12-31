@@ -37,6 +37,7 @@ The checker names each word that is missing, each that nothing uses, and each th
 | a value of a fixed list | `values.<list>.<value>` | `values.FilmState.missing` |
 | an act | `acts.<name>`, with [the act's name](acts.md) | `acts.films.hide` |
 | an error code | `errors.<code>` | `errors.film_in_use` |
+| a problem or a warning of the app | `conditions.<code>` | `conditions.disk_low` |
 
 `<schema>` and `<list>` are names from `components.schemas` in the API document. A key for `words` or `label` in a page is written without `pages` before it.
 
@@ -82,6 +83,19 @@ Each error code that a call of your pages can answer needs the sentence `errors.
 ```
 
 Such a sentence has no names to fill in.
+
+## Problems and warnings
+
+Each [condition that your server names](app.md#what-is-wrong-in-the-app) has the sentence `conditions.<code>`. A name in braces is a fact of the condition:
+
+```json
+"conditions": {
+  "source_down": "{name} does not answer.",
+  "disk_low": "The disk is nearly full: {free_bytes} are left."
+}
+```
+
+A fact is written by the end of its name: `_bytes` as a size, `_ms` as a length of time and `_at` as a moment. Every other number is written for the reader, and it can choose between forms.
 
 ## Words that come with the package
 
