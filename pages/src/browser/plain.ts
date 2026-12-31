@@ -15,10 +15,12 @@ interface PlainOptions {
   readonly wire: string;
   readonly door?: Door | undefined;
   readonly fetchFn?: typeof fetch | undefined;
+  /** Told of each answer whether one came at all. */
+  readonly heard?: ((isReached: boolean) => void) | undefined;
 }
 
 /** What sends below a path, such as `/api/needs`. */
-export function plainOf({ wire, door, fetchFn }: PlainOptions): (base: string) => Send {
+export function plainOf({ wire, door, fetchFn, heard }: PlainOptions): (base: string) => Send {
   const transport = naming(
     createFetch({
       redirect: "error",
@@ -39,6 +41,9 @@ export function plainOf({ wire, door, fetchFn }: PlainOptions): (base: string) =
         signal,
         ...(body !== undefined && { body }),
       });
+      if (answer.ok || answer.code !== "cancelled") {
+        heard?.(answer.status > 0);
+      }
       if (!answer.ok) {
         if (answer.status === 0) {
           throw new Error(answer.error);

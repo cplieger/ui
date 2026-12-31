@@ -380,7 +380,7 @@ function open(
     return waitsOf({
       plan,
       app,
-      send: plainOf({ wire: plan.wire, door, fetchFn: program.fetchFn })(path),
+      send: plainOf({ wire: plan.wire, door, fetchFn: program.fetchFn, heard: sign.heard })(path),
       on: isLive
         ? (moved, its) => {
             // It is read for the news alone. What came is read once more by its page.

@@ -14,8 +14,9 @@ const doorFor = (account: string) => ({
   other: vi.fn(),
   account: () => account,
 });
+const heard = vi.fn<(isReached: boolean) => void>();
 const sending = (fetchFn: typeof fetch, door?: ReturnType<typeof doorFor>) =>
-  plainOf({ wire: "1.0", fetchFn, door: door as unknown as Door })("/api/needs");
+  plainOf({ wire: "1.0", fetchFn, heard, door: door as unknown as Door })("/api/needs");
 const signal = new AbortController().signal;
 
 describe("a call of a page of ui", () => {
@@ -43,7 +44,13 @@ describe("a call of a page of ui", () => {
     const refused = sending(() => Promise.resolve(answer(no, 404)));
     expect(await refused({ method: "GET", path: "", signal })).toEqual({ status: 404, body: no });
     const away = sending(() => Promise.reject(new TypeError("no network")));
+    expect(heard).toHaveBeenLastCalledWith(true);
     await expect(away({ method: "GET", path: "", signal })).rejects.toThrow();
+    expect(heard).toHaveBeenLastCalledWith(false);
+    const ended = AbortSignal.abort();
+    heard.mockClear();
+    await expect(away({ method: "GET", path: "", signal: ended })).rejects.toThrow();
+    expect(heard).not.toHaveBeenCalled();
   });
 
   test("shows nothing that is for somebody else, and asks who is there", async () => {
