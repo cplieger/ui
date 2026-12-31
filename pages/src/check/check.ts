@@ -102,7 +102,7 @@ export function check(files: AppFiles): {
   // access and httpwire name their calls alike in every app.
   const accounts = pathOf("auth.state")?.replace(/\/state$/u, "");
   const [live, now] = [pathOf("lists.live"), pathOf("lists.now")];
-  const home = homeOf(file.home, sayApp);
+  const home = homeOf(file.home, app.client.functions, sayApp);
   const plan: Plan = {
     name: file.name,
     ...(home !== undefined && { home: true }),

@@ -461,7 +461,7 @@ async function confirmed<T>(
     const until = {
       signal: signal === undefined ? own.signal : AbortSignal.any([signal, own.signal]),
     };
-    const dialog = h("dialog", { class: "cp-dialog" });
+    const dialog = h("dialog", { class: "cp cp-dialog" });
     const form = accountForm();
     const head = h("header");
     const headline = heading(2, w["stepUp.title"]);

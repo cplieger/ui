@@ -60,6 +60,15 @@ const change = (root: string, path: string, from: string, to: string): void => {
   }
   write(root, path, text.replace(from, to));
 };
+/** People sign in to the app. */
+const withAccounts = (root: string): void => {
+  change(
+    root,
+    "openapi.json",
+    '"paths": {',
+    '"paths": { "/api/auth/state": { "get": { "operationId": "auth.state" } },',
+  );
+};
 const packageIn = (root: string, name: string, files: Record<string, string>): void => {
   const all = {
     "package.json": JSON.stringify({ name, version: "2.1.0", main: "index.js" }),
@@ -253,12 +262,7 @@ describe("a built app", () => {
   it("has the sign-in in front of it only where the app has accounts", async () => {
     expect(read(folder, pathOf(list, "module"))).not.toContain("cp-gate");
     const root = reel();
-    change(
-      root,
-      "openapi.json",
-      '"paths": {',
-      '"paths": { "/api/auth/state": { "get": { "operationId": "auth.state" } },',
-    );
+    withAccounts(root);
     const own = await built(root);
     expect(listIn(own).pages).toEqual(
       expect.arrayContaining([{ name: "$invite", pattern: "/invite", shell: "index.html" }]),
@@ -407,6 +411,50 @@ describe("a home that is a program", () => {
     const notices = read(folder, "licenses/THIRD_PARTY_NOTICES.txt");
     expect(notices).toContain("@cplieger/moon 2.1.0: LICENSE\n=====");
     expect(notices).toContain("@cplieger/moon 2.1.0: fonts/LICENSE-moon\n=====");
+  });
+
+  it("gets the calls it names, and the sign-in only when somebody needs it", async () => {
+    const root = reel();
+    withHome(root, `{ "module": "@cplieger/moon/page.js", "calls": ["films"] }`, {
+      "page.js": `import "./page.css"; export const start = (root, options, server) => root.append(Object.keys(server.client).join(), server.account.ended);`,
+    });
+    withAccounts(root);
+    write(
+      root,
+      "web/api/client.gen.ts",
+      `${read(root, "web/api/client.gen.ts")}
+export function filmsList(opts?: object) { return ["all films", opts]; }
+export function filmsWatchAddress(args: object, account: string | undefined) { return [args, account]; }
+export function tidesList(opts?: object) { return ["all tides", opts]; }
+`,
+    );
+    const own = await built(root);
+    const all = listIn(own);
+    const script = read(
+      own,
+      all.entries.find((one) => one.name === "home" && one.kind === "module")?.path ?? "",
+    );
+    expect(script).toMatch(/filmsList:(\w+)=>\w+\(\w+\.opts\(\1\)\)/u);
+    expect(script).toMatch(/filmsWatchAddress:(\w+)=>\w+\(\1,\w+\.account\(\)\)/u);
+    const scripts = Object.keys(all.files).filter((path) => path.endsWith(".js"));
+    expect(scripts.map((path) => read(own, path)).join("")).not.toContain("all tides");
+    expect(script).not.toContain("cp-gate");
+    expect(script).toMatch(/import\([`"']\.\/door-/u);
+  });
+
+  it("can be all there is, in an app without described pages", async () => {
+    const root = reel();
+    for (const folder of ["pages", "words"]) {
+      rmSync(join(root, "web", folder), { recursive: true });
+    }
+    withHome(root, `"@cplieger/moon/page.js"`);
+    const app = JSON.parse(read(root, "web/app.json")) as Record<string, unknown>;
+    delete app["looks"];
+    delete app["errors"];
+    write(root, "web/app.json", JSON.stringify({ ...app, menu: [] }));
+    expect(listIn(await built(root)).pages).toEqual([
+      { name: "$home", pattern: "/{$}", shell: "home.html" },
+    ]);
   });
 
   it("loads ahead what it imports from a script that the pages have too", async () => {

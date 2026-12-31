@@ -23,14 +23,6 @@ describe("what is not drawn yet", () => {
     expect(said(name).waits).toEqual([]);
   });
 
-  it("has no home in an app where people sign in", () => {
-    const { waits } = said("tasks", (app) => {
-      app.app.home = "@cplieger/moon/page";
-      app.api.paths["/api/auth/state"] = { get: { operationId: "auth.state" } };
-    });
-    expect(waits).toContain("app.json /home: a home in an app with accounts cannot be drawn yet");
-  });
-
   it("tells what is left out without harm", () => {
     expect(said("films").notes).toEqual(
       expect.arrayContaining(["pages/entry.json /stands: it opens as a whole page for now"]),

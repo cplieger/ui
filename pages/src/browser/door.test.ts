@@ -74,6 +74,24 @@ describe("the door of an app", () => {
     expect(location.pathname + location.search).toBe("/films?q=heat");
   });
 
+  test.each([
+    ["/sign-in", true, "/"],
+    ["/sign-in?next=%2Ffilms", true, undefined],
+    ["/sign-in", false, undefined],
+  ])(
+    "at %s of an app whose home is a program (%s) leaves the page for %s",
+    async (address, home, to) => {
+      history.replaceState(null, "", address);
+      const leave = vi.fn();
+      const admitted = vi.fn();
+      const client = new Fake().always("me", mika).client;
+      const behind = { name: "Reel", host, hide: vi.fn(), home, signal: life.signal };
+      door(client, trustedDevice(), behind, leave).admit().then(admitted).catch(reportError);
+      await until(() => expect(leave.mock.calls.length + admitted.mock.calls.length).toBe(1));
+      expect(leave.mock.calls).toEqual(to === undefined ? [] : [[to]]);
+    },
+  );
+
   test("asks for the sign-in where nobody is, and leads on to the same address", async () => {
     const fake = new Fake().answer("me", nobody).always("me", mika);
     const { admitted, hide } = at("/films?q=heat", fake);
