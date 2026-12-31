@@ -310,7 +310,7 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
   /** Asks for everything in `run`. Gives why nothing comes back. */
   const bring = async (run: Run): Promise<string | undefined> => {
     const agreed = new Set<string>();
-    const gone = lost.filter((file) => run.files?.includes(file) !== false);
+    const gone = lost.filter((file) => run.files.includes(file));
     const asks = [...new Set([...(run.asks ?? []), ...gone.map((file) => UNREADABLE + file)])];
     for (;;) {
       if (!(await agreeTo(run, asks, agreed))) {

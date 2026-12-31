@@ -137,6 +137,7 @@ const CONDITIONS = {
   store_limit_near: "The stored data is near its limit: {in_use_bytes} of {max_bytes}.",
   store_limit_reached:
     "The stored data has reached its limit: {in_use_bytes} of {max_bytes}. Soon nothing more can be saved.",
+  store_lost: "The data that was here is gone. Bring a backup back, or start fresh.",
   store_log_long:
     "The disk is slow, or something reads without an end: {log_bytes} wait to be put in order.",
   store_saves_failing: "Nothing can be saved. Look at the disk.",
@@ -155,6 +156,8 @@ const CONDITIONS = {
   host_list_empty: "The app has no valid name, so it opens only by its IP address.",
   host_list_refused: "One of the app's addresses is not valid, so it does not count.",
   host_setting_refused: "One of the app's names is not valid, so it does not count.",
+  settings_invalid:
+    "A stored setting is not valid any more, such as after an update. What rests on it does not run, or goes by a safe value, until somebody saves it anew.",
   settings_unconfirmed:
     "The app waits with some of its work until somebody has looked at what it does by itself.",
   open_to_strangers:
