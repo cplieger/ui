@@ -23,7 +23,12 @@ const DOORS: Readonly<Record<PiecePlan["piece"], string>> = {
   text: "parts",
 };
 
-const text = (value: unknown): string => JSON.stringify(value);
+// Also as a part of a page, where "</script>" in a text would end the script.
+const text = (value: unknown): string =>
+  JSON.stringify(value).replaceAll(
+    /[<>\u2028\u2029]/gu,
+    (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
 // `first.ts` marks what it takes away itself, once there is something to see.
 const ARRIVED = `document.querySelector("#${LOADING}:not([data-watched])")?.remove();`;
 

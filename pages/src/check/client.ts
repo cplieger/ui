@@ -29,7 +29,7 @@ export function readClient(source: string): Client {
       [...source.matchAll(/^export function (\w+)\(([^)]*)\)/gmu)].map(
         ([, name = "", args = ""]) => [
           name,
-          [...args.matchAll(/(\w+)\??:/gu)].map(([, arg = ""]) => arg),
+          args.split(",").flatMap((arg) => /^\s*(\w+)\??:/u.exec(arg)?.[1] ?? []),
         ],
       ),
     ),
