@@ -32,11 +32,7 @@ const WAITS: Waits = {
 
 /** Says it at each place of the plan, and notes what is left out without
  *  harm. */
-export function sayUndrawn({ pages, home, accounts }: Plan, sayIn: (file: string) => Say): void {
-  if (home === true && accounts !== undefined) {
-    // Nobody would be asked to sign in at `/`, where a sign-in leads to.
-    sayIn("app.json")("/home", "a home in an app with accounts cannot be drawn yet");
-  }
+export function sayUndrawn({ pages }: Plan, sayIn: (file: string) => Say): void {
   for (const page of pages) {
     const say = sayIn(fileOf(page.page));
     for (const at of [
