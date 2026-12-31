@@ -77,6 +77,11 @@ interface Row<K extends Kind> {
 const inputOf = (event: Event): HTMLInputElement => event.currentTarget as HTMLInputElement;
 const textIn = (value: Value): string =>
   typeof value === "string" || typeof value === "number" ? String(value) : "";
+/** An address typed as host and port, with the scheme it goes by. It stands in
+ *  the field before it is saved, so nobody sends a secret over plain HTTP
+ *  without having seen it. */
+const whole = (typed: string): string =>
+  /^(?!https?:)[\w[](?!.*:\/\/)/iu.test(typed) ? `http://${typed}` : typed;
 const icon = (name: string, part?: string): Kid =>
   h("span", { class: "cp-icon", "data-cp-icon": name, "data-part": part, "aria-hidden": "true" });
 
@@ -592,6 +597,13 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
           input: (event: Event) => {
             put(inputOf(event).value);
           },
+          ...(field.format === "url"
+            ? {
+                change: (event: Event) => {
+                  put(whole(inputOf(event).value));
+                },
+              }
+            : {}),
         },
       };
       return field.lines === undefined

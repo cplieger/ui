@@ -66,6 +66,48 @@ describe("a text", () => {
     expect(control("textarea").value).toBe("x\ny");
   });
 
+  it.each([
+    ["192.168.1.20:8989", "http://192.168.1.20:8989"],
+    ["sonarr:8989/tv", "http://sonarr:8989/tv"],
+    ["[fd00::1]:8989", "http://[fd00::1]:8989"],
+    ["https://sonarr.example.org", "https://sonarr.example.org"],
+    ["HTTP://nas", "HTTP://nas"],
+    ["http:/nas", "http:/nas"],
+    ["ftp://nas", "ftp://nas"],
+    ["//nas", "//nas"],
+    ["", ""],
+  ])("shows the whole address of %j when one leaves it", async (typed, whole) => {
+    const save = one({ name: "a", label: "A", kind: "text", format: "url" }, { a: "" });
+    type(typed);
+    expect(control().value).toBe(typed);
+    control().dispatchEvent(new Event("change", { bubbles: true }));
+    expect(control().value).toBe(whole);
+    expect((await save())?.values["a"] ?? "").toBe(whole);
+  });
+
+  it("completes an address before Enter saves it", async () => {
+    let sent: Saving | undefined;
+    form(host, {
+      name: "One",
+      fields: [{ name: "a", label: "A", kind: "text", format: "url" }],
+      submit: "Save",
+      save: (saving) => {
+        sent = saving;
+        return Promise.resolve(undefined);
+      },
+      signal: life.signal,
+    }).show({ data: { a: "" } });
+    await userEvent.type(control(), "nas:8989{Enter}");
+    await expect.poll(() => sent?.values).toEqual({ a: "http://nas:8989" });
+  });
+
+  it("leaves a text of no format as it is typed", () => {
+    one({ name: "a", label: "A", kind: "text" }, { a: "" });
+    type("nas:8989");
+    control().dispatchEvent(new Event("change", { bubbles: true }));
+    expect(control().value).toBe("nas:8989");
+  });
+
   it("says when it is too long", async () => {
     const save = one({ name: "a", label: "A", kind: "text", most: 3 }, { a: "" });
     type("four");

@@ -41,7 +41,7 @@ The API document says it, by the type of the field:
 | In the API | What a person sees |
 | --- | --- |
 | a text | a line. The limit of its length holds, and one that needs at least one byte is required |
-| a text with the format `uri` or `email` | a line with the right keyboard on a phone |
+| a text with the format `uri` or `email` | a line with the right keyboard on a phone. An address without `://` gets `http://` in front when the person leaves the field |
 | a text whose name ends with `time_zone` | a choice of all time zones |
 | true or false | a box to tick |
 | a text with fixed values | a choice |
