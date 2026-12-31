@@ -44,6 +44,7 @@ export interface FirstStartWords {
   readonly fresh: string;
   readonly backup: string;
   readonly folder: string;
+  readonly folderNote: string;
   readonly which: string;
   readonly backupOf: string;
   readonly what: string;
@@ -54,6 +55,11 @@ export interface FirstStartWords {
   readonly made: string;
   readonly version: string;
   readonly holds: string;
+  /** What goes, and after it how much there is now. */
+  readonly replaces: string;
+  readonly all: string;
+  /** What this backup does not have. */
+  readonly stays: string;
   readonly lacksThen: string;
   readonly afterwards: string;
   /** Before the command, for the code after the app has started again. */
@@ -66,14 +72,23 @@ export interface FirstStartWords {
   readonly mount: string;
   /** The backup that was chosen is not there any more. */
   readonly gone: string;
-  readonly waits: (backup: string) => string;
-  readonly started: (app: string) => string;
+  /** A person has not agreed to something. */
+  readonly unchanged: string;
+  readonly unreadable: (file: string) => string;
+  readonly waits: string;
+  /** The same after two minutes. */
+  readonly waitsLong: string;
   /** Above the account, once the data is back. */
   readonly isBack: string;
   readonly settingsNext: (backup: string) => string;
   readonly settingsWait: (backup: string) => string;
   readonly settingsBack: (backup: string) => string;
+  /** They are saved, and the app has not taken all of them over. */
+  readonly settingsLate: (backup: string) => string;
   readonly settingsNot: (backup: string) => string;
+  readonly damaged: string;
+  readonly tooNew: string;
+  readonly without: string;
   readonly settingsUnsure: (backup: string) => string;
 }
 
@@ -108,7 +123,8 @@ export const WORDS: FirstStartWords = {
   way: "How do you want to begin?",
   fresh: "Start fresh",
   backup: "Bring back a backup",
-  folder: "Folder",
+  folder: "Folder of the backups",
+  folderNote: "The app's own backups go there too from now on.",
   which: "Choose a backup",
   backupOf: "Backup",
   what: "What comes back",
@@ -118,6 +134,9 @@ export const WORDS: FirstStartWords = {
   made: "Made",
   version: "Version",
   holds: "In it",
+  replaces: "What goes",
+  all: "Everything the app has stored now is erased and replaced.",
+  stays: "Stays as it is, since this backup does not have it",
   lacksThen: "Not in it",
   afterwards: "After it",
   newCode: "The app starts again and asks for a new code. This command prints it:",
@@ -128,15 +147,23 @@ export const WORDS: FirstStartWords = {
   noneFits: (app) => `This version of ${app} can take none of the backups in this folder.`,
   mount: "Mount the folder with your backups when you start the container:",
   gone: "It is not there any more. Choose another one.",
-  waits: (backup) =>
-    `The backup of ${backup} comes back. The app starts again for it. This can take some minutes.`,
-  started: (app) => `${app} has started again and asks for a new code.`,
+  unchanged: "Nothing has changed.",
+  unreadable: (file) =>
+    `Today's file "${file}" cannot be read. What only it holds would be lost. Bring the backup back all the same.`,
+  waits: "The backup comes back. The app starts again for it. This can take some minutes.",
+  waitsLong:
+    "The backup is not back yet. If the app does not come back by itself, start its container again. This page goes on by itself then.",
   isBack:
     "The backup is back. Set up your sign-in again: with the address you had, what was yours is yours again.",
   settingsNext: (backup) => `First your account. Then the settings of ${backup} come back.`,
   settingsWait: (backup) => `The settings of ${backup} come back. This can take some minutes.`,
   settingsBack: (backup) => `The settings of ${backup} are back.`,
+  settingsLate: (backup) =>
+    `The settings of ${backup} are saved. The app takes all of them over when it starts again.`,
   settingsNot: (backup) => `The settings of ${backup} were not brought back. Nothing has changed.`,
+  damaged: "The backup cannot be read.",
+  tooNew: "This version of the app does not take all of them.",
+  without: "Go on without them",
   settingsUnsure: (backup) =>
     `Nobody can say whether the settings of ${backup} are back. Look at each step.`,
 };

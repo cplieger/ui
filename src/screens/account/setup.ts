@@ -47,7 +47,7 @@ export interface SetupOptions extends GateOptions {
    *  the token. `known` is one that the server has taken already, such as for
    *  a look at the backups: it goes along without a field. */
   readonly token?: {
-    readonly command: string;
+    readonly command?: string;
     readonly value?: string;
     readonly known?: string;
   };
@@ -158,7 +158,7 @@ function setupScreen(
     );
     enhanceReveal(t.reveal, t.input, life);
     const help = line("cp-help", w["setup.tokenWhere"]);
-    if (token !== undefined) {
+    if (token?.command !== undefined) {
       help.replaceChildren(
         `${w["setup.tokenHelp"]} `,
         h("code", { class: "cp-mono" }, token.command),
@@ -358,6 +358,7 @@ function setupScreen(
             break;
           }
           isSpent = true;
+          sent = undefined;
         }
         f.report([{ field: showToken(f), message: w["setup.tokenWrong"] }]);
         return;

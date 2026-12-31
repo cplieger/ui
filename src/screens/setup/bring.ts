@@ -7,12 +7,15 @@
 
 import type { Send } from "../../core/call/call.js";
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
+import { announce } from "../../feedback/announce/announce.js";
 import { form, type FormOptions, type SaveAnswer } from "../../forms/draw/form.js";
 import type { Values } from "../../forms/draw/model.js";
+import { ask as askYes } from "../../overlays/ask/ask.js";
 import { calls, type Refusal } from "../backups/calls.js";
 import { kept } from "../backups/kept.js";
-import type { Run, Runs, State } from "../backups/wire.js";
-import { wishes } from "../backups/wish.js";
+import { askText, UNREADABLE } from "../backups/question.js";
+import type { Run, State } from "../backups/wire.js";
+import { wishes, type Ending } from "../backups/wish.js";
 import {
   countsText,
   endingText,
@@ -49,24 +52,34 @@ export interface Chosen {
   /** Such as "27 December, 02:00". */
   readonly title: string;
 }
-/** How a person begins, with the code that the server has taken. */
+/** How a person begins. `code` is one that the server has taken. */
 export type Begun =
   | { readonly how: "fresh"; readonly code: string }
-  | { readonly how: "back"; readonly code: string }
+  /** The data of a backup is back, with a code of its own. */
+  | { readonly how: "back" }
   | { readonly how: "settings"; readonly code: string; readonly of: Chosen };
 
 interface WayOptions {
   readonly app: string;
   /** Prints the code. */
   readonly command: string | undefined;
+  /** What the field of the code starts with. */
+  readonly first: string | undefined;
   readonly backups: SetupBackups;
+  /** Whether the accounts come from a backup by now. */
+  readonly isRestored: () => Promise<boolean>;
   readonly words: FirstStartWords;
   readonly signal: AbortSignal;
   readonly onBegun: (begun: Begun) => void;
 }
 
-/** How often it is asked whether something is done, in ms. */
+/** How often it is asked whether something is done, and after how long without
+ *  that the page says what a person can do, in ms. */
 const SOON_MS = 2000;
+const LONG_MS = 120_000;
+/** What every backup asks for in a new app, whose store is another one. */
+const OTHER_STORE = "other_store";
+
 /** Why access does not take the code of the setup. */
 const isWrong = ({ code, reason }: Refusal): boolean =>
   code === "auth_setup_refused" &&
@@ -77,22 +90,27 @@ const isOver = ({ code, reason }: Refusal): boolean =>
 
 /** Asks for the code and how to begin, and brings a backup back. */
 export function askWay(host: HTMLElement, options: WayOptions): void {
-  const { app, command, backups, words, signal: until, onBegun } = options;
+  const { app, command, first, backups, isRestored, words, signal: until, onBegun } = options;
   const { words: names = {} } = backups;
   const life = new AbortController();
   const signal = AbortSignal.any([until, life.signal]);
   let code = "";
-  let ask = calls(backups.send(""), signal);
+  let ask = calls(backups.send(code), signal);
   let state: State | undefined;
   let note: string | undefined;
   /** Counts what was shown, so that each begins anew. */
   let turn = 0;
+  /** How the restore that this tab has asked for ended. */
+  let ending: Ending | undefined;
+  /** Files of today that cannot be read. */
+  let lost: readonly string[] = [];
+  const store = kept(() => sessionStorage, "cp-setup-wish");
+  const mine = wishes({ bring: (...what) => ask.bring(...what) }, store, (how) => {
+    ending = how;
+  });
 
-  const withCode = (next: string): void => {
-    code = next;
-    ask = calls(backups.send(code), signal);
-  };
   const end = (begun: Begun): void => {
+    store.set(undefined);
     life.abort();
     release(host);
     host.replaceChildren();
@@ -126,7 +144,7 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
       host.querySelector<HTMLElement>("h1")?.focus();
     }
   };
-  const drawForm = (more: Omit<FormOptions, "signal">, data: Values = {}): Kid =>
+  const drawForm = (more: Omit<FormOptions, "signal">, data: Values): Kid =>
     h("div", {
       key: `form ${String(turn)}`,
       use: (box, own) => {
@@ -136,75 +154,88 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
       },
     });
 
-  const mine = wishes(
-    { bring: (...what) => ask.bring(...what) },
-    kept(() => sessionStorage, "cp-setup-wish"),
-    (ending) => {
-      if (ending.how === "done") {
-        end({ how: "back", code });
-      } else {
-        note = endingText(ending).text;
-        choose().catch(reportError);
-      }
-    },
-  );
-
-  /** Whether the server takes `typed`, and what it says of the backups then. */
-  const enter = async (typed: unknown): Promise<SaveAnswer | undefined> => {
-    withCode(String(typed).trim());
+  /** Reads how the backups stand. Gives why that was refused, or that no answer
+   *  came. */
+  const hear = async (): Promise<Refusal | "silent" | undefined> => {
     const reading = mine.begin();
     const came = await ask.state();
-    if (came.kind === "unknown") {
-      return { refused: [{ text: words.silent }] };
-    }
-    if (came.kind === "refused") {
-      const { refusal } = came;
-      if (isOver(refusal)) {
-        // What makes the account finds that out too, and leads to the sign-in.
-        end({ how: "fresh", code });
-        return undefined;
-      }
-      return {
-        refused: [
-          isWrong(refusal) ? { field: "code", text: words.wrongCode } : { text: whyNot(refusal) },
-        ],
-      };
-    }
-    state = came.value;
-    if (mine.now() !== undefined) {
+    if (came.kind === "done") {
+      state = came.value;
       mine.hear(state, reading);
-      if (mine.now() !== undefined) {
-        wait();
-      }
-    } else if (state.change?.ended !== undefined && state.change.refused === undefined) {
-      // Another window has brought one back, and nobody has an account yet.
-      end({ how: "back", code });
+      return undefined;
     }
-    return undefined;
+    return came.kind === "refused" ? came.refusal : "silent";
   };
-  const whyNot = (refusal: Refusal): string =>
-    refusal.code !== "auth_setup_refused"
-      ? refusalText(refusal)
-      : refusal.reason === "https_required"
+  const isUnderWay = (): boolean =>
+    mine.now() !== undefined || (state?.change !== undefined && state.change.ended === undefined);
+  /** Goes on with a restore that was asked for before. Whether there is one. */
+  const goOn = (): boolean => {
+    const last = ending;
+    ending = undefined;
+    if (last?.how === "done") {
+      end({ how: "back" });
+    } else if (last !== undefined) {
+      note = endingText(last).text;
+      if (last.how === "refused" && last.why === "today_unreadable" && last.file !== undefined) {
+        lost = [...lost, last.file];
+      }
+      choose().catch(reportError);
+    } else if (isUnderWay()) {
+      wait();
+    } else {
+      return false;
+    }
+    return true;
+  };
+
+  const whyNot = ({ code: why, reason, ...more }: Refusal): string =>
+    why !== "auth_setup_refused"
+      ? refusalText({ code: why, reason, ...more })
+      : reason === "https_required"
         ? words.needsHttps
         : words.tooMany;
-  const codeField = {
-    name: "code",
-    label: words.code,
-    kind: "text",
-    format: "code",
-    needed: true,
-    ...(command !== undefined && { note: `${words.codeFrom} ${command}` }),
-  } as const;
-
   const begin = (): void => {
+    const save = async ({ values }: { readonly values: Values }): Promise<SaveAnswer> => {
+      const now = turn;
+      code = typeof values["code"] === "string" ? values["code"].trim() : "";
+      ask = calls(backups.send(code), signal);
+      const why = await hear();
+      if (why === "silent") {
+        return { refused: [{ text: words.silent }] };
+      }
+      if (why !== undefined && !isOver(why)) {
+        const text = isWrong(why) ? words.wrongCode : whyNot(why);
+        return { refused: [{ text, ...(isWrong(why) && { field: "code" }) }] };
+      }
+      if (signal.aborted || now !== turn) {
+        return { saved: { data: values } };
+      }
+      if (why !== undefined) {
+        // What makes the account finds that out too, and leads to the sign-in.
+        end({ how: "fresh", code });
+      } else if (!goOn()) {
+        if (values["way"] === "backup") {
+          await choose();
+        } else {
+          end({ how: "fresh", code });
+        }
+      }
+      return { saved: { data: values } };
+    };
     show(
       words.title(app),
       drawForm(
         {
           name: words.title(app),
           fields: [
-            codeField,
+            {
+              name: "code",
+              label: words.code,
+              kind: "text",
+              format: "code",
+              needed: true,
+              ...(command !== undefined && { note: `${words.codeFrom} ${command}` }),
+            },
             {
               name: "way",
               label: words.way,
@@ -217,108 +248,137 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
             },
           ],
           submit: words.goOn,
-          save: async ({ values }) => {
-            const refused = await enter(values["code"]);
-            if (refused !== undefined || signal.aborted || mine.now() !== undefined) {
-              return refused ?? { saved: { data: values } };
-            }
-            if (values["way"] === "backup") {
-              await choose();
-            } else {
-              end({ how: "fresh", code });
-            }
-            return { saved: { data: values } };
-          },
+          save,
         },
-        { way: "fresh" },
+        { way: "fresh", ...(first !== undefined && code === "" && { code: first }) },
       ),
     );
   };
 
-  const factsOf = (run: Run, isWhole: boolean): readonly { label: string; value: string }[] => [
-    { label: words.made, value: [moment(run.made), whyText(run)].filter(Boolean).join(", ") },
-    { label: words.version, value: run.version },
-    ...(isWhole
-      ? [
-          { label: words.holds, value: countsText(run.counts, names) },
-          ...((run.without ?? []).length > 0
-            ? [{ label: words.lacksThen, value: named(names, run.without) }]
-            : []),
-          {
-            label: words.afterwards,
-            value: `${words.newCode}${command === undefined ? "" : ` ${command}`}`,
-          },
-        ]
-      : [{ label: words.afterwards, value: words.accountFirst }]),
-  ];
-
-  /** Lets a person choose a backup, out of those in the folder. */
-  const choose = async (): Promise<void> => {
-    const [folders, first] = await Promise.all([ask.folders(), ask.runs()]);
-    if (signal.aborted) {
-      return;
-    }
-    const places = folderChoices(folders.kind === "done" ? folders.value.folders : []);
-    let chosen = folders.kind === "done" ? (folders.value.chosen ?? "") : "";
-    const known = new Map<string, Run>();
-    const runIn = ({ run }: Values): Run | undefined =>
-      typeof run === "string" ? known.get(run) : undefined;
-    const take = ({ runs }: Runs): { value: string; text: string }[] => {
-      known.clear();
-      const good = runs.filter(({ refused }) => refused === undefined);
-      return good.map((run) => {
-        known.set(run.run, run);
-        const text = [moment(run.made), countsText(run.counts, names)].filter(Boolean).join(": ");
-        return { value: run.run, text };
-      });
-    };
-    let choices = first.kind === "done" ? take(first.value) : [];
-    if (choices.length === 0 && places.length < 2) {
-      const none =
-        first.kind === "refused"
-          ? refusalText(first.refusal)
-          : first.kind === "unknown"
-            ? words.silent
-            : first.value.runs.length > 0
-              ? words.noneFits(app)
-              : words.none;
-      show(
-        words.backup,
-        h("p", null, none),
-        backups.mount !== undefined &&
-          h("p", null, `${words.mount} `, h("code", { class: "cp-mono" }, backups.mount)),
-        h(
-          "div",
-          { class: "cp-cluster" },
-          h(
-            "button",
+  /** What a person reads before it comes back. */
+  const factsOf = (run: Run, isWhole: boolean): readonly { label: string; value: string }[] => {
+    const { without = [], missing = [] } = run;
+    const now = Object.entries(state?.counts ?? {}).filter(([, n]) => n > 0);
+    return [
+      { label: words.made, value: [moment(run.made), whyText(run)].filter(Boolean).join(", ") },
+      { label: words.version, value: run.version },
+      ...(isWhole
+        ? [
+            { label: words.holds, value: countsText(run.counts, names) },
             {
-              class: "cp-button",
-              type: "button",
-              "data-variant": "primary",
-              on: { click: () => void choose().catch(reportError) },
+              label: words.replaces,
+              value: [words.all, countsText(Object.fromEntries(now), names)]
+                .filter(Boolean)
+                .join(" "),
             },
-            words.again,
-          ),
-          back(),
-        ),
-      );
+            ...(missing.length > 0 ? [{ label: words.stays, value: named(names, missing) }] : []),
+            ...(without.length > 0
+              ? [{ label: words.lacksThen, value: named(names, without) }]
+              : []),
+            {
+              label: words.afterwards,
+              value: [words.newCode, command].filter(Boolean).join(" "),
+            },
+          ]
+        : [{ label: words.afterwards, value: words.accountFirst }]),
+    ];
+  };
+  const agree = (one: string): Promise<boolean> =>
+    askYes(
+      one.startsWith(UNREADABLE) ? words.unreadable(one.slice(UNREADABLE.length)) : askText(one),
+      { title: words.sure, confirmLabel: words.bring, tone: "danger", signal },
+    );
+  /** Asks for everything in `run`. Gives why nothing comes back. */
+  const bring = async (run: Run): Promise<string | undefined> => {
+    const agreed = new Set<string>([OTHER_STORE]);
+    const asks = [...(run.asks ?? []), ...lost.map((file) => UNREADABLE + file)];
+    for (;;) {
+      for (const one of asks.filter((other) => !agreed.has(other))) {
+        if (!(await agree(one))) {
+          return words.unchanged;
+        }
+        agreed.add(one);
+      }
+      const target = { run: run.run, files: run.files };
+      const sends = [...agreed].filter((one) => asks.includes(one));
+      // Its answer can get lost while the state already has it.
+      const beat = setInterval(() => {
+        hear().catch(reportError);
+      }, SOON_MS);
+      const refused = await mine
+        .ask(target, sends, moment(run.made), state?.change?.asked)
+        .finally(() => {
+          clearInterval(beat);
+        });
+      if (refused === undefined) {
+        return undefined;
+      }
+      if (refused.code !== "backup_not_agreed" || asks.includes(refused.reason)) {
+        return refusalText(refused);
+      }
+      asks.push(refused.reason);
+    }
+  };
+
+  /** Lets a person choose a backup, out of those in a folder. */
+  const choose = async (): Promise<void> => {
+    const known = new Map<string, Run>();
+    /** Why there is none to choose. */
+    let none: string | undefined;
+    const look = async (): Promise<void> => {
+      known.clear();
+      const came = await ask.runs();
+      if (came.kind !== "done") {
+        none = came.kind === "refused" ? refusalText(came.refusal) : words.silent;
+        return;
+      }
+      const { runs } = came.value;
+      for (const run of runs.filter(({ refused }) => refused === undefined)) {
+        known.set(run.run, run);
+      }
+      const mount = backups.mount === undefined ? "" : ` ${words.mount} ${backups.mount}`;
+      none =
+        known.size > 0
+          ? undefined
+          : runs.length > 0
+            ? words.noneFits(app)
+            : `${words.none}${mount}`;
+    };
+    const now = turn;
+    let looking = look();
+    const [folders] = await Promise.all([ask.folders(), looking]);
+    if (signal.aborted || now !== turn) {
       return;
     }
-    /** Those of another folder, which the backups go to from then on. */
+    const all = folders.kind === "done" ? folders.value : { folders: [], chosen: "" };
+    const places = folderChoices(all.folders);
+    let chosen = all.chosen ?? "";
+    /** Goes to another folder, for the backups to come as well. */
+    const move = async (folder: string): Promise<void> => {
+      const moved = await ask.move(folder);
+      if (moved.kind === "done") {
+        chosen = folder;
+        await look();
+      } else {
+        known.clear();
+        none = moved.kind === "refused" ? refusalText(moved.refusal) : words.silent;
+      }
+    };
     const read = async (by: Values): Promise<{ value: string; text: string }[]> => {
       const folder = folderOf(by["folder"]);
       if (by["folder"] !== undefined && folder !== chosen) {
-        const moved = await ask.move(folder);
-        if (moved.kind !== "done") {
-          throw new Error(moved.kind === "refused" ? refusalText(moved.refusal) : words.silent);
-        }
-        chosen = folder;
-        const came = await ask.runs();
-        choices = came.kind === "done" ? take(came.value) : [];
+        looking = move(folder);
       }
-      return choices;
+      await looking;
+      return [...known.values()].map((run) => ({
+        value: run.run,
+        text: [moment(run.made), countsText(run.counts, names)].filter(Boolean).join(": "),
+      }));
     };
+    const runIn = ({ run }: Values): Run | undefined =>
+      typeof run === "string" ? known.get(run) : undefined;
+    const gone = { refused: [{ field: "run", text: words.gone }] };
+    const [newest] = known.keys();
     show(
       words.backup,
       drawForm(
@@ -336,6 +396,7 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
                         label: words.folder,
                         kind: "choice",
                         needed: true,
+                        note: words.folderNote,
                         choices: places,
                       } as const,
                     ]
@@ -364,9 +425,9 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
               ],
               test: ({ values }) =>
                 Promise.resolve(
-                  runIn(values) !== undefined
-                    ? { answer: { run: values["run"], what: values["what"] ?? "all" } }
-                    : { refused: [{ field: "run", text: words.gone }] },
+                  runIn(values) === undefined
+                    ? gone
+                    : { answer: { run: values["run"], what: values["what"] ?? "all" } },
                 ),
             },
             {
@@ -379,31 +440,26 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
               },
             },
           ],
+          check: async () => {
+            await looking;
+            return none === undefined ? {} : { warnings: [{ text: none }] };
+          },
           submit: words.bring,
           save: async ({ values }) => {
             const run = runIn(values);
             if (run === undefined) {
-              return { refused: [{ field: "run", text: words.gone }] };
+              return gone;
             }
-            const agreed = run.asks ?? [];
-            const title = moment(run.made);
             if (values["what"] === "settings") {
-              end({ how: "settings", code, of: { run: run.run, agreed, title } });
+              const { run: name, asks: agreed = [], made } = run;
+              end({ how: "settings", code, of: { run: name, agreed, title: moment(made) } });
               return { saved: { data: values } };
             }
-            const { run: name, files } = run;
-            const refused = await mine.ask(
-              { run: name, files },
-              agreed,
-              title,
-              state?.change?.asked,
-            );
-            if (refused !== undefined) {
-              return { refused: [{ text: refusalText(refused) }] };
+            const why = await bring(run);
+            if (why !== undefined) {
+              return { refused: [{ text: why }] };
             }
-            if (mine.now() !== undefined) {
-              wait();
-            }
+            goOn();
             return { saved: { data: values } };
           },
         },
@@ -411,89 +467,131 @@ export function askWay(host: HTMLElement, options: WayOptions): void {
           ...(places.length > 1 && { folder: folderValue(chosen) }),
           ...(backups.signedIn !== undefined && { what: "all" }),
           // Another folder has other ones.
-          ...(places.length < 2 && choices[0] !== undefined && { run: choices[0].value }),
+          ...(places.length < 2 && newest !== undefined && { run: newest }),
         },
       ),
-      h("div", { key: "back" }, back()),
+      h(
+        "div",
+        { key: "back" },
+        h(
+          "button",
+          { class: "cp-button", type: "button", "data-variant": "quiet", on: { click: begin } },
+          words.back,
+        ),
+      ),
     );
   };
-  const back = (): Kid =>
-    h(
-      "button",
-      { class: "cp-button", type: "button", "data-variant": "quiet", on: { click: begin } },
-      words.back,
-    );
 
   /** Until the app has started again with the data of the backup. */
   const wait = (): void => {
-    show(words.backup, h("p", { role: "status" }, words.waits(mine.now()?.title ?? "")));
+    let says: Element | undefined;
+    const say = (text: string): void => {
+      if (says !== undefined && says.textContent !== text) {
+        says.textContent = text;
+        announce(text);
+      }
+    };
+    show(
+      words.backup,
+      h("p", {
+        key: `wait ${String(turn)}`,
+        use: (el) => {
+          says = el;
+        },
+      }),
+    );
+    say(words.waits);
     const now = turn;
+    const since = Date.now();
     const again = async (): Promise<void> => {
-      const reading = mine.begin();
-      const came = await ask.state();
+      const why = await hear();
       if (signal.aborted || now !== turn) {
         return;
       }
-      if (came.kind === "done") {
-        state = came.value;
-        mine.hear(state, reading);
-      } else if (came.kind === "refused" && isWrong(came.refusal)) {
-        // The data is another by now, and so is the code.
-        askAgain();
+      if (why === undefined && !isUnderWay()) {
+        if (!goOn()) {
+          // One that another window has asked for has ended.
+          await choose();
+        }
         return;
       }
-      if (now === turn) {
-        setTimeout(() => {
-          if (!signal.aborted && now === turn) {
-            again().catch(reportError);
-          }
-        }, SOON_MS);
+      if (typeof why === "object" && isOver(why)) {
+        end({ how: "fresh", code });
+        return;
       }
+      if (typeof why === "object" && isWrong(why)) {
+        // The data is another by now, and so is the code, or it was too old.
+        if (await isRestored()) {
+          end({ how: "back" });
+        } else {
+          note = words.wrongCode;
+          begin();
+        }
+        return;
+      }
+      if (Date.now() - since >= LONG_MS) {
+        say(words.waitsLong);
+      }
+      setTimeout(() => {
+        if (!signal.aborted && now === turn) {
+          again().catch(reportError);
+        }
+      }, SOON_MS);
     };
     again().catch(reportError);
-  };
-  const askAgain = (): void => {
-    show(
-      words.backup,
-      h("p", null, words.started(app)),
-      drawForm({
-        name: words.backup,
-        fields: [codeField],
-        submit: words.goOn,
-        save: async ({ values }) => (await enter(values["code"])) ?? { saved: { data: values } },
-      }),
-    );
   };
   begin();
 }
 
 /** Brings the settings of a backup back for whoever has just made the account.
- *  Gives what a person has to know of it. */
+ *  Gives what a person has to know of it, and whether it was refused, so that
+ *  they may ask once more. */
 export async function bringSettings(
   send: Send,
   { run, agreed, title }: Chosen,
   words: FirstStartWords,
   signal: AbortSignal,
-): Promise<string> {
+): Promise<{ readonly text: string; readonly isRefused?: true }> {
   const ask = calls(send, signal);
+  const unsure = { text: words.settingsUnsure(title) };
+  const refused = (why: string): { readonly text: string; readonly isRefused: true } => ({
+    text: `${words.settingsNot(title)} ${why}`.trim(),
+    isRefused: true,
+  });
   const begun = await ask.settings(run, agreed);
-  if (begun.kind !== "done") {
-    return `${words.settingsNot(title)} ${begun.kind === "refused" ? refusalText(begun.refusal) : words.silent}`;
+  if (begun.kind === "refused") {
+    return refused(refusalText(begun.refusal));
   }
-  while (!signal.aborted) {
-    const came = await ask.attempt(begun.value);
-    if (came.kind === "refused") {
-      return words.settingsUnsure(title);
-    }
-    if (came.kind === "done" && came.value.ended !== undefined) {
-      const { failed, isSaved } = came.value;
-      return failed === undefined || isSaved
-        ? words.settingsBack(title)
-        : failed === "unknown"
-          ? words.settingsUnsure(title)
-          : words.settingsNot(title);
+  let heardAt = Date.now();
+  while (!signal.aborted && Date.now() - heardAt < LONG_MS) {
+    if (begun.kind === "unknown") {
+      // It may go on all the same, and nothing is typed over it meanwhile.
+      const came = await ask.state();
+      if (came.kind === "done" && came.value.running === undefined) {
+        return unsure;
+      }
+    } else {
+      const came = await ask.attempt(begun.value);
+      if (came.kind === "refused") {
+        return unsure;
+      }
+      if (came.kind === "done") {
+        heardAt = Date.now();
+        const { ended, failed, isSaved } = came.value;
+        if (ended !== undefined) {
+          return failed === undefined
+            ? { text: words.settingsBack(title) }
+            : isSaved
+              ? { text: words.settingsLate(title) }
+              : failed === "unknown"
+                ? unsure
+                : refused(
+                    failed === "damaged" ? words.damaged : failed === "refused" ? words.tooNew : "",
+                  );
+        }
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, SOON_MS));
   }
-  return "";
+  return unsure;
 }

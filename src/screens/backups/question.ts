@@ -38,7 +38,8 @@ export interface AppFacts {
   readonly restartNote: string;
 }
 
-const UNREADABLE = "today_unreadable:";
+/** Before the name of a file of today that cannot be read. */
+export const UNREADABLE = "today_unreadable:";
 export const OTHER =
   "This backup is of another server that uses the same folder, or of data that is gone.";
 const ASKS: Readonly<Record<string, string>> = { other_store: OTHER };

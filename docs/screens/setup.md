@@ -53,7 +53,9 @@ firstStart(panel, {
       const answer = await fetch(`/api/backups/setup${path}`, {
         method,
         signal,
+        credentials: "omit",
         headers: {
+          "Wire-Version": WIRE_VERSION,
           "X-Auth-Setup-Token": code,
           ...(body !== undefined && { "Content-Type": "application/json" }),
         },
@@ -68,11 +70,12 @@ firstStart(panel, {
 });
 ```
 
-- **Everything** comes back before there is an account. The person sees what is in the backup, what is not, and that the app starts again and asks for a new code. After that code they make their account. Whoever takes an address that the backup knows gets what belonged to that person.
+- **Everything** comes back before there is an account. The person reads what is in the backup, what is not, what it replaces, and that the app starts again and asks for a new code. After the restart every window says that the backup is back, and asks for the owner. Whoever takes an address that the backup knows gets what belonged to that person.
 - **The settings only** come back right after the account is made, without passwords, and nothing starts again. The steps then ask for what is left. For it, give `signedIn`: the `send` of the page [Backups](backups.md). Leave it out in an app whose settings need its accounts.
-- A reload loses nothing: the tab knows what it has asked for, and another one finds the data back.
+- After a reload the tab knows what became of a backup it has asked for. The choice of the settings alone is made again after a reload, as long as there is no account.
+- When the app does not come back within two minutes, the page says what to do and goes on waiting.
 
-`send(code)` gives what sends a call of [storewire's `backups.setup.*`](https://github.com/cplieger/go/blob/dev/storewire/docs/backups.md#at-the-first-start) with this code and no other credential. `words` are those of the page Backups. `mount` stands on the page when the folder holds no backup.
+`send(code)` gives what sends a call of [storewire's `backups.setup.*`](https://github.com/cplieger/go/blob/dev/storewire/docs/backups.md#at-the-first-start) with this code and no other credential. `WIRE_VERSION` comes from your generated client. `words` are those of the page Backups. `mount` stands on the page when the folder holds no backup.
 
 An app that has found no backup asks for no code at home, and then the wizard says nothing of one.
 

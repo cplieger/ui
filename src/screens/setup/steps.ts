@@ -5,11 +5,13 @@
  * @module
  */
 
+import { takeFragmentToken } from "@cplieger/access";
 import type { ClientResult } from "@cplieger/reactive/fetch";
 
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
 import { instances } from "../../core/lifetime/lifetime.js";
 import { uid } from "../../core/tree/tree.js";
+import { announce } from "../../feedback/announce/announce.js";
 import { sentence } from "../../forms/draw/answered.js";
 import { section } from "../../forms/draw/section.js";
 import { guardLeaving, type Leaving } from "../../forms/form/leaving.js";
@@ -548,61 +550,138 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     return;
   }
   const { account, backups } = options;
+  const clear = (): void => {
+    release(host);
+    host.replaceChildren();
+  };
+  /** Shows `body` under the app's name, and says it. */
+  const say = (text: string | undefined, ...body: readonly Kid[]): void => {
+    clear();
+    draw(
+      host,
+      h(
+        "div",
+        { class: "cp-stack" },
+        h("h1", { tabindex: "-1" }, words.title(app)),
+        text !== undefined && h("p", null, text),
+        ...body,
+      ),
+    );
+    host.querySelector<HTMLElement>("h1")?.focus();
+    if (text !== undefined) {
+      announce(text);
+    }
+  };
+  // A code in the link leaves the address before anything is asked.
+  const linked = backups === undefined ? undefined : takeFragmentToken("token");
   const make = (begun?: Begun): void => {
     // Coming back to the page begins the account anew, until there is one.
     const making = new AbortController();
     let box = host;
-    if (begun !== undefined && begun.how !== "fresh") {
+    if (begun === undefined) {
+      clear();
+    } else {
       box = document.createElement("div");
-      const says = begun.how === "back" ? words.isBack : words.settingsNext(begun.of.title);
       const fill = (own: Element): void => {
         own.append(box);
       };
-      draw(host, h("div", { class: "cp-stack" }, h("p", null, says), h("div", { use: fill })));
+      const text =
+        begun.how === "back"
+          ? words.isBack
+          : begun.how === "settings"
+            ? words.settingsNext(begun.of.title)
+            : undefined;
+      say(text, h("div", { use: fill }));
     }
     mountSetup(box, {
       ...account,
       app,
-      ...(begun !== undefined && { token: { command: "", ...account.token, known: begun.code } }),
+      ...(begun !== undefined && { heading: false }),
+      token: {
+        ...(linked !== undefined && { value: linked }),
+        ...account.token,
+        ...(begun !== undefined && begun.how !== "back" && { known: begun.code }),
+      },
       signal: AbortSignal.any([signal, making.signal]),
       onDone: () => {
         making.abort();
-        release(host);
-        host.replaceChildren();
         after(begun).catch(reportError);
       },
     });
   };
   /** The settings of a backup come back before the steps ask for what is left. */
   const after = async (begun: Begun | undefined): Promise<void> => {
-    if (begun?.how === "settings" && backups?.signedIn !== undefined) {
-      draw(
-        host,
-        h(
-          "div",
-          { class: "cp-stack" },
-          h("h1", { tabindex: "-1" }, words.title(app)),
-          h("p", { role: "status" }, words.settingsWait(begun.of.title)),
-        ),
-      );
-      host.querySelector<HTMLElement>("h1")?.focus();
-      news = await bringSettings(backups.signedIn, begun.of, words, signal);
-      release(host);
+    const send = backups?.signedIn;
+    let isAsked = begun?.how === "settings" && send !== undefined;
+    while (begun?.how === "settings" && send !== undefined && isAsked && !signal.aborted) {
+      say(words.settingsWait(begun.of.title));
+      const came = await bringSettings(send, begun.of, words, signal);
+      news = came.text;
+      isAsked = came.isRefused === true && (await askAgain(came.text));
+      if (came.isRefused === true && !isAsked) {
+        news = undefined;
+      }
     }
     if (!signal.aborted) {
+      clear();
       begin(true);
     }
   };
+  /** Whether a person wants to try it once more. */
+  const askAgain = (text: string): Promise<boolean> =>
+    new Promise((over) => {
+      const way = (label: string, is: boolean, more: object = {}): Kid =>
+        button(
+          label,
+          label,
+          () => {
+            over(is);
+          },
+          more,
+        );
+      say(
+        text,
+        h(
+          "div",
+          { class: "cp-cluster" },
+          way(words.again, true, { "data-variant": "primary" }),
+          way(words.without, false),
+        ),
+      );
+    });
   const enter = async (from: SetupBackups): Promise<void> => {
     const state = await account.client.state();
     if (signal.aborted) {
       return;
     }
-    if (state.ok && state.data.setup_token_required) {
-      const command = account.token?.command;
-      askWay(host, { app, command, backups: from, words, signal, onBegun: make });
-    } else {
+    if (!state.ok) {
+      failed = {
+        text: words.silent,
+        run: () => {
+          enter(from).catch(reportError);
+        },
+      };
+      render();
+      return;
+    }
+    failed = undefined;
+    const { secure, setup_token_required: isAsked } = state.data;
+    if (!secure || !isAsked) {
       make();
+    } else if (isRestored(state)) {
+      make({ how: "back" });
+    } else {
+      clear();
+      askWay(host, {
+        app,
+        command: account.token?.command,
+        first: account.token?.value ?? linked,
+        backups: from,
+        isRestored: async () => isRestored(await account.client.state()),
+        words,
+        signal,
+        onBegun: make,
+      });
     }
   };
   if (backups === undefined) {
@@ -611,3 +690,9 @@ export function firstStart(host: HTMLElement, options: FirstStartOptions): void 
     enter(backups).catch(reportError);
   }
 }
+
+/** Whether the accounts come from a backup, and nobody has set the app up
+ *  since. */
+const isRestored = (
+  state: Awaited<ReturnType<NonNullable<FirstStartOptions["account"]>["client"]["state"]>>,
+): boolean => state.ok && (state.data as { readonly restored?: boolean }).restored === true;
