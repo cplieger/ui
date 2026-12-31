@@ -76,7 +76,7 @@ async function notFound(c: LinkContext, r: AuthErr): Promise<void> {
 /** Shows a refusal of a write on the pending identity, or of the confirm's
  *  start. */
 async function refused(c: LinkContext, r: AuthErr | null): Promise<void> {
-  const { x, provider } = c;
+  const { x } = c;
   const code = r === null ? undefined : authCode(r);
   const reason = r === null ? undefined : authReason(r);
   if (r !== null && code === "not_found") {
@@ -87,22 +87,16 @@ async function refused(c: LinkContext, r: AuthErr | null): Promise<void> {
   } else if (code === "auth_forbidden" && reason === "not_admitted") {
     // access cleared the pending identity, so the attempt ends.
     c.reload({ tone: "danger", text: x.w["auth_forbidden.not_admitted"] });
-  } else if (code === "auth_second_factor_required") {
-    // access keeps the identity pending, so a confirm whose provider
-    // sign-in reports a second factor lets the next submit through. With no
-    // reason the rule was turned on while the submit ran.
-    const why = reason === "oidc_assurance" ? "link.noSecondFactor" : "link.secondFactorApplied";
-    x.say({ tone: "warning", text: x.w[why](provider) }, confirmButton(c, false));
   } else {
     x.refused(r);
   }
 }
 
-const confirmButton = (c: LinkContext, primary: boolean): HTMLButtonElement =>
+const confirmButton = (c: LinkContext): HTMLButtonElement =>
   providerButton(c.x, {
     text: c.x.w["link.confirm"](c.provider),
     busy: c.x.w["link.confirmBusy"],
-    primary,
+    primary: true,
     name: "auth.pending_confirm",
     start: () => confirmPendingLink(c.x.client, c.attempt),
     refused: (r) => void refused(c, r),
@@ -129,7 +123,7 @@ async function confirmPending(c: LinkContext): Promise<void> {
  *  answer `confirm_required`, so the provider confirms it first. */
 export function confirmFirst(c: LinkContext): HTMLElement {
   const root = h("div", { class: "cp-stack" });
-  root.append(line("cp-help", c.x.w["link.confirmLine"](c.provider)), confirmButton(c, true));
+  root.append(line("cp-help", c.x.w["link.confirmLine"](c.provider)), confirmButton(c));
   return root;
 }
 

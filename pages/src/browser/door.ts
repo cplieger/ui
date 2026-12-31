@@ -41,7 +41,7 @@ import type { PlainSend } from "./plain.ts";
 import type { Answer } from "./calls.ts";
 import { gateOf } from "./gate.ts";
 import { keepOnlyFor } from "./kept.ts";
-import { naming } from "./naming.ts";
+import { watching } from "./naming.ts";
 
 export interface Door {
   /** The codes that say that nobody is signed in any more. */
@@ -145,7 +145,7 @@ export function doorOf(path: string) {
   const client = createAuthClient({
     prefix: path,
     oidcPrefix: `${path}/oidc`,
-    fetch: naming(createFetch({ redirect: "error" }), () => own),
+    fetch: watching(createFetch({ redirect: "error" }), () => own),
     trustedDevice: trusted.is,
   });
   return (behind: Behind): Door => (own = door(client, trusted, behind));

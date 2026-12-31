@@ -28,7 +28,7 @@ import type { Door } from "./door.ts";
 import { keepOnlyFor, keptUnder } from "./kept.ts";
 import type { Where } from "./lists.ts";
 import { missingOf } from "./missing.ts";
-import { naming } from "./naming.ts";
+import { watching } from "./naming.ts";
 import type { Endpoint } from "./send.ts";
 
 type ShowLists = Pick<LiveLists, "show">;
@@ -224,7 +224,7 @@ function guardOf(
     createAuthClient({
       prefix: accounts,
       oidcPrefix: `${accounts}/oidc`,
-      fetch: naming(createFetch({ redirect: "error" }), () => ({
+      fetch: watching(createFetch({ redirect: "error" }), () => ({
         account: () => there?.account,
         other: () => {
           door

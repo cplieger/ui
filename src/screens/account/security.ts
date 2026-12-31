@@ -190,7 +190,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
       }
       const [state, me, keys] = await Promise.all([
         read(() => client.state()),
-        read(() => client.me()),
+        read(() => x.me()),
         readPasskeys(),
       ]);
       return state.ok && me.ok && keys.ok
@@ -244,7 +244,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
       (): Promise<First> =>
         Promise.all([
           read(() => client.state()),
-          read(() => client.me()),
+          read(() => x.me()),
           has("keys") || has("security-log")
             ? read(() => client.rights())
             : { ok: true as const, data: [] },
@@ -377,7 +377,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
       });
     }
     if (typeof again === "object") {
-      reopen(region, again, me.user.id, notices, w, life, () => client.me());
+      reopen(region, again, me.user.id, notices, x);
     }
   };
 

@@ -47,7 +47,10 @@ import { endsSession, leaver, type SignedOutOptions } from "./signed-in.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 /** The calls the log makes. */
-type LogClient = Pick<AuthClient, "adminSecurityLog" | "adminUsers" | "rights">;
+type LogClient = Pick<
+  AuthClient,
+  "adminKeys" | "adminSecurityLog" | "adminUsers" | "keys" | "rights"
+>;
 type LogQuery = NonNullable<Parameters<AuthClient["adminSecurityLog"]>[0]>;
 
 /** The app's words for a kind, its own (`<app>.<name>`) or one of
@@ -62,7 +65,8 @@ export interface LogOptions {
    *  finite throws a `RangeError` at mount. */
   readonly limit?: number;
   /**
-   * Writes the view into the address: `order=oldest`, `kind`, `user`, and
+   * Writes the view into the address: `order=oldest`, `kind`, `user`,
+   * `by_key`, and
    * `before` or `after` a `seq`. `replace` is true when the view corrects
    * an address: one that named no page, or a newest-first `after` that
    * reached the newest end, which is the first page. Default:
@@ -118,7 +122,7 @@ export interface LogCtx {
   readonly forbidden?: () => void;
 }
 
-const KEYS = ["order", "kind", "user", "before", "after"] as const;
+const KEYS = ["order", "kind", "user", "by_key", "before", "after"] as const;
 
 /** A page of the log as drawn. */
 interface Page {
@@ -138,6 +142,8 @@ interface View {
   readonly order: "newest" | "oldest";
   readonly kind?: string;
   readonly user?: number;
+  /** Only what this API key did. */
+  readonly key?: number;
   readonly before?: number;
   readonly after?: number;
 }
@@ -148,6 +154,7 @@ const SESSION_KINDS: readonly EventKind[] = [
   "signed_in",
   "stepped_up",
   "session_revoked",
+  "browser_forgotten",
   "second_factor_failed",
   "temporary_password_used",
   "oidc_not_admitted",
@@ -177,12 +184,14 @@ function viewOf(search: string, fixedUser: boolean): View {
   const p = new URLSearchParams(search);
   const kind = p.get("kind");
   const user = fixedUser ? undefined : seqOf(p.get("user"));
+  const key = seqOf(p.get("by_key"));
   const before = seqOf(p.get("before"));
   const after = before === undefined ? seqOf(p.get("after")) : undefined;
   return {
     order: p.get("order") === "oldest" ? "oldest" : "newest",
     ...(kind !== null && kind.length <= 64 && KIND.test(kind) ? { kind } : {}),
     ...(user === undefined ? {} : { user }),
+    ...(key === undefined ? {} : { key }),
     ...(before === undefined ? {} : { before }),
     ...(after === undefined ? {} : { after }),
   };
@@ -198,6 +207,9 @@ function paramsOf(v: View): URLSearchParams {
   }
   if (v.user !== undefined) {
     p.set("user", String(v.user));
+  }
+  if (v.key !== undefined) {
+    p.set("by_key", String(v.key));
   }
   if (v.before !== undefined) {
     p.set("before", String(v.before));
@@ -234,6 +246,7 @@ const first = (v: View): View => ({
   order: v.order,
   ...(v.kind === undefined ? {} : { kind: v.kind }),
   ...(v.user === undefined ? {} : { user: v.user }),
+  ...(v.key === undefined ? {} : { key: v.key }),
 });
 
 /** Fills `region` with the security log under its own heading. */
@@ -315,8 +328,10 @@ export function drawLog(
   const people = new Map<number, string>();
   let label = rightLabel(ctx.rights ?? []);
 
-  const nameOf = (id: number): string =>
-    id === ctx.viewer ? w["log.you"] : (people.get(id) ?? w["log.person"](id));
+  /** `username` is what they were called at the entry, all that is left of
+   *  somebody deleted since. */
+  const nameOf = (id: number, username: string | undefined): string =>
+    id === ctx.viewer ? w["log.you"] : (people.get(id) ?? username ?? w["log.person"](id));
 
   const kindWords = (e: LogEntryView): string | undefined => {
     if (Object.hasOwn(kinds, e.kind)) {
@@ -376,6 +391,22 @@ export function drawLog(
   );
   const personField = selectBox(w["log.filterPerson"], personSelect);
 
+  const keySelect = h("select", { class: "cp-input" });
+  keySelect.id = accountId("log-key");
+  keySelect.addEventListener(
+    "change",
+    () => {
+      const { key: _, ...rest } = first(view);
+      const key = seqOf(keySelect.value);
+      void go(key === undefined ? rest : { ...rest, key });
+    },
+    ctx.life,
+  );
+  keySelect.append(new Option(w["log.anyKey"], ""));
+  const keyField = selectBox(w["log.filterKey"], keySelect);
+  /** The API keys there are have been read. */
+  let isKeysRead = false;
+
   const order = h("div", { class: "cp-segmented" });
   order.setAttribute("role", "radiogroup");
   order.setAttribute("aria-label", w["log.order"]);
@@ -410,6 +441,16 @@ export function drawLog(
       kindSelect.value = view.kind ?? "";
     }
     personSelect.value = view.user === undefined ? "" : String(view.user);
+    const key = view.key === undefined ? "" : String(view.key);
+    keySelect.value = key;
+    if (key !== "" && keySelect.value !== key) {
+      // An API key that is revoked since did what it did all the same.
+      keySelect.append(
+        new Option(w[isKeysRead ? "keys.revokedParent" : "users.keyName"](Number(key)), key),
+      );
+      keySelect.value = key;
+      order.before(keyField);
+    }
     for (const r of radios) {
       r.checked = r.value === view.order;
     }
@@ -422,15 +463,29 @@ export function drawLog(
         Promise.all([
           fixed || ctx.single === true ? undefined : read(() => client.adminUsers()),
           ctx.rights === undefined ? read(() => client.rights()) : undefined,
+          fixed
+            ? undefined
+            : read(() => (ctx.single === true ? client.keys() : client.adminKeys())),
         ]),
       signal,
     );
     if (names === ENDED || ended()) {
       return;
     }
-    const [got, rights] = names;
+    const [got, rights, keys] = names;
     if (rights?.ok === true) {
       label = rightLabel(rights.data);
+    }
+    isKeysRead = keys?.ok === true;
+    if (keys?.ok === true && (keys.data.length > 0 || view.key !== undefined)) {
+      keySelect.replaceChildren(
+        new Option(w["log.anyKey"], ""),
+        ...keys.data
+          .map((k) => new Option(w["log.keyOf"](k.label, k.username), String(k.id)))
+          .sort((a, b) => a.text.localeCompare(b.text)),
+      );
+      order.before(keyField);
+      syncFilters();
     }
     if (got?.ok !== true) {
       return;
@@ -446,7 +501,7 @@ export function drawLog(
       personSelect.append(new Option(name, String(id)));
     }
     if (people.size > 0) {
-      order.before(personField);
+      (keyField.isConnected ? keyField : order).before(personField);
       syncFilters();
     }
   };
@@ -457,12 +512,13 @@ export function drawLog(
     read(() =>
       client.adminSecurityLog({
         limit: limit + 1,
-        ...(v.kind === undefined ? {} : { kinds: [v.kind] }),
+        ...(v.kind === undefined ? {} : { kind: [v.kind] }),
         ...(ctx.user === undefined
           ? v.user === undefined
             ? {}
             : { user: v.user }
           : { user: ctx.user }),
+        ...(v.key === undefined ? {} : { actorKey: v.key }),
         ...extra,
       }),
     );
@@ -476,22 +532,25 @@ export function drawLog(
    *  which the size limit's pruning or a bound past the newest may empty. A
    *  read past the end, or a newest-first page at the newest end, is
    *  answered by reading the first page, so its rows, `past` and `future`
-   *  come from that read; the address is corrected while `v` is the view. */
+   *  come from that read; the address is corrected while `v` is the view.
+   *  The view's own bounds are left out of its page, and access's are part
+   *  of it. */
   const pageOf = async (v: View): Promise<Got<Page>> => {
+    // Nothing is before the first entry, and access refuses a bound of 0.
+    if (v.before === 1) {
+      return firstPage(v);
+    }
     const ascending = v.after !== undefined || (v.before === undefined && v.order === "oldest");
     // Both probes go once access's log read answers its cursors (its List
-    // shape). access reads a 0 bound as none, and a `before=1` page is
-    // empty, so it reads the first page anyway.
+    // shape).
     const [got, older, newer] = await Promise.all([
       query(v, {
-        ...(ascending ? { oldestFirst: true } : {}),
-        ...(v.before === undefined ? {} : { before: v.before }),
-        ...(v.after === undefined ? {} : { after: v.after }),
+        ...(ascending ? { sort: "seq" } : {}),
+        ...(v.before === undefined ? {} : { seqTo: v.before - 1 }),
+        ...(v.after === undefined ? {} : { seqFrom: v.after + 1 }),
       }),
-      v.after === undefined ? undefined : query(v, { before: v.after + 1, limit: 1 }),
-      v.before === undefined || v.before < 2
-        ? undefined
-        : query(v, { after: v.before - 1, limit: 1 }),
+      v.after === undefined ? undefined : query(v, { seqTo: v.after, limit: 1 }),
+      v.before === undefined ? undefined : query(v, { seqFrom: v.before, limit: 1 }),
       namesRead,
     ]);
     if (!got.ok) {
@@ -509,17 +568,7 @@ export function drawLog(
       v.order === "newest" &&
       ((v.after !== undefined && !more) || newer?.data.entries.length === 0);
     if (newestEnd || (page.length === 0 && (v.before !== undefined || v.after !== undefined))) {
-      if (ended()) {
-        return unsent("not_run");
-      }
-      const at = first(v);
-      if (view === v) {
-        view = at;
-        syncFilters();
-        onQuery(paramsOf(at), true);
-      }
-      // The host's onQuery can end the screen.
-      return ended() ? unsent("not_run") : pageOf(at);
+      return firstPage(v);
     }
     const shown = ordered(page, ascending ? "oldest" : "newest").slice(0, limit);
     return {
@@ -533,6 +582,21 @@ export function drawLog(
         arrived: 0,
       },
     };
+  };
+
+  /** `v`'s first page, for a bound that names none. */
+  const firstPage = async (v: View): Promise<Got<Page>> => {
+    if (ended()) {
+      return unsent("not_run");
+    }
+    const at = first(v);
+    if (view === v) {
+      view = at;
+      syncFilters();
+      onQuery(paramsOf(at), true);
+    }
+    // The host's onQuery can end the screen.
+    return ended() ? unsent("not_run") : pageOf(at);
   };
 
   /** `p` read again; `p` itself when nothing it shows changed. `arrived`
@@ -673,7 +737,7 @@ export function drawLog(
         cell(what ?? asSent(e)),
       );
       if (!fixed) {
-        const about = cell(e.user_id === undefined ? "" : nameOf(e.user_id));
+        const about = cell(e.user_id === undefined ? "" : nameOf(e.user_id, e.username));
         about.dataset["priority"] = "mid";
         tr.append(about);
       }
@@ -699,9 +763,12 @@ export function drawLog(
     }
     // A sign-in's entries name the browser of the session it made, and no
     // person: that is the account the entry is about.
-    const person = a.user_id ?? ((a.user_agent ?? "") === "" ? undefined : e.user_id);
+    const [person, username] =
+      a.user_id === undefined
+        ? [(a.user_agent ?? "") === "" ? undefined : e.user_id, e.username]
+        : [a.user_id, a.username];
     if (person !== undefined) {
-      const name = nameOf(person);
+      const name = nameOf(person, username);
       const named = (a.label ?? "") !== "" || (a.user_agent ?? "") !== "";
       return cell(named ? cellStack(name, deviceName(a, w)) : name);
     }
@@ -769,7 +836,7 @@ export function drawLog(
 
   const empty = (v: View): HTMLElement => {
     const box = h("div", { class: "cp-empty" });
-    const filtered = v.kind !== undefined || v.user !== undefined;
+    const filtered = v.kind !== undefined || v.user !== undefined || v.key !== undefined;
     box.append(glyph("history"), h("p", {}, w[filtered ? "log.emptyFiltered" : "log.empty"]));
     if (filtered) {
       box.append(button(w["log.clear"], cleared));

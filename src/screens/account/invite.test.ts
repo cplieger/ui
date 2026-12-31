@@ -47,7 +47,6 @@ afterEach(() => {
 const EVERY: StateResponse = {
   ...noSSO(everyMethod),
   setup_required: false,
-  password_login: true,
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
@@ -164,7 +163,6 @@ describe("mountInvite: the panel", () => {
     const offered = {
       ...noSSO(everyMethod),
       setup_required: false,
-      password_login: true,
       passkeys: true,
       secure: true,
       oidc_provider: "Okta",
@@ -175,8 +173,8 @@ describe("mountInvite: the panel", () => {
   });
 
   it("says the invite cannot be accepted when no way in is on", async () => {
-    const fake = new Fake().answer("state", ok({ ...noSSO(EVERY), password_login: false }));
-    const { panel } = mount(fake);
+    const fake = new Fake().answer("state", ok(noSSO(EVERY)));
+    const { panel } = mount(fake, { parts: ["passkeys", "single-sign-on"] });
     await drawn(panel);
     expect(panel.querySelector("form")).toBeNull();
     expect(panel.textContent).toContain(
@@ -477,21 +475,6 @@ describe("mountInvite: single sign-on", () => {
     await vi.waitFor(() => {
       expect(noticeOf(panel)?.textContent).toBe(
         "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
-      );
-    });
-  });
-
-  it("says single sign-on is held off when the start answers oidc_multi_factor_unset", async () => {
-    const fake = new Fake().answer(
-      "inviteAcceptOIDC",
-      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
-    );
-    const { panel } = mount(fake);
-    await drawn(panel);
-    await userEvent.click(button(panel, "Accept with Authelia"));
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe(
-        "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
       );
     });
   });

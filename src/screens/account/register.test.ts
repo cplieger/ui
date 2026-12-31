@@ -39,7 +39,6 @@ afterEach(() => {
 const OPEN: StateResponse = {
   ...noSSO(everyMethod),
   setup_required: false,
-  password_login: true,
   passkeys: true,
   secure: true,
   registration: "open",
@@ -160,8 +159,10 @@ describe("mountRegister: each registration mode", () => {
     expect(fake.named("registerPassword")).toEqual([]);
   });
 
-  it("offers the passkey alone, as the primary way, when password sign-in is off", async () => {
-    const { panel } = mount(new Fake().always("state", ok({ ...OPEN, password_login: false })));
+  it("offers the passkey alone, as the primary way, when the host mounts no password", async () => {
+    const { panel } = mount(new Fake().always("state", ok(OPEN)), {
+      parts: ["passkeys"],
+    });
     await drawn(panel);
     expect(input(panel, "password")).toBeNull();
     expect(button(panel, "Create with a passkey")?.dataset["variant"]).toBe("primary");
@@ -169,10 +170,8 @@ describe("mountRegister: each registration mode", () => {
 
   it("says this page cannot create an account when it has no way to offer", async () => {
     const { panel } = mount(
-      new Fake().always(
-        "state",
-        ok({ ...OPEN, password_login: false, passkeys: false, passkey_login: false }),
-      ),
+      new Fake().always("state", ok({ ...OPEN, passkeys: false, passkey_login: false })),
+      { parts: ["passkeys"] },
     );
     await drawn(panel);
     expect(emptyOf(panel)).toContain("This page cannot create an account. Ask an administrator.");
@@ -182,10 +181,8 @@ describe("mountRegister: each registration mode", () => {
   it("says that a passkey needs the app's name when it was the one way and the page is at an IP address", async () => {
     newPage("192.168.1.20");
     const { panel } = mount(
-      new Fake().always(
-        "state",
-        ok({ ...OPEN, password_login: false, passkeys: false, passkey_login: false }),
-      ),
+      new Fake().always("state", ok({ ...OPEN, passkeys: false, passkey_login: false })),
+      { parts: ["passkeys"] },
     );
     await drawn(panel);
     expect(emptyOf(panel)).toContain(

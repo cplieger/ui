@@ -21,7 +21,9 @@ import {
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { h } from "../../core/tree/tree.js";
 import { clock, genericSignedIn, needsSecure, retryAfter, unsent, type Said } from "./answer.js";
+import { plainButton } from "./dom.js";
 import { holding, resumed, returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
@@ -31,12 +33,13 @@ import {
   opens,
   partsOf,
   retryButton,
+  slot,
   writer,
   type AccountPart,
   type ScreenOptions,
   type Slot,
 } from "./screen.js";
-import { stepUp, type StepUpAnswer } from "./step-up.js";
+import { meOf, stepUp, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 /** Why a screen ended its session: it expired, its cookie came from two
@@ -118,8 +121,11 @@ export interface SignedInScreen {
   /** Ends the screen, leaving only "This app needs HTTPS". */
   readonly plain: () => void;
   /** Ends the screen when `r` says it cannot go on, for want of HTTPS or of
-   *  a session; true when it did. */
+   *  a session, or since somebody else is signed in; true when it did. */
   readonly over: (r: AuthErr | undefined) => boolean;
+  /** Reads who is signed in. The first one named is the person of this
+   *  screen, and with anybody else there it answers `account_mismatch`. */
+  me(): Promise<Settled<MeResponse>>;
   /** Runs a write through the host's runner under `name`, and asks for no
    *  recent sign-in. */
   attempt<T>(name: AccountAction, work: () => Promise<Settled<T>>): Promise<Settled<T>>;
@@ -187,12 +193,43 @@ export function signedInScreen(
     region.removeAttribute("aria-busy");
     region.replaceChildren(needsHttps(screen.state?.https_origin, app, w));
   };
+  const another = (): void => {
+    plainEnd.end();
+    region.removeAttribute("aria-busy");
+    const notices = slot(h("div"));
+    notices.root.dataset["part"] = "notice";
+    region.replaceChildren(notices.root);
+    const reload = plainButton(w["generic.reload"]);
+    reload.dataset["cpAction"] = "reload";
+    reload.addEventListener("click", () => {
+      opens(options)(location.pathname + location.search);
+    });
+    notices.show("danger", w.account_mismatch, reload);
+  };
   const over = (r: AuthErr | undefined): boolean => {
     if (r !== undefined && needsSecure(r)) {
       plain();
       return true;
     }
+    if (r?.code === "account_mismatch") {
+      another();
+      return true;
+    }
     return r !== undefined && endsSession(r, leave);
+  };
+  let person: number | undefined;
+  const me = async (): Promise<Settled<MeResponse>> => {
+    // Only the first may make the page's writes this person's: a form that
+    // was open before would else be sent for whoever came since.
+    const now = await (person === undefined ? client.me() : meOf(client));
+    if (!now.ok) {
+      return now;
+    }
+    if (now.data === undefined) {
+      return unsent("bad_response");
+    }
+    person ??= now.data.user.id;
+    return now.data.user.id === person ? { ...now, data: now.data } : unsent("account_mismatch");
   };
   const shared = (r: AuthErr): Said => {
     const seconds = authCode(r) === "rate_limited" ? retryAfter(r) : undefined;
@@ -220,6 +257,7 @@ export function signedInScreen(
     leave,
     plain,
     over,
+    me,
     attempt,
     write: (name, reason, work, action) => {
       const resume =

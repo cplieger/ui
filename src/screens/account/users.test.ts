@@ -78,7 +78,6 @@ const ROBIN: UserView = {
 const STATE: StateResponse = {
   ...noSSO(everyMethod),
   setup_required: false,
-  password_login: true,
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
@@ -649,7 +648,7 @@ describe("mountUsers", () => {
     await userEvent.click(button(region, "Continue: Delete"));
     await dialogOf("Delete alice?");
     await new Promise((done) => setTimeout(done, 50));
-    expect(fake.named("adminDeleteUser")).toHaveLength(0);
+    expect(fake.named("adminDeleteUsers")).toHaveLength(0);
   });
 
   // access sends a step-up's failure back to the page it began on.
@@ -1157,8 +1156,18 @@ const NIGHTLY: KeyView = {
   username: "mika",
   parent_key_id: 12,
 };
-const BOT: UserView = { ...ALICE_USER, id: 5, username: "bot", key_lineage: [12, 14] };
-const KAI: UserView = { ...ALICE_USER, id: 6, username: "kai", key_lineage: [9] };
+const BOT: UserView = {
+  ...ALICE_USER,
+  id: 5,
+  username: "bot",
+  made_by: [{ user: 1 }, { key: 12 }, { key: 14 }],
+};
+const KAI: UserView = {
+  ...ALICE_USER,
+  id: 6,
+  username: "kai",
+  made_by: [{ user: 8 }, { key: 9 }],
+};
 const FROM_ADMIN: TokenView = {
   id: "i1",
   purpose: "invite",
@@ -1188,16 +1197,22 @@ const section = (region: HTMLElement, part: string): Promise<HTMLElement> =>
     return s!;
   });
 
-describe("mountUsers, who a key reached", () => {
-  it("shows each person's key path root first, a gone key by its id", async () => {
+describe("mountUsers, who added whom", () => {
+  it("shows the way each person came, its first step first, and who or what is gone by its number", async () => {
     const { region } = mount(reached());
     const bot = await rowOf(region, "bot");
     const crumbs = bot.querySelector("nav.cp-crumbs")!;
-    expect(crumbs.getAttribute("aria-label")).toBe("API keys that last acted on bot");
+    expect(crumbs.getAttribute("aria-label")).toBe("Who added bot");
+    expect([...crumbs.children].map((c) => c.textContent)).toEqual(["mika", "ci", "nightly"]);
     expect([...crumbs.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["ci", "nightly"]);
     expect(crumbs.querySelector("a")?.getAttribute("href")).toMatch(/[?&]key=12$/);
     const kai = await rowOf(region, "kai");
-    expect(kai.querySelector("nav.cp-crumbs a")?.textContent).toBe("revoked API key 9");
+    expect([...kai.querySelector("nav.cp-crumbs")!.children].map((c) => c.textContent)).toEqual([
+      "deleted person 8",
+      "revoked API key 9",
+    ]);
+    const heads = [...region.querySelectorAll("[data-part='users'] thead th")];
+    expect(heads.map((th) => th.textContent)).toContain("Added by");
   });
 
   it("names each key's owner from the username the every-account list carries", async () => {
@@ -1255,10 +1270,31 @@ describe("mountUsers, who a key reached", () => {
     expect(bot.querySelector("nav.cp-crumbs a")?.textContent).toBe("deploy");
   });
 
+  it("names a person and an API key that are gone by what they were called", async () => {
+    const LEO: UserView = {
+      ...ALICE_USER,
+      id: 7,
+      username: "leo",
+      made_by: [
+        { user: 8, name: "nina" },
+        { key: 9, name: "deploy" },
+        { user: 1, name: "an older name" },
+      ],
+    };
+    const fake = reached().always("adminUsers", ok([ME, LEO]));
+    const { region } = mount(fake);
+    const leo = await rowOf(region, "leo");
+    await vi.waitFor(() => {
+      expect(
+        [...leo.querySelectorAll("nav.cp-crumbs > *")].map((step) => step.textContent),
+      ).toEqual(["nina (deleted)", "deploy (revoked)", ME.username]);
+    });
+  });
+
   it("names a new key once the keys table's read answers after the whole read", async () => {
     const late = Promise.withResolvers<unknown>();
     const NEW: KeyView = { ...BACKUP, id: 99, label: "agent", username: "mika" };
-    const LEO: UserView = { ...ALICE_USER, id: 7, username: "leo", key_lineage: [99] };
+    const LEO: UserView = { ...ALICE_USER, id: 7, username: "leo", made_by: [{ key: 99 }] };
     const fake = reached();
     const { region, screen } = mount(fake);
     const keys = await section(region, "admin-keys");
@@ -1377,19 +1413,19 @@ describe("mountUsers, who a key reached", () => {
     expect(region.textContent).not.toContain("revoked key");
   });
 
-  it("filters by a key in place, asking the server, and Show all users drops it", async () => {
+  it("filters by a key in place, and Show all users drops it", async () => {
     const fake = reached();
     const queries: string[] = [];
     const { region } = mount(fake, { search: "", onQuery: (p) => queries.push(p.toString()) });
     const bot = await rowOf(region, "bot");
-    fake.answer("adminUsers", ok([BOT]));
     await userEvent.click(bot.querySelector("nav.cp-crumbs a")!);
     await vi.waitFor(() => {
-      expect(region.querySelector("h2")?.textContent).toBe("Users reached through ci");
+      expect(region.querySelector("h2")?.textContent).toBe("Users added through ci");
     });
     expect(queries).toEqual(["key=12"]);
     expect(document.activeElement).toBe(region.querySelector("h2"));
-    expect(fake.named("adminUsers").at(-1)?.args).toEqual([{ key: 12 }]);
+    const shown = await rowsOf(region.querySelector<HTMLElement>("[data-part='users']")!);
+    expect(shown.map((row) => row.dataset["cpUser"])).toEqual(["5"]);
     const invites = await section(region, "invites");
     expect(invites.querySelectorAll("tbody tr")).toHaveLength(1);
     expect(invites.querySelector("tbody tr")?.textContent).toContain("API key nightly");
@@ -1400,17 +1436,26 @@ describe("mountUsers, who a key reached", () => {
       expect(region.querySelector("h2")?.textContent).toBe("Users");
     });
     expect(queries).toEqual(["key=12", ""]);
-    expect(fake.named("adminUsers").at(-1)?.args).toEqual([]);
+    await rowOf(region, "kai");
   });
 
-  it("reads the filter from the address, and says when no one was reached", async () => {
-    const fake = reached().always("adminUsers", ok([]));
+  it("heads the people of a revoked API key by the name it had", async () => {
+    const kai = { ...KAI, made_by: [{ user: 8 }, { key: 9, name: "deploy" }] };
+    const fake = reached().always("adminUsers", ok([ME, kai]));
+    const { region } = mount(fake, { search: "?key=9", onQuery: () => undefined });
+    await vi.waitFor(() => {
+      expect(region.querySelector("h2")?.textContent).toBe("Users added through deploy (revoked)");
+    });
+  });
+
+  it("reads the filter from the address, and says when no one was added through it", async () => {
+    const fake = reached().always("adminUsers", ok([ME, KAI]));
     const { region } = mount(fake, { search: "?key=14", onQuery: () => undefined });
     await vi.waitFor(() => {
-      expect(region.textContent).toContain("No one was reached through this API key.");
+      expect(region.textContent).toContain("No one was added through this API key.");
     });
-    expect(region.querySelector("h2")?.textContent).toBe("Users reached through nightly");
-    expect(fake.named("adminUsers")[0]?.args).toEqual([{ key: 14 }]);
+    expect(region.querySelector("h2")?.textContent).toBe("Users added through nightly");
+    expect(region.querySelector("[data-cp-user]")).toBeNull();
   });
 
   it.each(["?key=0", "?key=-3", "?key=1.5", "?key=abc", "?key=99999999999999999"])(
@@ -1448,7 +1493,7 @@ describe("mountUsers, who a key reached", () => {
     expect(rows[1]?.cells[5]?.textContent).toBe("API key nightly");
   });
 
-  it("lists every account's keys with their owner, origin and the people they reached", async () => {
+  it("lists every account's keys with their owner, origin and the people they added", async () => {
     const { region } = mount(reached());
     const keys = await section(region, "admin-keys");
     const rows = await vi.waitFor(() => {
@@ -1461,10 +1506,10 @@ describe("mountUsers, who a key reached", () => {
     expect(ci?.textContent).toContain("mika");
     expect(nightly?.querySelector("th a")?.textContent).toBe("Made with ci");
     const reachedLink = [...(ci?.querySelectorAll("a") ?? [])].find((a) =>
-      a.textContent.startsWith("People it reached"),
+      a.textContent.startsWith("People it added"),
     );
     expect(reachedLink?.getAttribute("href")).toMatch(/[?&]key=12$/);
-    expect(reachedLink?.textContent).toBe("People it reached, ci");
+    expect(reachedLink?.textContent).toBe("People it added, ci");
     expect(reachedLink?.querySelector(".cp-visually-hidden")?.textContent).toBe(", ci");
     expect(actions(ci!)).toEqual(["Revoke ci…"]);
     await userEvent.click(nightly!.querySelector("th a")!);
@@ -1504,7 +1549,7 @@ describe("mountUsers, who a key reached", () => {
     expect(keys.querySelectorAll("[data-col='expand'] button")).toHaveLength(2);
   });
 
-  it("asks before revoking any key, counting what goes with it and linking who it reached", async () => {
+  it("asks before revoking any key, counting what goes with it and linking who it added", async () => {
     const fake = reached();
     const { region, ran } = mount(fake);
     const keys = await section(region, "admin-keys");
@@ -1520,7 +1565,7 @@ describe("mountUsers, who a key reached", () => {
       "People they added or changed stay, with any password an API key set: disable them in the users list, or have the owner issue a temporary password on the server.",
     );
     const link = [...d.querySelectorAll("a")].find(
-      (a) => a.textContent === "Show the people ci reached",
+      (a) => a.textContent === "Show the people ci added",
     );
     expect(link?.getAttribute("href")).toMatch(/[?&]key=12$/);
     const before = fake.named("adminUsers").length;
@@ -1553,5 +1598,135 @@ describe("mountUsers, who a key reached", () => {
       expect(keys.querySelector("tbody tr")).toBeNull();
     });
     expect(noticeOf(keys)).toContain("The app is not answering.");
+  });
+});
+
+/** Sam, who added alice, who added robin through a key of hers. */
+const ADDED = [
+  ME,
+  SAM,
+  { ...ALICE_USER, made_by: [{ user: 3 }] },
+  { ...ROBIN, made_by: [{ user: 3 }, { user: 2 }, { key: 40 }] },
+];
+
+describe("mountUsers, deleting a person", () => {
+  const box = (d: HTMLElement): HTMLInputElement =>
+    d.querySelector<HTMLInputElement>("input[type='checkbox']")!;
+
+  it("asks, and deletes the one person nobody was added through", async () => {
+    const fake = people(...ADDED);
+    const { region, ran } = mount(fake);
+    await press(await rowOf(region, "robin"), "Delete…");
+    const d = await dialogOf("Delete robin?");
+    expect(d.textContent).toContain(
+      "Their account goes for good, and nothing signed in as them works.",
+    );
+    expect(d.textContent).not.toContain("added through");
+    await userEvent.click(button(d, "Delete user"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("robin is deleted.");
+    });
+    expect(fake.named("adminDeleteUsers").map((c) => c.args)).toEqual([[{ users: [4] }]]);
+    expect(ran).toEqual(["auth.admin_user_delete"]);
+  });
+
+  it("says who was added through them, and leaves those unless the box is ticked", async () => {
+    const fake = people(...ADDED);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "sam"), "Delete…");
+    const d = await dialogOf("Delete sam?");
+    expect(document.activeElement).toBe(button(d, "Cancel"));
+    expect(box(d).checked).toBe(false);
+    expect(box(d).closest("label")?.textContent).toBe(
+      "Also delete the 2 people added through samalice, robin",
+    );
+    await userEvent.click(button(d, "Delete user"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("sam is deleted.");
+    });
+    expect(fake.named("adminDeleteUsers").map((c) => c.args)).toEqual([[{ users: [3] }]]);
+  });
+
+  it("deletes everybody added through them, whole, on the ticked box", async () => {
+    const fake = people(...ADDED);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "sam"), "Delete…");
+    const d = await dialogOf("Delete sam?");
+    await userEvent.click(box(d));
+    await userEvent.click(button(d, "Delete 3 users"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("sam and 2 more people are deleted.");
+    });
+    expect(fake.named("adminDeleteUsers").map((c) => c.args)).toEqual([
+      [{ users: [3, 2, 4], whole: true }],
+    ]);
+  });
+
+  it("deletes nobody on Cancel, with focus back on the row's menu", async () => {
+    const fake = people(...ADDED);
+    const { region } = mount(fake);
+    const row = await rowOf(region, "sam");
+    await press(row, "Delete…");
+    const d = await dialogOf("Delete sam?");
+    await userEvent.click(box(d));
+    await userEvent.click(button(d, "Cancel"));
+    await vi.waitFor(() => {
+      expect(row.contains(document.activeElement)).toBe(true);
+    });
+    expect(fake.named("adminDeleteUsers")).toEqual([]);
+  });
+
+  it.each([
+    ["an owner", { owner: true }, owner],
+    ["somebody who manages people", { rights: counting("users") }, meWith({}, {})],
+  ])("offers no box where %s was added through them, and says who stays", async (_, more, me) => {
+    const added = ADDED.map((u) => (u.username === "robin" ? { ...u, ...more } : u));
+    const list = added.map((u) => (u.id === 1 ? { ...u, owner: me.owner } : u));
+    const fake = people(...list).always("me", ok(me));
+    const { region } = mount(fake);
+    await press(await rowOf(region, "sam"), "Delete…");
+    const d = await dialogOf("Delete sam?");
+    expect(box(d)).toBeNull();
+    expect(d.textContent).toContain("The 2 people added through sam stay: alice, robin.");
+    await userEvent.click(button(d, "Delete user"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("sam is deleted.");
+    });
+    expect(fake.named("adminDeleteUsers").map((c) => c.args)).toEqual([[{ users: [3] }]]);
+  });
+
+  it("says nobody was deleted when somebody joined meanwhile, and reads the people again", async () => {
+    const fake = people(...ADDED).answer("adminDeleteUsers", refuse(409, "auth_tree_changed"));
+    const { region } = mount(fake);
+    await press(await rowOf(region, "sam"), "Delete…");
+    const d = await dialogOf("Delete sam?");
+    await userEvent.click(box(d));
+    fake.always("adminUsers", ok([...ADDED, { ...KAI, made_by: [{ user: 3 }] }]));
+    await userEvent.click(button(d, "Delete 3 users"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "Somebody was added through them meanwhile, so nobody was deleted. Choose Delete again to see who.",
+      );
+    });
+    await rowOf(region, "kai");
+    await press(await rowOf(region, "sam"), "Delete…");
+    expect((await dialogOf("Delete sam?")).textContent).toContain("alice, robin, kai");
+  });
+
+  it("says nobody was deleted when one of them was made an owner meanwhile", async () => {
+    const fake = people(...ADDED).answer(
+      "adminDeleteUsers",
+      refuse(403, "auth_forbidden", "owner_alone"),
+    );
+    const { region } = mount(fake);
+    await press(await rowOf(region, "sam"), "Delete…");
+    const d = await dialogOf("Delete sam?");
+    await userEvent.click(box(d));
+    await userEvent.click(button(d, "Delete 3 users"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "One of them is an owner, who can only be deleted alone. Nobody was deleted.",
+      );
+    });
   });
 });

@@ -4,7 +4,7 @@
 
 The account screens of an app built on [`@cplieger/access`](https://github.com/cplieger/access): sign-in, first setup, invites, registration, step-up, Account and security, the security log, the users list and the access settings, each with the states and words the [screens guide](../guide/screens.md) describes. A screen fills an element the app gives it, using DOM calls and `textContent` only, so a strict content policy accepts its markup. It is drawn by the classes in `css/system.css`, its glyphs from the [icon list](../foundations/icons.md#with-no-script).
 
-The subpath runs on three packages, all optional peers of ui, so install them beside ui: `@cplieger/access` at 1.0.0-dev.78 or later, `@cplieger/httpwire` at 1.0.0-dev.112 or later for its `parseInstant`, and `@cplieger/reactive` at 3.0.0-dev.21 or later for the button cycle.
+The subpath runs on three packages, all optional peers of ui, so install them beside ui: `@cplieger/access` at 1.0.0-dev.97 or later, `@cplieger/httpwire` at 1.0.0-dev.112 or later for its `parseInstant`, and `@cplieger/reactive` at 3.0.0-dev.21 or later for the button cycle.
 
 ```ts
 import { createAuthClient } from "@cplieger/access";
@@ -123,15 +123,15 @@ Rotate… calls `client.rotateKey(id)`: the key keeps its id, label, permissions
 
 ## Security log
 
-`mountSecurityLog` takes `user`, to show only one account's entries with no account filter, `viewer`, the signed-in person's id so their entries read "You", `level`, `limit`, `kinds`, and `onQuery(params, replace)`. `limit` is the entries a page holds, 50 by default and at most 499, and a value that is not finite throws a `RangeError` at mount. Each read asks for one entry more to learn whether a next page exists. A page with a bound also asks beside it for one entry past its other side, since the log's size limit may have removed every older one and an address may name a bound past the newest. The view lives in the address: `order=oldest`, `kind`, `user`, and `before` or `after` a `seq` below 2^53 - 1 (a larger one reads as no bound). Newest first, a page at the log's newest end is the first page, and the address drops its bound. By default `onQuery` writes it with `history.pushState`, or `replaceState` for an address the screen corrects (one that named no page, or a newest-first page at the newest end), keeping every other parameter, and the screen follows `popstate`. An app that routes itself passes `onQuery` and calls `show(search)` when the address changes.
+`mountSecurityLog` takes `user`, to show only one account's entries with no account filter, `viewer`, the signed-in person's id so their entries read "You", `level`, `limit`, `kinds`, and `onQuery(params, replace)`. `limit` is the entries a page holds, 50 by default and at most 499, and a value that is not finite throws a `RangeError` at mount. Each read asks for one entry more to learn whether a next page exists. A page with a bound also asks beside it for one entry past its other side, since the log's size limit may have removed every older one and an address may name a bound past the newest. The view lives in the address: `order=oldest`, `kind`, `user`, `by_key` (what one API key did), and `before` or `after` a `seq` below 2^53 - 1 (a larger one reads as no bound). Newest first, a page at the log's newest end is the first page, and the address drops its bound. By default `onQuery` writes it with `history.pushState`, or `replaceState` for an address the screen corrects (one that named no page, or a newest-first page at the newest end), keeping every other parameter, and the screen follows `popstate`. An app that routes itself passes `onQuery` and calls `show(search)` when the address changes.
 
 `kinds` maps a kind to its words, a string or a function of the entry, read before the library's own words for access's kinds.
 
 ## Users and access settings
 
-`mountUsers` takes `level` (the invites and keys sections take the next), `redirect`, as `mountSecurity` reads it, `invitePath`, the app's invite page, which reads the link's `#token=` (default "/invite", and a path the `gate` of [`@cplieger/ui/link`](../content/link.md) refuses against this page, or one that leads off this page's origin, throws a `RangeError` at mount and before each invite is issued), `onQuery(params, replace)` for the key filter `?key=<id>`, as the log does, and `breakGlass`, the owner IDs the app's `Service.BreakGlass` answered: each listed owner's row says it has no sign-in while the proxy is down, and a listed owner viewing the list reads how to get one. It draws nothing that needs a second person in an app with one account.
+`mountUsers` takes `level` (the invites and keys sections take the next), `redirect`, as `mountSecurity` reads it, `invitePath`, the app's invite page, which reads the link's `#token=` (default "/invite", and a path the `gate` of [`@cplieger/ui/link`](../content/link.md) refuses against this page, or one that leads off this page's origin, throws a `RangeError` at mount and before each invite is issued), `onQuery(params, replace)` for the key filter `?key=<id>`, which shows the people added through that API key, as the log does, and `breakGlass`, the owner IDs the app's `Service.BreakGlass` answered: each listed owner's row says it has no sign-in while the proxy is down, and a listed owner viewing the list reads how to get one. It draws nothing that needs a second person in an app with one account.
 
-`mountAccessSettings` draws for a person who may manage people: the single sign-on mode, checked through `adminSSOReadiness` with no step-up. While `state()` names no provider, the screen also checks the current mode once it draws: when single sign-on is not set up, or the second-factor rule holds it off until the app names the provider's multi-factor claim, it says so under the mode from the start. Only an owner applies it, through `adminApplySSO` behind a recent sign-in. Anybody else sees the check with no Apply. "Authenticator app" and "Require a second factor" are the app's own settings, saved by its own form. Their words and the two refusals are in `defaultAccountWords`:
+`mountAccessSettings` draws for a person who may manage people: the single sign-on mode, checked through `adminSSOReadiness` with no step-up. While `state()` names no provider, the screen also checks the current mode once it draws: when single sign-on is not set up, it says so under the mode from the start. Only an owner applies it, through `adminApplySSO` behind a recent sign-in. Anybody else sees the check with no Apply. "Authenticator app" and "Require a second factor" are the app's own settings, saved by its own form. Their words and the two refusals are in `defaultAccountWords`:
 
 ```html
 <div class="cp-setting">
@@ -145,14 +145,14 @@ Rotate… calls `client.rotateKey(id)`: the key keeps its id, label, permissions
   <div>
     <label class="cp-label" for="require-second-factor">Require a second factor</label>
     <span class="cp-help">Everyone who signs in with a password also needs an authenticator app or a passkey.</span>
-    <span class="cp-help">Turning it on signs out at once everyone who signed in with a password alone, or by single sign-on without a second factor. Turning it off again signs none of them back in.</span>
+    <span class="cp-help">Turning it on signs out at once everyone who signed in with a password alone, and may sign out people who came by single sign-on before an update. Turning it off again signs none of them back in. This app asks for no second factor at single sign-on: whether its provider does is set there.</span>
     <span class="cp-field-error" id="require-second-factor-error" hidden></span>
   </div>
   <input class="cp-switch" id="require-second-factor" name="require_second_factor" type="checkbox" role="switch">
 </div>
 ```
 
-The second line, `settings.requireSecondFactorEnds`, says what turning the rule on, and off again, does to the sessions already signed in. The app shows `settings.noWayToEnrol` on the field when its save would leave no second factor to set up, `auth_second_factor_required.enable_without_second_factor` when the server refuses it because the owner holds none, and `settings.multiFactorClaim` when access's rules check refuses the save with a `RulesError` on `OIDCMultiFactor`, because single sign-on would be off without the provider's multi-factor claim.
+The second line, `settings.requireSecondFactorEnds`, says what turning the rule on, and off again, does to the sessions already signed in. The app shows `settings.noWayToEnrol` on the field when its save would leave no second factor to set up, and `auth_second_factor_required.enable_without_second_factor` when the server refuses it because the owner holds none.
 
 ## Words
 

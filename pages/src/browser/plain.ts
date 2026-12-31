@@ -8,7 +8,6 @@ import { accountHintOf, createFetch } from "@cplieger/reactive/fetch";
 import type { Send as PlainSend } from "@cplieger/ui/needs";
 
 import type { Door } from "./door.ts";
-import { naming } from "./naming.ts";
 
 export type { PlainSend };
 
@@ -23,29 +22,28 @@ interface PlainOptions {
 
 /** What sends below a path, such as `/api/needs`. */
 export function plainOf({ wire, door, fetchFn, heard }: PlainOptions): (base: string) => PlainSend {
-  const transport = naming(
-    createFetch({
-      redirect: "error",
-      wireVersion: wire,
-      ...(fetchFn && { fetchFn }),
-      ...(door && {
-        authLostCodes: door.lost,
-        onAuthLost: () => {
-          door.ask();
-        },
-      }),
+  const transport = createFetch({
+    redirect: "error",
+    wireVersion: wire,
+    ...(fetchFn && { fetchFn }),
+    ...(door && {
+      authLostCodes: door.lost,
+      onAuthLost: () => {
+        door.ask();
+      },
     }),
-    () => door,
-  );
+  });
   return (base) =>
     async ({ method, path, body, signal, passive }) => {
+      const account = door?.account();
       const answer = await transport.requestRaw(method, base + path, {
         signal,
+        // A page made for one person never acts for another who has signed in meanwhile.
+        ...(method !== "GET" && account !== undefined && { expect: account }),
         ...(body !== undefined && { body }),
         ...(passive === true && { passive }),
       });
       const now = answer.headers && accountHintOf(answer.headers);
-      const account = door?.account();
       if (now !== undefined && account !== undefined && now !== account) {
         door?.other();
         throw new Error("the answer is for somebody else");

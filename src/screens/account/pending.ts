@@ -295,9 +295,6 @@ export function continueSignIn(x: GateScreen, spec: PendingSpec, answer: StepAns
       case "auth_password_rejected":
         mark(at.input, passwordWords(r, w, spec.passwordLength));
         return;
-      case "auth_password_login_disabled":
-        drop("password", { tone: "neutral", text: w["pending.passwordOff"] });
-        return;
       case "auth_forbidden":
         if (reason === "no_usable_method") {
           restart({ tone: "danger", text: w["signIn.noUsableMethod"] });

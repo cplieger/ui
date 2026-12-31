@@ -148,11 +148,6 @@ describe("failedReturn", () => {
       "warning",
       "Your sign-in with Authelia expired, or it began in another browser. Start again.",
     ],
-    [
-      "auth_second_factor_required",
-      "warning",
-      "Authelia did not report a second factor for this sign-in, and this app requires one. Try again, and use your second factor at Authelia.",
-    ],
     ["rate_limited", "warning", "Too many attempts. Try again in a moment."],
     [
       "person_required",

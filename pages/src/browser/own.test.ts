@@ -307,13 +307,13 @@ describe("the settings", () => {
 
   test("show the people the address names, and all of them after a press on their own link", async () => {
     open("/settings/people?key=12", { door: doorOf() });
-    const asked = (): unknown => fake.named("adminUsers").at(-1)?.args[0];
-    await until(() => expect(asked()).toEqual({ key: 12 }));
+    const said = (): string | null | undefined => host.querySelector("main")?.textContent;
+    await until(() => expect(said()).toContain("Users added through"));
     expect(location.search).toBe("?key=12");
     expect(section()?.querySelector("h2")?.textContent).toBe("People");
     host.querySelector<HTMLElement>('a[href="/settings/people"]')?.click();
     await until(() => expect(location.search).toBe(""));
-    await until(() => expect(asked()).not.toEqual({ key: 12 }));
+    await until(() => expect(said()).not.toContain("Users added through"));
     expect(location.search).toBe("");
   });
 

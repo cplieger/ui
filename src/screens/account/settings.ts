@@ -58,9 +58,7 @@ function blocker(
   owner: boolean,
 ): string | undefined {
   if (r?.code === "auth_oidc_unavailable") {
-    return r.reason === "oidc_multi_factor_unset"
-      ? w["settings.multiFactorUnset"]
-      : w["settings.needsOidc"];
+    return w["settings.needsOidc"];
   }
   if (r?.code !== "auth_forbidden") {
     return undefined;
@@ -136,7 +134,7 @@ export function mountAccessSettings(
     notices,
     signal,
     read: async () => {
-      const [state, me] = await Promise.all([read(() => client.state()), read(() => client.me())]);
+      const [state, me] = await Promise.all([read(() => client.state()), read(() => x.me())]);
       if (state.ok) {
         x.state = state.data;
       }

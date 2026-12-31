@@ -55,18 +55,19 @@ class Model {
     this.evicted += over;
   }
 
-  /** access's SecurityLog: `after` and `before` exclusive, newest first
-   *  unless `oldestFirst`, at most `limit` entries, a bound past JSON's
-   *  exact range refused. */
+  /** access's security-log route: `seqFrom` and `seqTo` part of the page,
+   *  newest first unless `sort` is "seq", at most `limit` entries, a bound
+   *  of 0 or past JSON's exact range refused. */
   answer(q: LogQuery = {}): Settled<SecurityLogView> {
-    if ((q.after ?? 0) > Number.MAX_SAFE_INTEGER || (q.before ?? 0) > Number.MAX_SAFE_INTEGER) {
+    const bounds = [q.seqFrom ?? 1, q.seqTo ?? 1];
+    if (bounds.some((b) => b < 1 || b > Number.MAX_SAFE_INTEGER)) {
       return refuse(400, "bad_query", "log_range") as Settled<SecurityLogView>;
     }
     this.seen = [...this.seqs];
     const match = this.seqs.filter(
-      (s) => (q.after === undefined || s > q.after) && (q.before === undefined || s < q.before),
+      (s) => (q.seqFrom === undefined || s >= q.seqFrom) && (q.seqTo === undefined || s <= q.seqTo),
     );
-    const sorted = q.oldestFirst === true ? match : match.toReversed();
+    const sorted = q.sort === "seq" ? match : match.toReversed();
     return ok({
       entries: sorted.slice(0, q.limit ?? 50).map(entry),
       classes: [{ class: "change", count: this.seqs.length, evicted: this.evicted }],

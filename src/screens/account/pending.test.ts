@@ -871,27 +871,6 @@ describe("mountSignIn: choosing a credential after a temporary password", () => 
     expect(fake.named("storePasswordCredential")).toHaveLength(0);
   });
 
-  it("offers only the passkey once password sign-in is off", async () => {
-    const fake = new Fake().answer("loginSetPassword", refuse(403, "auth_password_login_disabled"));
-    const { panel, went } = await stepped(fake, choose);
-    await userEvent.fill(input(panel, "new_password"), "copper lantern harbour");
-    await userEvent.click(submit(panel));
-    await vi.waitFor(() => {
-      expect(input(panel, "new_password")).toBeNull();
-    });
-    expect(noticeOf(panel)?.textContent).toBe(
-      "Password sign-in is off in this app. Register a passkey instead.",
-    );
-    const register = button(panel, "Register a passkey");
-    expect(register.dataset["variant"]).toBe("primary");
-    await userEvent.click(register);
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Your passkey is registered. Sign in with it.");
-    });
-    expect(went).toEqual([]);
-    expect(fake.named("loginSetPasskey")[0]?.args[1]).toBe("t1");
-  });
-
   it("goes on to set up a second factor when the app requires one, then back to the form", async () => {
     const fake = new Fake()
       .answer("loginSetPassword", pending({ ticket: "t2", next: "enrol", methods: ["passkey"] }))
@@ -1351,11 +1330,11 @@ describe("continueSignIn: the mounted parts", () => {
   });
 
   it("starts again when the host mounts nothing that replaces a temporary password", async () => {
-    const fake = new Fake().always("state", ok({ ...everyMethod, password_login: false }));
+    const fake = new Fake().always("state", ok(everyMethod));
     const { panel } = await stepped(
       fake,
-      pending({ next: "set_credential", methods: ["password"] }),
-      { parts: ["passkeys", "temporary-password"] },
+      pending({ next: "set_credential", methods: ["passkey"] }),
+      { parts: ["password", "temporary-password"] },
       false,
     );
     await vi.waitFor(() => {

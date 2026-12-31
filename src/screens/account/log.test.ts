@@ -11,6 +11,7 @@ import { userEvent } from "vitest/browser";
 import { mountSecurityLog, type SecurityLogOptions } from "./log.js";
 import {
   ALICE_USER,
+  BACKUP,
   counting,
   everyMethod,
   Fake,
@@ -47,28 +48,27 @@ const entry = (seq: number, rest: Partial<LogEntryView> = {}): LogEntryView => (
   ...rest,
 });
 
-/** access's SecurityLog over `log` (its account/log_read.go): every filter
- *  matches, `after` and `before` are exclusive, newest first unless
- *  `oldestFirst`, at most `limit` entries (above 500 refused), a bound
- *  past JSON's exact range refused, and every class's counts. */
+/** access's security-log route over `log` (its docs/security-log.md): every
+ *  filter matches, `seqFrom` and `seqTo` are part of the page, newest first
+ *  unless `sort` is "seq", at most `limit` entries (above 500 refused), a
+ *  bound of 0 or past JSON's exact range refused, and every class's counts. */
 function server(log: readonly LogEntryView[], evicted = 0) {
   return (q: LogQuery = {}): Settled<SecurityLogView> => {
     if ((q.limit ?? 50) > 500) {
       return refuse(400, "bad_query", "log_limit") as Settled<SecurityLogView>;
     }
-    if ((q.after ?? 0) > Number.MAX_SAFE_INTEGER || (q.before ?? 0) > Number.MAX_SAFE_INTEGER) {
+    const bounds = [q.seqFrom ?? 1, q.seqTo ?? 1];
+    if (bounds.some((b) => b < 1 || b > Number.MAX_SAFE_INTEGER)) {
       return refuse(400, "bad_query", "log_range") as Settled<SecurityLogView>;
     }
     const match = log.filter(
       (e) =>
-        (q.kinds === undefined || q.kinds.includes(e.kind)) &&
+        (q.kind === undefined || q.kind.includes(e.kind)) &&
         (q.user === undefined || e.user_id === q.user) &&
-        (q.after === undefined || e.seq > q.after) &&
-        (q.before === undefined || e.seq < q.before),
+        (q.seqFrom === undefined || e.seq >= q.seqFrom) &&
+        (q.seqTo === undefined || e.seq <= q.seqTo),
     );
-    const sorted = match.toSorted((a, b) =>
-      q.oldestFirst === true ? a.seq - b.seq : b.seq - a.seq,
-    );
+    const sorted = match.toSorted((a, b) => (q.sort === "seq" ? a.seq - b.seq : b.seq - a.seq));
     const count = (c: string): number => log.filter((e) => e.class === c).length;
     return ok({
       entries: sorted.slice(0, q.limit ?? 50),
@@ -166,7 +166,7 @@ describe("mountSecurityLog: the table", () => {
         user_id: 3,
         actor: { out_of_band: "socket" },
       }),
-      entry(13, { kind: "method_locked", method: "password", trusted: false, actor: {} }),
+      entry(13, { kind: "method_locked", method: "password", actor: {} }),
     ];
     const fake = new Fake().always("adminSecurityLog", server(log));
     const { region } = mount(fake);
@@ -219,6 +219,54 @@ describe("mountSecurityLog: the table", () => {
       "YouFirefox on Linux",
       "The app",
     ]);
+  });
+
+  it("names somebody deleted since by what they were called at the entry", async () => {
+    const log = [
+      entry(1, { user_id: 8, username: "sam@home", actor: { user_id: 9, username: "kim@home" } }),
+      entry(2, { user_id: 1, username: "old@home", actor: { user_id: 8 } }),
+      entry(3, {
+        class: "session",
+        kind: "signed_in",
+        user_id: 8,
+        username: "sam@home",
+        actor: { user_agent: FIREFOX },
+      }),
+    ];
+    const { region } = mount(new Fake().always("adminSecurityLog", server(log)));
+    const named = (await rows(region)).map((r) => [
+      r.cells[2]?.textContent,
+      r.cells[3]?.textContent,
+    ]);
+    expect(named).toEqual([
+      ["sam@home", "sam@homeFirefox on Linux"],
+      ["You", "Person 8"],
+      ["sam@home", "kim@home"],
+    ]);
+  });
+
+  it("says what a renamed account was called, and why a browser was forgotten", async () => {
+    const log = [
+      entry(1, { kind: "user_renamed", former_name: "sam@home", username: "sami@home" }),
+      entry(2, { kind: "user_renamed" }),
+      entry(3, { kind: "browser_forgotten", class: "session", session_ids: ["s1"] }),
+      entry(4, { kind: "browser_forgotten", class: "session", detail: "failures", actor: {} }),
+    ];
+    const { region } = mount(new Fake().always("adminSecurityLog", server(log)));
+    expect((await rows(region)).map((r) => r.cells[1]?.textContent)).toEqual([
+      "Browser forgotten after too many failed attempts",
+      "Browser forgotten",
+      "Account renamed",
+      "Account renamed from sam@home",
+    ]);
+  });
+
+  it("reads the first page for an address before the first entry, whose bound access refuses", async () => {
+    const fake = new Fake().always("adminSecurityLog", server(range(1, 3)));
+    const { region, queries } = mount(fake, { search: "?before=1" });
+    expect(seqs(await rows(region))).toEqual([3, 2, 1]);
+    expect(asked(fake)).toEqual([{ limit: 51 }]);
+    expect(queries).toEqual([""]);
   });
 
   it("asks for 50 entries and one more, newest first, by default", async () => {
@@ -277,6 +325,7 @@ describe("mountSecurityLog: the table", () => {
   const SESSIONS = [
     "signed_in",
     "session_revoked",
+    "browser_forgotten",
     "stepped_up",
     "temporary_password_used",
     "oidc_not_admitted",
@@ -378,6 +427,90 @@ describe("mountSecurityLog: the table", () => {
     expect(queries.at(-1)).toBe("user=2");
   });
 
+  it("asks for what one API key did, also one that is revoked since", async () => {
+    const queries: string[] = [];
+    const fake = new Fake().always("adminSecurityLog", server([entry(1)])).always(
+      "adminKeys",
+      ok([
+        { ...BACKUP, id: 12, label: "nightly", username: "mika" },
+        { ...BACKUP, id: 14, label: "deploy", username: "alice" },
+      ]),
+    );
+    const { region } = mount(fake, {
+      onQuery: (p) => {
+        queries.push(p.toString());
+      },
+    });
+    const find = (): HTMLSelectElement | undefined =>
+      [...region.querySelectorAll("select")].find((x) => x.labels[0]?.textContent === "API key");
+    await vi.waitFor(() => {
+      expect([...(find()?.options ?? [])].map((o) => o.text)).toEqual([
+        "With or without one",
+        "deploy, alice",
+        "nightly, mika",
+      ]);
+    });
+    await userEvent.selectOptions(find()!, "12");
+    await vi.waitFor(() => {
+      expect(asked(fake).at(-1)).toEqual({ limit: 51, actorKey: 12 });
+    });
+    expect(queries.at(-1)).toBe("by_key=12");
+
+    const gone = mount(fake, { search: "?by_key=9" });
+    await rows(gone.region);
+    expect(asked(fake).at(-1)).toEqual({ limit: 51, actorKey: 9 });
+    await vi.waitFor(() => {
+      const select = [...gone.region.querySelectorAll("select")].find(
+        (x) => x.labels[0]?.textContent === "API key",
+      );
+      expect([select?.value, select?.selectedOptions[0]?.text]).toEqual(["9", "revoked API key 9"]);
+    });
+  });
+
+  it("calls an API key revoked only once the list lacks it, and lets go of it where there is none", async () => {
+    const filterOf = (region: HTMLElement): string[] => {
+      const select = [...region.querySelectorAll("select")].find(
+        (x) => x.labels[0]?.textContent === "API key",
+      );
+      return [...(select?.options ?? [])].map((o) => o.text);
+    };
+    const log = server([entry(1)]);
+    const away = new Fake()
+      .always("adminSecurityLog", log)
+      .always("adminKeys", refuse(503, "accounts_unavailable"));
+    const refused = mount(away, { search: "?by_key=9" });
+    await rows(refused.region);
+    await vi.waitFor(() => {
+      expect(away.named("adminKeys")).toHaveLength(1);
+    });
+    await nextTask();
+    expect(filterOf(refused.region)).toEqual(["With or without one", "API key 9"]);
+
+    const fake = new Fake().always("adminSecurityLog", log).always("adminKeys", ok([]));
+    const { region } = mount(fake, { search: "?by_key=9" });
+    await vi.waitFor(() => {
+      expect(filterOf(region)).toEqual(["With or without one", "revoked API key 9"]);
+    });
+    await userEvent.selectOptions(
+      [...region.querySelectorAll("select")].find((x) => x.labels[0]?.textContent === "API key")!,
+      "",
+    );
+    await vi.waitFor(() => {
+      expect(asked(fake).at(-1)).toEqual({ limit: 51 });
+    });
+  });
+
+  it("fixed to one account, still shows what one API key did there", async () => {
+    const fake = new Fake().always("adminSecurityLog", server([entry(1, { user_id: 2 })]));
+    const { region } = mount(fake, { user: 2, search: "?by_key=9" });
+    await rows(region);
+    expect(asked(fake)[0]).toEqual({ limit: 51, user: 2, actorKey: 9 });
+    const select = [...region.querySelectorAll("select")].find(
+      (x) => x.labels[0]?.textContent === "API key",
+    );
+    expect(select?.selectedOptions[0]?.text).toBe("API key 9");
+  });
+
   it("fixed to one account, has no Account column and asks only for its entries", async () => {
     const fake = new Fake().always(
       "adminSecurityLog",
@@ -408,7 +541,7 @@ describe("mountSecurityLog: the address and the pages", () => {
     const fake = new Fake().always("adminSecurityLog", server(range(1, 30)));
     const { region } = mount(fake, { search: "?order=oldest&kind=signed_in&user=2&before=20" });
     await vi.waitFor(() => {
-      expect(asked(fake)[0]).toEqual({ limit: 51, kinds: ["signed_in"], user: 2, before: 20 });
+      expect(asked(fake)[0]).toEqual({ limit: 51, kind: ["signed_in"], user: 2, seqTo: 19 });
     });
     expect(region.querySelector<HTMLInputElement>("input[value='oldest']")?.checked).toBe(true);
   });
@@ -454,8 +587,8 @@ describe("mountSecurityLog: the address and the pages", () => {
       expect(seqs(await rows(region))).toEqual([7, 6, 5, 4, 3]);
     });
     expect(asked(fake).slice(-2)).toEqual([
-      { limit: 6, before: 8 },
-      { limit: 1, after: 7 },
+      { limit: 6, seqTo: 7 },
+      { limit: 1, seqFrom: 8 },
     ]);
     expect(queries.at(-1)).toBe("before=8");
     expect(document.activeElement?.textContent).toBe("Security log");
@@ -466,8 +599,8 @@ describe("mountSecurityLog: the address and the pages", () => {
     });
     // Newer reached the newest end, which is read as the first page.
     expect(asked(fake).slice(-3)).toEqual([
-      { limit: 6, oldestFirst: true, after: 7 },
-      { limit: 1, before: 8 },
+      { limit: 6, sort: "seq", seqFrom: 8 },
+      { limit: 1, seqTo: 7 },
       { limit: 6 },
     ]);
     expect(queries.at(-1)).toBe("");
@@ -477,7 +610,7 @@ describe("mountSecurityLog: the address and the pages", () => {
     const fake = new Fake().always("adminSecurityLog", server(range(1, 7)));
     const { region } = mount(fake, { limit: 5, search: "?order=oldest" });
     expect(seqs(await rows(region))).toEqual([1, 2, 3, 4, 5]);
-    expect(asked(fake)[0]).toEqual({ limit: 6, oldestFirst: true });
+    expect(asked(fake)[0]).toEqual({ limit: 6, sort: "seq" });
     expect(pagerLink(region, "Earlier").getAttribute("aria-disabled")).toBe("true");
     await userEvent.click(pagerLink(region, "Later"));
     await vi.waitFor(async () => {
@@ -548,7 +681,7 @@ describe("mountSecurityLog: the address and the pages", () => {
     await rows(region);
     await userEvent.click(region.querySelector<HTMLInputElement>("input[value='oldest']")!);
     await vi.waitFor(() => {
-      expect(asked(fake).at(-1)).toEqual({ limit: 51, oldestFirst: true });
+      expect(asked(fake).at(-1)).toEqual({ limit: 51, sort: "seq" });
     });
     expect(queries.at(-1)).toBe("order=oldest");
     const kind = region.querySelector<HTMLSelectElement>("select")!;
@@ -768,7 +901,7 @@ describe("mountSecurityLog: refresh", () => {
     const log = range(1, 2);
     let burst = false;
     const fake = new Fake().always("adminSecurityLog", (q: LogQuery = {}) =>
-      burst && q.after === undefined ? refuse(503, "accounts_unavailable") : server(log)(q),
+      burst && q.seqFrom === undefined ? refuse(503, "accounts_unavailable") : server(log)(q),
     );
     const { region, refresh } = mount(fake, { limit: 2 });
     expect(seqs(await rows(region))).toEqual([2, 1]);
@@ -791,7 +924,7 @@ describe("mountSecurityLog: refresh", () => {
     const late = Promise.withResolvers<undefined>();
     let burst = false;
     const fake = new Fake().always("adminSecurityLog", async (q: LogQuery = {}) => {
-      if (burst && q.after === undefined && q.kinds === undefined) {
+      if (burst && q.seqFrom === undefined && q.kind === undefined) {
         await late.promise;
       }
       return server(log)(q);
@@ -832,7 +965,7 @@ describe("mountSecurityLog: refresh", () => {
     expect(seqs(await rows(region))).toEqual([1, 2, 3]);
     log.push(...range(4, 8));
     await refresh();
-    expect(asked(fake).at(-1)).toEqual({ limit: 6, oldestFirst: true });
+    expect(asked(fake).at(-1)).toEqual({ limit: 6, sort: "seq" });
     expect(seqs(await rows(region))).toEqual([1, 2, 3, 4, 5]);
     expect(pagerLink(region, "Later").hasAttribute("href")).toBe(true);
     await vi.waitFor(() => {
@@ -852,8 +985,8 @@ describe("mountSecurityLog: refresh", () => {
     log.push(entry(8));
     await refresh();
     expect(asked(fake).slice(-2)).toEqual([
-      { limit: 6, oldestFirst: true, after: 5 },
-      { limit: 1, before: 6 },
+      { limit: 6, sort: "seq", seqFrom: 6 },
+      { limit: 1, seqTo: 5 },
     ]);
     expect(seqs(await rows(region))).toEqual([6, 7, 8]);
     expect(pagerLink(region, "Later").getAttribute("aria-disabled")).toBe("true");
@@ -871,8 +1004,8 @@ describe("mountSecurityLog: refresh", () => {
       expect(seqs(await rows(region))).toEqual([2]);
     });
     expect(asked(fake).slice(-2)).toEqual([
-      { limit: 2, oldestFirst: true, after: 1 },
-      { limit: 1, before: 2 },
+      { limit: 2, sort: "seq", seqFrom: 2 },
+      { limit: 1, seqTo: 1 },
     ]);
     expect(pagerLink(region, "Earlier").getAttribute("aria-disabled")).toBe("true");
     expect(pagerLink(region, "Later").hasAttribute("href")).toBe(true);
@@ -909,8 +1042,8 @@ describe("mountSecurityLog: refresh", () => {
       expect(seqs(await rows(region))).toEqual([8, 7, 6, 5, 4]);
     });
     expect(asked(fake)).toEqual([
-      { limit: 6, oldestFirst: true, after: 5 },
-      { limit: 1, before: 6 },
+      { limit: 6, sort: "seq", seqFrom: 6 },
+      { limit: 1, seqTo: 5 },
       { limit: 6 },
     ]);
     expect(pagerLink(region, "Newer").getAttribute("aria-disabled")).toBe("true");
@@ -940,8 +1073,8 @@ describe("mountSecurityLog: refresh", () => {
       expect(seqs(await rows(region))).toEqual([10, 9, 8, 7, 6]);
     });
     expect(asked(fake).slice(-3)).toEqual([
-      { limit: 6, oldestFirst: true, after: 5 },
-      { limit: 1, before: 6 },
+      { limit: 6, sort: "seq", seqFrom: 6 },
+      { limit: 1, seqTo: 5 },
       { limit: 6 },
     ]);
     expect(queries.at(-1)).toBe("");
@@ -1056,8 +1189,8 @@ describe("mountSecurityLog: refresh", () => {
     });
     await refresh();
     expect(asked(fake).slice(-2)).toEqual([
-      { limit: 6, before: 4 },
-      { limit: 1, after: 3 },
+      { limit: 6, seqTo: 3 },
+      { limit: 1, seqFrom: 4 },
     ]);
     expect(seqs(await rows(region))).toEqual([3, 2, 1]);
     expect(noticeText(region)).toBe("");

@@ -1,6 +1,6 @@
 /**
  * users.ts — the admin's people: what each person may do, owner badge,
- * state, ways in and the keys that reached them, with the row actions the
+ * state, ways in and who added them, with the row actions the
  * viewer may take; Add user… and Invite…; the waiting invites; and every
  * account's API keys, as docs/guide/screens.md "Admin" lists them.
  * @module
@@ -9,14 +9,19 @@
 import {
   authCode,
   authReason,
+  belowKey,
+  belowUser,
+  treeUsers,
   type AuthErr,
   type AuthResult,
   type KeyView,
+  type MakerView,
   type MeResponse,
   type Right,
   type Settled,
   type StateResponse,
   type TokenView,
+  type TreeNode,
   type UserView,
 } from "@cplieger/access";
 
@@ -84,7 +89,7 @@ interface People {
   readonly tokens: readonly TokenView[];
   readonly state: StateResponse;
   readonly rights: readonly Right[];
-  /** The key filter the people were read for. */
+  /** The key filter as the people were asked for. */
   readonly key: number | undefined;
 }
 const INVITE_LIFETIMES = [24, 72, 168, 336] as const;
@@ -159,6 +164,9 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
         case "not_found":
           void refresh();
           return { tone: "neutral", text: w["users.gone"] };
+        case "auth_tree_changed":
+          void refresh();
+          return { tone: "warning", text: w.auth_tree_changed };
         case "auth_last_method":
           return { tone: "danger", text: w["users.lastMethod"] };
         default:
@@ -274,8 +282,8 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
     const none = { ok: true as const, data: [] };
     const [state, me, users, app, invites] = await Promise.all([
       read(() => client.state()),
-      read(() => client.me()),
-      read(() => client.adminUsers(key === undefined ? undefined : { key })),
+      read(() => x.me()),
+      read(() => client.adminUsers()),
       read(() => client.rights()),
       has("invites") || has("admin-keys") ? read(() => client.adminTokens()) : none,
       has("admin-keys") ? keyReads.run(() => read(() => client.adminKeys()), takeKeys) : undefined,
@@ -318,7 +326,7 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
           const said = failedReturn(back.code, w, x.provider);
           notices.show(said.tone, said.text);
         } else if (typeof again === "object") {
-          reopen(region, again, got.viewer.user.id, notices, w, life, () => client.me());
+          reopen(region, again, got.viewer.user.id, notices, x);
         }
       }
     },
@@ -354,16 +362,29 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
     );
   }
 
-  /** A key's label, or "revoked API key 12" once it is gone. */
-  const keyLabel = (id: number): string => {
+  /** A key's label. Once it is gone, "nightly (revoked)" by the label it had,
+   *  or "revoked API key 12". */
+  const keyLabel = (id: number, had?: string): string => {
     const k = keys.find((x) => x.id === id);
     if (k === undefined) {
-      return keysKnown ? w["keys.revokedParent"](id) : w["users.keyName"](id);
+      return keysKnown ? w["keys.revokedParent"](id, had) : (had ?? w["users.keyName"](id));
     }
     return k.label === "" ? w["keys.unnamed"] : k.label;
   };
 
-  /** A link to the people the key `id` reached, which filters in place. */
+  /** One step of the way a person came: a key's link, or who it was. */
+  const maker = (m: MakerView): HTMLElement =>
+    m.key === undefined
+      ? h(
+          "span",
+          {},
+          list.find((u) => u.id === m.user)?.username ??
+            w["users.deletedPerson"](m.user ?? 0, m.name),
+        )
+      : keyLink(m.key, keyLabel(m.key, m.name));
+
+  /** A link to the people added through the key `id`, which filters in
+   *  place. */
   const keyLink = (id: number, text: string): HTMLAnchorElement => {
     const a = h("a", {}, text);
     a.href = addressOf(id);
@@ -384,7 +405,14 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
    *  label is shown in, but the keys table. */
   function drawPeople(me: MeResponse): void {
     headline.textContent =
-      shownKey === undefined ? w["users.title"] : w["users.reachedTitle"](keyLabel(shownKey));
+      shownKey === undefined
+        ? w["users.title"]
+        : w["users.reachedTitle"](
+            keyLabel(
+              shownKey,
+              list.flatMap((u) => u.made_by ?? []).find((m) => m.key === shownKey)?.name,
+            ),
+          );
     drawBar(me);
     const parts: Node[] = [];
     if (me.owner && breakGlass.has(me.user.id)) {
@@ -407,10 +435,13 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
       back.append(all);
       parts.push(back);
     }
-    if (list.length === 0 && shownKey !== undefined) {
+    const below =
+      shownKey === undefined ? undefined : new Set(treeUsers(belowKey(list, keys, shownKey)));
+    const shown = below === undefined ? list : list.filter((u) => below.has(u.id));
+    if (shown.length === 0 && shownKey !== undefined) {
       parts.push(h("p", { class: "cp-meta" }, w["users.reachedNone"]));
     } else {
-      const through = list.some((u) => (u.key_lineage?.length ?? 0) > 0);
+      const through = shown.some((u) => (u.made_by?.length ?? 0) > 0);
       const t = table(
         headline,
         [
@@ -423,7 +454,7 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
         ],
         w["table.scroll"],
       );
-      for (const u of list) {
+      for (const u of shown) {
         t.body.append(row(u, actionsOf(u, me), through));
       }
       parts.push(t.root);
@@ -623,16 +654,16 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
     tr.dataset["cpUser"] = String(u.id);
     tr.append(rowHead(lines.length === 0 ? name : cellStack(name, ...lines)), given, signIn);
     if (through) {
-      const path = u.key_lineage ?? [];
-      const keyCell = cell();
-      keyCell.dataset["priority"] = "low";
+      const path = u.made_by ?? [];
+      const way = cell();
+      way.dataset["priority"] = "low";
       if (path.length > 0) {
         const crumbs = h("nav", { class: "cp-crumbs" });
         crumbs.setAttribute("aria-label", w["users.keyPath"](u.username));
-        crumbs.append(...path.map((id) => keyLink(id, keyLabel(id))));
-        keyCell.append(crumbs);
+        crumbs.append(...path.map(maker));
+        way.append(crumbs);
       }
-      tr.append(keyCell);
+      tr.append(way);
     }
     tr.append(cell(state), controls);
     return tr;
@@ -719,15 +750,7 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
         asks: true,
         danger: true,
         run: (opener) => {
-          void ask(opener, {
-            title: w["users.deleteTitle"](name),
-            sentence: w["users.deleteSentence"],
-            answer: w["users.deleteAnswer"],
-            action: "auth.admin_user_delete",
-            key: `user-delete-${id}`,
-            work: () => client.adminDeleteUser(u.id),
-            done: w["users.deleted"](name),
-          });
+          void remove(u, opener);
         },
       });
     }
@@ -805,6 +828,99 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
     } else {
       opener.focus();
     }
+  }
+
+  /** Deletes `u`, with everybody added through them when the viewer says so
+   *  and access would take them all. */
+  async function remove(u: UserView, opener: HTMLElement): Promise<void> {
+    const name = u.username;
+    const tree = belowUser(list, keys, u.id);
+    const ids = treeUsers(tree);
+    const names = list.filter((p) => ids.includes(p.id)).map((p) => p.username);
+    const about = {
+      title: w["users.deleteTitle"](name),
+      answer: w["users.deleteAnswer"],
+      action: "auth.admin_user_delete",
+      key: `user-delete-${String(u.id)}`,
+    } as const;
+    if (ids.length === 0 || u.owner || anyLocked(tree)) {
+      await ask(opener, {
+        ...about,
+        sentence:
+          ids.length === 0
+            ? w["users.deleteSentence"]
+            : `${w["users.deleteSentence"]} ${w["users.deleteStay"](name, names)}`,
+        work: () => client.adminDeleteUsers({ users: [u.id] }),
+        done: w["users.deleted"](name, 0),
+      });
+      return;
+    }
+    notices.clear();
+    const whole = await askWhole(opener, name, names);
+    if (whole === undefined) {
+      return;
+    }
+    const answer = await write(
+      about.action,
+      () =>
+        client.adminDeleteUsers(whole ? { users: [u.id, ...ids], whole: true } : { users: [u.id] }),
+      about.key,
+    );
+    if (wrote(answer)) {
+      const gone = answer.kind === "done" && answer.result.ok ? answer.result.data.users : [];
+      notices.show("success", w["users.deleted"](name, gone.filter((id) => id !== u.id).length));
+      await refresh();
+    } else if (opener.isConnected) {
+      opener.focus();
+    }
+  }
+
+  /** Asks whether to delete `name` and, with a box, everybody added through
+   *  them too: what the box says, or undefined for no. */
+  async function askWhole(
+    opener: HTMLElement,
+    name: string,
+    names: readonly string[],
+  ): Promise<boolean | undefined> {
+    const d = formDialog({
+      words: w,
+      title: w["users.deleteTitle"](name),
+      sentence: w["users.deleteSentence"],
+      submit: w["users.deleteAnswer"],
+      busy: w["users.deleteAnswer"],
+      done: false,
+      opener,
+      ...life,
+    });
+    d.submit.dataset["tone"] = "danger";
+    const choice = h("label", { class: "cp-list-row" });
+    const box = h("input", { class: "cp-checkbox" });
+    box.type = "checkbox";
+    const said = h("span", { class: "cp-cell-stack" });
+    said.append(
+      h("span", {}, w["users.deleteBelow"](name, names.length)),
+      h("small", {}, names.join(", ")),
+    );
+    choice.append(box, said);
+    const label = d.submit.querySelector(".cp-roll");
+    box.addEventListener("change", () => {
+      if (label !== null) {
+        label.textContent = box.checked
+          ? w["users.deleteAnswerAll"](names.length + 1)
+          : w["users.deleteAnswer"];
+      }
+    });
+    d.stack.append(choice);
+    d.cancel.focus();
+    let whole: boolean | undefined;
+    d.form.addEventListener("submit", () => {
+      if (!d.held()) {
+        whole = box.checked;
+        void d.close();
+      }
+    });
+    await d.closed;
+    return whole;
   }
 
   async function setOwner(u: UserView, owner: boolean, opener: HTMLElement): Promise<void> {
@@ -1101,6 +1217,10 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
   void people.load();
   return { refresh: () => refresh(), show };
 }
+
+/** Whether somebody in `tree` cannot be deleted along with others. */
+const anyLocked = (tree: readonly TreeNode[]): boolean =>
+  tree.some((n) => n.locked !== undefined || anyLocked(n.below));
 
 /** What the dialog of a new account hands on. */
 interface NewAccount {
