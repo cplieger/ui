@@ -263,6 +263,7 @@ export default defineConfig({
           exclude: [...EXCLUDE, "**/*.node.test.ts", "src/**/*.touch.test.ts"],
           include: [...CATEGORIES.map((c) => `src/${c}/**/*.test.ts`), "pages/src/**/*.test.ts"],
           setupFiles: [
+            "./src/addresses-setup.ts",
             "./src/fc-strict-setup.ts",
             "./src/unstyled-setup.ts",
             "./src/screens/account/test-helpers/access-setup.ts",

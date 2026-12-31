@@ -108,8 +108,8 @@ export function opened(
     makers,
     run,
     choices,
-    reads: (changed) => {
-      const reads = readsOf(page, { app, live: still, send, changed, signal });
+    reads: (changed, moved) => {
+      const reads = readsOf(page, { app, live: still, send, changed, moved, signal });
       fresh = () => reads.now();
       return reads;
     },

@@ -26,7 +26,7 @@ export function readsOf(
       scope.say(at, `what "${name}" needs comes from "${name}" itself`);
     }
     const call = calls.get(name);
-    return call === undefined ? [] : [[name, readOf(file, call, page, at, scope)] as const];
+    return call === undefined ? [] : [[name, readOf(name, file, call, page, scope)] as const];
   });
   return Object.fromEntries(reads);
 }
@@ -49,15 +49,39 @@ function waitsForItself(page: PageFile, name: string): boolean {
   return waiting.has(name);
 }
 
-function readOf(file: ReadFile, call: ApiCall, page: PageFile, at: string, scope: Scope): Read {
+/** The name in the address for the place of a table's page, where the server
+ *  gives the pages on both sides. */
+function turnsOf(name: string, call: ApiCall, page: PageFile, { app }: Scope): string | undefined {
+  const lists = Object.values(page.pieces).filter(({ piece }) => piece === "list");
+  // What a list in rows shows as well grows for both.
+  const tables = new Set(
+    lists
+      .map(({ data }) => data)
+      .filter((data) => lists.every((one) => one.data !== data || one.columns !== undefined)),
+  );
+  const fields = app.api.fieldsOf(call.answer);
+  const isPaged = ["next_cursor", "prev_cursor", "offset", "total"].every((one) => fields.has(one));
+  return tables.has(name) && call.takes.has("cursor") && isPaged
+    ? tables.size === 1
+      ? "cursor"
+      : `${name}.cursor`
+    : undefined;
+}
+
+function readOf(name: string, file: ReadFile, call: ApiCall, page: PageFile, scope: Scope): Read {
+  const at = `/data/${name}`;
   if (file.same_as !== undefined) {
     holdSameTerms(file.same_as, call, page, at, scope);
+  }
+  if (file.with?.["cursor"] !== undefined) {
+    scope.say(`${at}/with/cursor`, 'the page sends "cursor" by itself');
   }
   return trim<Read>({
     call: call.name,
     args: argsOf(call, { with: file.with }, {}, at, scope),
     terms: (file.address ?? []).flatMap((name) => termOf(name, call, `${at}/address`, scope)),
     same_as: file.same_as,
+    turns: turnsOf(name, call, page, scope),
     on: file.on,
     slow: file.slow && scope.app.words.need(`pages.${file.slow.words}`, at, scope.say),
   });

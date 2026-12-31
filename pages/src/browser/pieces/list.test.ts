@@ -173,6 +173,62 @@ describe("rows of several kinds", () => {
   });
 });
 
+describe("a table that is longer than a page", () => {
+  const plan = planOf({
+    app: machinesApp,
+    pages: { repositories, runs },
+    words: machinesWords,
+    api: machinesApi,
+    client: machinesClient,
+  });
+
+  test("shows one page at a time, whose place stands in the address until another search", async () => {
+    const all = Array.from({ length: 5 }, (_, i) => ({
+      id: String(i),
+      full_name: `kim/${String(i)}`,
+      account: { login: "kim", state: "connected" },
+      visibility: "private",
+      state: "serving",
+      served: true,
+      default_profile: "small",
+      jobs_30_days: 0,
+    }));
+    const { go, steps } = opened(host, {
+      plan,
+      page: "repositories",
+      makers: { list, filters },
+      signal: life.signal,
+      answer: (call, { cursor = "0" }) => {
+        const from = Number(cursor);
+        return call === "profiles.list"
+          ? done({ items: [{ name: "small" }] })
+          : done({
+              items: all.slice(from, from + 2),
+              total: 5,
+              offset: from,
+              version: "v1",
+              ...(from > 0 && { prev_cursor: String(from - 2) }),
+              ...(from < 3 && { next_cursor: String(from + 2) }),
+            });
+      },
+    });
+    go("/repositories");
+    await until(() => expect(host.textContent).toContain("1 to 2 of 5"));
+    expect(host.textContent).not.toContain("Show more");
+    named("Next").click();
+    await until(() => expect(host.textContent).toContain("3 to 4 of 5"));
+    expect(host.textContent).toContain("kim/2");
+    expect(host.textContent).not.toContain("kim/0");
+    expect(steps.at(-1)).toBe("to /repositories?cursor=2");
+    named("Previous").click();
+    await until(() => expect(host.textContent).toContain("1 to 2 of 5"));
+    named("Next").click();
+    await until(() => expect(host.textContent).toContain("3 to 4 of 5"));
+    host.querySelector<HTMLInputElement>("fieldset input, [role=group] input")?.click();
+    await until(() => expect(steps.at(-1)).not.toContain("cursor"));
+  });
+});
+
 describe("fields that are changed in the rows", () => {
   const plan = planOf({
     app: machinesApp,

@@ -6,6 +6,7 @@
  */
 
 import { h, type Described, type Kid, type Use } from "../../core/draw/draw.js";
+import type { ShownPage } from "./options.js";
 import type { Orders } from "./orders.js";
 import type { AllWords } from "./words.js";
 
@@ -169,3 +170,55 @@ export const foot = (key: string, use: Use, words: AllWords): Described =>
 /** How far the list goes: "50 of 412". */
 export const reach = (rows: number, total: number, words: AllWords): Kid =>
   h("p", { key: "reach", class: "cp-list-reach cp-meta" }, words.of(rows, total));
+
+type Side = "before" | "after";
+
+/** "51 to 100 of 412". */
+export const rangeOf = (
+  first: number,
+  rows: number,
+  total: number | undefined,
+  words: AllWords,
+): string =>
+  words.range(Math.min(first + 1, first + rows), first + rows, Math.max(total ?? 0, first + rows));
+
+/** Which rows stand there, `range`, and the way to the page on each side.
+ *  `asked` is the one that is on its way. */
+export const pagerOf = (
+  page: ShownPage,
+  range: string,
+  asked: Side | undefined,
+  turn: (to: Side) => void,
+  words: AllWords,
+): Described => {
+  const way = (to: Side): Described => {
+    const is = page[to] !== undefined;
+    return h(
+      "button",
+      {
+        key: to,
+        class: "cp-button",
+        type: "button",
+        "data-size": "sm",
+        "aria-busy": asked === to ? "true" : undefined,
+        // It keeps the focus until the page has come.
+        "aria-disabled": !is || asked !== undefined ? "true" : undefined,
+        on: {
+          click: () => {
+            if (is && asked === undefined) {
+              turn(to);
+            }
+          },
+        },
+      },
+      words[to],
+    );
+  };
+  return h(
+    "nav",
+    { key: "pager", class: "cp-pager", "aria-label": words.pager },
+    h("span", null, range),
+    way("before"),
+    way("after"),
+  );
+};

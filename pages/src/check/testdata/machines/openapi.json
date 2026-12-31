@@ -367,6 +367,15 @@
           "total": {
             "type": "integer"
           },
+          "offset": {
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
           "version": {
             "type": "string"
           },
