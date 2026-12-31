@@ -21,7 +21,8 @@ export const menuOf = (files: readonly MenuFile[], app: App, say: Say): Plan["me
 
 function entryOf(file: MenuFile, app: App, at: string, say: Say): Entry {
   const { page: name, icon, words = `${name}.title`, count } = file;
-  if (isOwn(app, name)) {
+  // What waits has its number in the menu, where an app wants it there.
+  if (isOwn(app, name) && name !== "needs") {
     say(at, `"${name}" stands at the end of the header by itself, so no menu names it`);
   }
   sayNoPage(app, name, at, say);

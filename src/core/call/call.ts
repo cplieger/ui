@@ -22,6 +22,9 @@ export interface Call {
   readonly body?: unknown;
   /** Ends the call, with the page or when no answer came in time. */
   readonly signal: AbortSignal;
+  /** Nobody asked for it: a timer did, or the news. Send it with `Wire-Passive: ?1`, so that an open
+   *  page does not keep a sign-in alive. */
+  readonly passive?: true;
 }
 
 /** What the server answered, a refusal too. */
@@ -36,6 +39,12 @@ export interface Answer {
  * whether the server did what was asked.
  */
 export type Send = (call: Call) => Promise<Answer>;
+
+/** `send` for the readings that nobody asked for. */
+export const passively =
+  (send: Send): Send =>
+  (call) =>
+    send({ ...call, passive: true });
 
 /** Why the server did not do what was asked. */
 export interface Refused {

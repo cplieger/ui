@@ -32,6 +32,25 @@ describe("the number in a menu", () => {
       { waiting: 1, fresh: 1 },
     ]);
     expect(new Set(b.asked)).toEqual(new Set(["GET ?limit=1&counts=true"]));
+    // An open page keeps no sign-in alive.
+    expect(b.quiet).toEqual(b.asked);
+  });
+
+  it("is nothing any more once the person may not know it, and comes back", async () => {
+    const b = bench(need("disk_low"));
+    const needs = whatWaits(b.options);
+    const heard: unknown[] = [];
+    needs.count((now) => heard.push(now), b.end.signal);
+    await settle();
+    [b.app.refuses, b.app.isClosed] = ["not yours", true];
+    await needs.refresh();
+    [b.app.refuses, b.app.isClosed] = [undefined, false];
+    await needs.refresh();
+    expect(heard).toEqual([
+      { waiting: 1, fresh: 0 },
+      { waiting: 0, fresh: 0 },
+      { waiting: 1, fresh: 0 },
+    ]);
   });
 
   it("stays what it was while the app does not answer", async () => {

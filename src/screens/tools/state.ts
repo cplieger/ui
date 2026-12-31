@@ -8,7 +8,7 @@
 import { safely } from "../../core/safely/safely.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { calls } from "./calls.js";
-import type { Send } from "../../core/call/call.js";
+import { passively, type Send } from "../../core/call/call.js";
 import type { Change, Outcome, Refusal } from "./calls.js";
 import { isLive, jobBook } from "./jobs.js";
 import { kindOf, rowsOf } from "./rows.js";
@@ -148,6 +148,9 @@ export function tools(options: ToolsOptions): Tools {
         signal,
       }));
   const call = calls(options.send, signal);
+  const look = calls(passively(options.send), signal);
+  /** What the reading under way is sent with. */
+  let by = look;
   const over = (): boolean => signal.aborted;
   const watchers = new Set<() => void>();
   const hearers = new Set<(inventory: Inventory | undefined) => void>();
@@ -196,7 +199,7 @@ export function tools(options: ToolsOptions): Tools {
       const output = isRead ? (book.shown()?.job.id ?? "") : "";
       const began = book.begin();
       const stream = streams;
-      const got = await call.jobs(output);
+      const got = await by.jobs(output);
       if (over() || got.kind !== "done") {
         return false;
       }
@@ -213,7 +216,7 @@ export function tools(options: ToolsOptions): Tools {
   const readList = async (): Promise<boolean> => {
     listOld = false;
     const before = saves;
-    const [about, chosen] = await Promise.all([call.catalog(), call.days()]);
+    const [about, chosen] = await Promise.all([by.catalog(), by.days()]);
     if (about.kind === "done") {
       list = about.value;
     }
@@ -228,7 +231,7 @@ export function tools(options: ToolsOptions): Tools {
     // The jobs first: a row that is read after its job ended says what came of it.
     const jobsRead = !(jobsOld || book.gaps()) || (await readJobs());
     const listRead = !listOld || (await readList());
-    const got = await call.inventory();
+    const got = await by.inventory();
     if (over()) {
       return;
     }
@@ -253,14 +256,18 @@ export function tools(options: ToolsOptions): Tools {
     }
     changed();
   };
+  /** A person has asked for the reading that comes. */
+  let isWanted = false;
   /** Reads until a reading began after this call. Two never run side by side. */
-  const read = (): Promise<void> => {
+  const read = (isAsked = true): Promise<void> => {
     again = true;
+    isWanted ||= isAsked;
     clearTimeout(timer);
     reading ??= (async () => {
       try {
         while (again && !over()) {
-          again = false;
+          by = isWanted ? call : look;
+          again = isWanted = false;
           await once();
         }
       } finally {
@@ -284,7 +291,7 @@ export function tools(options: ToolsOptions): Tools {
       failures > 0 ? Math.min(IDLE_MS, 1_000 * 2 ** failures) : book.live() ? BUSY_MS : IDLE_MS;
     timer = setTimeout(() => {
       jobsOld = true;
-      void read();
+      void read(false);
     }, pause);
   };
   const refresh = (): Promise<void> => {
@@ -321,7 +328,7 @@ export function tools(options: ToolsOptions): Tools {
         break;
     }
     if (watchers.size + waits.size + hearers.size > 0) {
-      void read();
+      void read(false);
     }
   };
   // First of all, so that a small install which ends before the answer that names it is heard.

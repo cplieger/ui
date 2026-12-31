@@ -12,6 +12,7 @@ import type { Say } from "./shape.ts";
 /** What can be given to a page of ui's own, for its address. */
 const TAKES: Readonly<Record<OwnName, readonly string[]>> = {
   account: [],
+  needs: [],
   settings: ["section", "item"],
 };
 

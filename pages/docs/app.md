@@ -40,6 +40,7 @@ This page covers `web/app.json`, which holds what is true for all pages of an ap
 | `logo` | an SVG file in the web folder, shown as the icon of the browser tab and of the installed app | none |
 | `colours` | a CSS file in the web folder with the app's colour seeds | the colours of `@cplieger/ui` |
 | `looks` | the tone and the icon of each value of a fixed list of the API | none |
+| `conditions` | [where a problem of the app is put right](#what-is-wrong-in-the-app), and which of them nobody may miss | none |
 | `errors` | what else an error code of the API means | none |
 
 The name stands before the menu, behind the title of each page in the browser tab, and under the icon of the installed app.
@@ -57,7 +58,7 @@ The name stands before the menu, behind the title of each page in the browser ta
 - When neither a page nor a [home](#a-home-that-is-a-program) has the address `/`, the first page of the menu opens there.
 - An icon is named like its file in [`icons/svg`](https://github.com/cplieger/ui/tree/HEAD/icons/svg), without the ending. For a name that does not exist, the checker lists all that do.
 - Every person sees the whole menu. No entry can be hidden from some of them.
-- The menu holds only pages of your own. What every app has stands [at the right end of the header](#the-right-end-of-the-header) by itself.
+- The menu holds only pages of your own, and the one of [what waits for a person](#what-waits-for-a-person). What every app has stands [at the right end of the header](#the-right-end-of-the-header) by itself.
 
 `count` takes the `call` to read and the `field` of its answer that holds the number. With `with`, it gives the call [values](values.md#where-a-value-comes-from), and only fixed ones, since the menu is on no page. The number is shown while it is above 0. It is read at the start, after each act, and when the server [says that it has changed](api.md#changes-that-show-by-themselves).
 
@@ -67,6 +68,7 @@ Every app has the same there, in this order, and nothing in `app.json` names it:
 
 | What | Which app has it |
 | --- | --- |
+| a sign that says how the app is, such as "All good", "2 problems" or "Offline", with a panel of what is wrong | every app |
 | a sun or a moon, which changes between light and dark | every app |
 | a cog, which opens the settings at `/settings` | every app |
 | the letters of the person who is signed in, with a menu: "Account and security" at `/account`, and "Sign out" | an app where people sign in |
@@ -87,6 +89,51 @@ The settings have a section for each address below `/settings`:
 - A password manager sends a person to `/account/password`, `/account/passkeys` or `/account/passkeys/new`. The account opens there with the focus on the right button.
 - Somebody who is given or loses the right to manage people has the two sections, or has them no more, as soon as they open the settings or the menu with their name.
 - Your app's own settings, notifications and backups are not there yet.
+
+## What is wrong in the app
+
+Your server says it in the call `status.get`: a source that does not answer, a disk that is nearly full. Its answer has a list `conditions`, in the form of [`health.Condition`](https://github.com/cplieger/go/blob/dev/health/docs/conditions.md):
+
+```json
+{
+  "conditions": [
+    { "code": "source_down", "id": "7", "level": "problem", "since": "2026-12-30T20:00:00Z", "facts": { "name": "Sonarr" } },
+    { "code": "disk_low", "id": "", "level": "warning", "since": "2026-12-29T20:00:00Z", "facts": { "free_bytes": 2147483648 } }
+  ]
+}
+```
+
+The sentence of each stands in the [words file](words.md#problems-and-warnings), and `app.json` says the rest about a code:
+
+```json
+"conditions": {
+  "source_down": { "go": { "page": "source", "with": { "id": "/id" } } },
+  "disk_low": { "go": { "page": "settings", "with": { "section": { "is": "about" } } }, "urgent": true }
+}
+```
+
+| Field | What it is | Default |
+| --- | --- | --- |
+| `go` | the way to where it is put right, with values from the condition itself | none |
+| `urgent` | with `true` it stands above every page as well, and names the sign | `false` |
+
+- Problems come before warnings, and the oldest first in each.
+- The sign says "Looking…" until the server has answered this call for the first time, and "All good" only when the answer has no condition in it. When the server refuses the call, the sign says "Connected", and its panel offers "Retry". An app without this call always has "Connected".
+- When no answer comes, the sign says "Reconnecting…", and "Offline" after ten seconds. What it said before stays in the panel with its time. This call alone decides it: when another one gets no answer, this one is sent to find out. An app without it asks for its version instead.
+- An answer that comes from a proxy whose app is away counts as none.
+- While the server is away it is asked every 30 seconds, as long as somebody can see the page. Once it is back, the page reads again what it shows.
+- The call is read at the start, after each act, and when the server [says that it has changed](api.md#changes-that-show-by-themselves). Without that it is read every minute while somebody can see the page. None of these readings keeps a sign-in alive.
+- When the API document has the codes as a fixed list, the checker names each that has no sentence, and each sentence that no code needs. Without it, a condition that has none shows its code.
+
+## What waits for a person
+
+An app whose server has the calls of [storewire's `needsapi`](https://github.com/cplieger/go/blob/dev/storewire/docs/needs.md) has a page for it at `/needs`: a refused key, a review that somebody asks for. The checker knows it by the call `needs.list`.
+
+- The panel of the sign says how many things wait and leads to the page. For an entry in the menu with that number, put `{ "page": "needs", "icon": "inbox" }` there. The number is read as often as the conditions, and keeps no sign-in alive either.
+- The sentence of each code is `needs.<code>` in the words file, with the facts of the entry in braces. A condition of the app that waits too has its sentence under `conditions.<code>` already.
+- The way to where it is put right stands in `app.json` under `conditions`, by the same code. Its values come from the entry. `urgent` is for conditions alone.
+- Whoever has the right that `needs.mute` asks for can mute an entry until something new happens, for a day or for a week.
+- A page of your own that reads `needs.list` takes the place of this one, if its address needs no value. The sign leads there, and its entry in the menu has the number, unless it has a `count` of its own.
 
 ## A home that is a program
 

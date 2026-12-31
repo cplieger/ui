@@ -78,6 +78,8 @@ export function entryOf({ plan, seeds }: App, { client }: Places, worker: string
   const pieces = [
     ...new Set(plan.pages.flatMap((page) => Object.values(page.pieces).map(({ piece }) => piece))),
   ].sort();
+  // The number of what waits comes with it, also where the app shows the list.
+  const own = new Set([...plan.own, ...(plan.needs === undefined ? [] : ["needs"])]);
   // As text, since a key "__proto__" in an object written out sets its prototype.
   const lines = [
     `import "@cplieger/ui/css/system";`,
@@ -92,7 +94,7 @@ export function entryOf({ plan, seeds }: App, { client }: Places, worker: string
     `const endpoints = {${calls.map(([call, { run }]) => `${text(call)}: ${run}Endpoint`).join(", ")}};`,
     `const makers = { ${pieces.join(", ")} };`,
     // Each is loaded when somebody opens it.
-    `const own = { settings: () => import("@cplieger/pages/own/settings")${plan.accounts === undefined ? "" : `, account: () => import("@cplieger/pages/own/account")`} };`,
+    `const own = { ${[...own].map((name) => `${name}: () => import("@cplieger/pages/own/${name}")`).join(", ")} };`,
     `const door = ${plan.accounts === undefined ? "undefined" : `doorOf(${text(plan.accounts)})`};`,
     `const live = ${plan.lists === undefined ? "undefined" : `listsOf(${text({ ...plan.lists, worker })})`};`,
     `start(document.getElementById("app"), { plan, endpoints, makers, own, door, live }, new AbortController().signal);`,

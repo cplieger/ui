@@ -20,6 +20,8 @@ interface Frame {
   readonly root: HTMLElement;
   /** Reads the numbers of the menu once more. */
   readonly now: () => Promise<unknown>;
+  /** Shows how many things wait at their entry of the menu, where it has one. */
+  readonly waits: (n: number) => void;
 }
 
 /** The frame of the app round `main`: its name and the menu. */
@@ -42,6 +44,7 @@ export function frameOf(
   },
 ): Frame {
   const counts: ReturnType<Live["show"]>[] = [];
+  let waits: (n: number) => void = () => undefined;
   const words = (key: string): string => app.words[key] ?? "";
   const first = home === undefined ? "/" : (app.href({ page: home, with: {} }, {}) ?? "/");
   const root = el(
@@ -62,24 +65,30 @@ export function frameOf(
         { className: "cp-nav", "aria-label": MENU },
         ...plan.menu.map(({ page, icon, label, count }) => {
           const badge = el("span", { className: "cp-badge" });
+          const show = (n: number): void => {
+            badge.textContent = number(n);
+            if (n > 0) {
+              entry.append(badge);
+            } else {
+              badge.remove();
+            }
+          };
           const entry = el(
             "a",
             { className: "cp-nav-item", href: app.href({ page, with: {} }, {}) ?? "/" },
             el("span", { className: "cp-icon", "data-cp-icon": icon, "aria-hidden": "true" }),
             el("span", { className: "cp-nav-label" }, words(label)),
           );
-          if (count !== undefined) {
+          if (count === undefined) {
+            if (page === plan.needs?.page) {
+              waits = show;
+            }
+          } else {
             const shown = live.show({
               call: count.call,
               read: (reading) => send(count.call, argsOf(count.args, {}), reading),
               draw: (data) => {
-                const n = Number(at(data, count.at));
-                badge.textContent = number(n);
-                if (n > 0) {
-                  entry.append(badge);
-                } else {
-                  badge.remove();
-                }
+                show(Number(at(data, count.at)));
               },
               clear: () => {
                 badge.remove();
@@ -98,5 +107,11 @@ export function frameOf(
     ),
     main,
   );
-  return { root, now: () => Promise.all(counts.map((one) => one.now())) };
+  return {
+    root,
+    now: () => Promise.all(counts.map((one) => one.now())),
+    waits: (n) => {
+      waits(n);
+    },
+  };
 }
