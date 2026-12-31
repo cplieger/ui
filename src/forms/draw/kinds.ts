@@ -78,7 +78,7 @@ const inputOf = (event: Event): HTMLInputElement => event.currentTarget as HTMLI
 const textIn = (value: Value): string =>
   typeof value === "string" || typeof value === "number" ? String(value) : "";
 /** An address typed as a host, with a port or a path: what stands in front of it. */
-const BARE = /^(?<host>\[[\da-f:.]+\]|[a-z\d_-]+(?:\.[a-z\d_-]+)*\.?)(?::\d+)?(?:[/?#].*)?$/iu;
+const BARE = /^(?:\[[\da-f:.]+\]|[a-z\d_-]+(?:\.[a-z\d_-]+)*\.?)(?::\d+)?(?:[/?#].*)?$/iu;
 /** A host at home, by the list of `httpclient.HomeProxyFunc` in cplieger/go: a
  *  name without a dot, or with an ending that only one's own network has, and
  *  a private, shared, link-local or loopback address. */
@@ -88,8 +88,12 @@ const HOME =
  *  the field before it is saved, so nobody sends a secret in the open without
  *  having seen it. */
 const whole = (typed: string): string => {
-  const host = BARE.exec(typed)?.groups?.["host"];
-  return host === undefined ? typed : `http${HOME.test(host) ? "" : "s"}://${typed}`;
+  const address = `http://${typed}`;
+  return !BARE.test(typed) || !URL.canParse(address)
+    ? typed
+    : HOME.test(new URL(address).hostname)
+      ? address
+      : `https://${typed}`;
 };
 const icon = (name: string, part?: string): Kid =>
   h("span", { class: "cp-icon", "data-cp-icon": name, "data-part": part, "aria-hidden": "true" });

@@ -72,6 +72,8 @@ interface Line {
   readonly label: string;
   /** What it is, an entry each for a list. */
   readonly values: readonly string[];
+  /** What is stored, since two values can read the same. */
+  readonly stored?: unknown;
   readonly notes: readonly string[];
   readonly href: string | undefined;
 }
@@ -91,8 +93,10 @@ export function confirmIn(
     mayWith(door, plan.calls[`settings.${call}`]?.access?.right),
   );
   let turn = 0;
-  /** What stands there, and the tag it was read under. */
+  /** What stands there: what a yes is about, and the whole. */
+  let asked: string | undefined;
   let drawn: string | undefined;
+  /** The tag it was read under. */
   let tag: string | undefined;
 
   const button = (label: string, run: () => Promise<void>, look = "primary"): HTMLElement => {
@@ -137,6 +141,8 @@ export function confirmIn(
       settled();
     }
   };
+  /** One for as long as the section stands, so a press outlives what is drawn anew. */
+  const yes = button(WORDS.right, confirm);
   const draw = (state: unknown, lines: readonly Line[]): void => {
     const waits = at(state, "/confirmed") === false ? textsOf(at(state, "/waits")) : [];
     const now = at(state, "/tag");
@@ -146,12 +152,13 @@ export function confirmIn(
     if (next === drawn) {
       return;
     }
-    // Whoever has read the old values does not say yes to the new ones.
-    said.textContent = drawn === undefined ? "" : WORDS.faster;
     drawn = next;
-    if (host.contains(document.activeElement)) {
-      said.focus();
-    }
+    const nowAsked = JSON.stringify(lines.map(({ notes: _, ...line }) => line));
+    const isOther = asked !== undefined && asked !== nowAsked;
+    asked = nowAsked;
+    // Whoever has read the old values does not say yes to the new ones.
+    said.textContent = isOther ? WORDS.faster : "";
+    const hadFocus = host.contains(document.activeElement);
     host.replaceChildren(
       ...(waits.length === 0
         ? [el("p", {}, WORDS.about)]
@@ -178,8 +185,11 @@ export function confirmIn(
           ? []
           : [el("section", { className: "cp-stack" }, el("h3", {}, title), panelOf(mine))];
       }),
-      ...(waits.length > 0 && isMine ? [el("div", {}, button(WORDS.right, confirm))] : []),
+      ...(waits.length > 0 && isMine ? [el("div", {}, yes)] : []),
     );
+    if (hadFocus && !host.contains(document.activeElement)) {
+      (isOther || !yes.isConnected ? said : yes).focus();
+    }
   };
   const read = async (): Promise<void> => {
     turn += 1;
@@ -256,31 +266,41 @@ async function linesOf(
           ),
       ];
       return effects.flatMap(({ effect, fields }): readonly Line[] => {
-        const mine =
-          form === undefined
-            ? []
-            : allIn(form).filter(
-                (field) => fields.length === 0 || fields.some((path) => isOf(field.name, path)),
-              );
-        return mine.length === 0
-          ? [
-              {
-                effect,
-                section: form?.label ?? title,
-                label: fields.join(", ") || WORDS.whole,
-                values: [WORDS.hidden],
-                notes: notesOf(effect),
-                href: form && page,
-              },
-            ]
-          : mine.map((field) => ({
+        const every = form === undefined ? [] : allIn(form);
+        const mine = every.filter(
+          (field) => fields.length === 0 || fields.some((path) => isOf(field.name, path)),
+        );
+        // What has no field here is named all the same.
+        const hidden = fields.filter((path) => !every.some((field) => isOf(field.name, path)));
+        return [
+          ...mine.map((field) => {
+            const value = at(stored, `/${field.name.replaceAll(".", "/")}`);
+            return {
               effect,
               section: form?.label ?? title,
               label: field.label,
-              values: valuesOf(field, at(stored, `/${field.name.replaceAll(".", "/")}`)),
+              values: valuesOf(field, value),
+              stored: value,
               notes: notesOf(effect, field.name),
               href: `${page}?item=${encodeURIComponent(field.name)}`,
-            }));
+            };
+          }),
+          ...(hidden.length > 0 || mine.length === 0
+            ? [
+                {
+                  effect,
+                  section: form?.label ?? title,
+                  label: hidden.join(", ") || WORDS.whole,
+                  values: [WORDS.hidden],
+                  notes:
+                    hidden.length === 0
+                      ? notesOf(effect)
+                      : hidden.flatMap((path) => notesOf(effect, path)),
+                  href: form && page,
+                },
+              ]
+            : []),
+        ];
       });
     }),
   );

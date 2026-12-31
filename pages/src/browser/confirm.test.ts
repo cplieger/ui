@@ -6,6 +6,7 @@ import { page } from "vitest/browser";
 
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { Plan } from "../plan.ts";
+import { confirmIn } from "./own/confirm.ts";
 import { start, type Program } from "./program.ts";
 
 useSystemSheet();
@@ -261,9 +262,14 @@ describe("what the app does by itself", () => {
     state = {
       ...state,
       sections: [
-        { name: "log", effects: [{ effect: "trusts", fields: ["hosts.host"] }] },
+        { name: "log", effects: [{ effect: "trusts", fields: ["hosts.host", "z"] }] },
         { name: "people", effects: [{ effect: "shares", fields: [] }] },
-        { name: "rules", title: "Rules", effects: [{ effect: "deletes", fields: ["x", "y"] }] },
+        {
+          name: "rules",
+          title: "Rules",
+          effects: [{ effect: "deletes", fields: ["x", "y"] }],
+          deletes: [{ field: "y", count: 3 }],
+        },
       ],
     };
     await open("Hosts");
@@ -274,8 +280,10 @@ describe("what the app does by itself", () => {
     expect(rows).toEqual([
       ["x, y", ["Its value is not shown here."]],
       ["Hosts", ["nas, Yes", "pi, No"]],
+      ["z", ["Its value is not shown here."]],
       ["Open to others", ["No"]],
     ]);
+    expect(shown().textContent).toContain("By tomorrow this deletes 3.");
   });
 
   test("sends one yes, however often it is pressed", async () => {
@@ -293,6 +301,68 @@ describe("what the app does by itself", () => {
       expect(shown().querySelector("button")).toBeNull();
     });
     expect(tags).toEqual(["t1"]);
+  });
+
+  test("draws what has changed meanwhile, and keeps the press and the focus", async () => {
+    const box = document.createElement("div");
+    host.append(box);
+    const part = confirmIn(
+      {
+        site: {
+          plan,
+          words: plan.words,
+          account: () => undefined,
+          send: async (call: string, args: { readonly ifMatch?: string }) => {
+            const path = `/api/${call.replace(/\.(?:get|save)$/u, "").replace(".", "/")}`;
+            const answer = await fetchFn(new URL(path, location.origin), {
+              method: call === "settings.confirm" ? "POST" : "GET",
+              ...(args.ifMatch !== undefined && { headers: { "If-Match": args.ifMatch } }),
+            });
+            return { ok: answer.ok, data: await answer.json() };
+          },
+        } as unknown as Parameters<typeof confirmIn>[0]["site"],
+        door: undefined,
+        settled: () => undefined,
+      },
+      box,
+      { signal: life.signal } as Parameters<typeof confirmIn>[2],
+    );
+    const status = (): string | null | undefined => box.querySelector("[role=status]")?.textContent;
+    await until(() => {
+      expect(box.querySelector("button")).not.toBeNull();
+    });
+    const button = box.querySelector("button")!;
+    button.focus();
+    // More is old enough now, and nobody has changed a thing.
+    state = {
+      ...state,
+      sections: [
+        {
+          name: "log",
+          effects: [{ effect: "deletes", fields: ["limits.keep_days"] }],
+          deletes: [{ field: "limits.keep_days", count: 5 }],
+        },
+        { name: "people", effects: [{ effect: "shares", fields: ["shared"] }] },
+      ],
+    };
+    part.changed?.();
+    await until(() => {
+      expect(box.textContent).toContain("deletes 5.");
+    });
+    expect(status()).toBe("");
+    expect(document.activeElement).toBe(button);
+    keep = 1;
+    state = { ...state, tag: "t2" };
+    part.changed?.();
+    await until(() => {
+      expect(box.textContent).toContain("1 days");
+    });
+    expect(status()).toContain("Look at them again.");
+    expect(document.activeElement).toBe(box.querySelector("[role=status]"));
+    button.click();
+    await until(() => {
+      expect(tags).toEqual(["t2"]);
+    });
   });
 
   test("asks for the owner once the server says that a right is missing", async () => {
