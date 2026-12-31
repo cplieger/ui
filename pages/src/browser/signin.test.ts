@@ -273,10 +273,10 @@ describe("the address of the app", () => {
     const names = host.querySelector<HTMLInputElement>('[data-field="aliases"] input')!;
     await userEvent.fill(names, "https://new.example.org");
     await userEvent.keyboard("{Enter}");
-    count = 3;
     await userEvent.click(button("Make it the app's address")!);
     expect(field("address").value).toBe(NOTES);
-    // At once, before the check has answered by itself: what it costs is said first.
+    // What it costs has changed since the last check, and is said first.
+    count = 3;
     button("Save")!.click();
     await until(() => {
       expect(host.textContent).toContain("3 passkeys stop working.");
