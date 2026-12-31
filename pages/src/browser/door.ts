@@ -10,18 +10,12 @@ import {
   authCode,
   createAuthClient,
   type AuthClient,
-  type AuthTransport,
   type MeResponse,
   type Settled,
 } from "@cplieger/access";
 import { defineAction } from "@cplieger/reactive/actions";
 import { el } from "@cplieger/reactive/dom";
-import {
-  accountChanged,
-  accountHintOf,
-  createFetch,
-  onAccountChanged,
-} from "@cplieger/reactive/fetch";
+import { accountChanged, createFetch, onAccountChanged } from "@cplieger/reactive/fetch";
 import { codec } from "@cplieger/reactive/router";
 import {
   accountRunner,
@@ -38,6 +32,7 @@ import {
 
 import { PLACES } from "../plan.ts";
 import type { Answer } from "./calls.ts";
+import { naming } from "./naming.ts";
 
 export interface Door {
   /** The codes that say that nobody is signed in any more. */
@@ -71,6 +66,12 @@ export interface Behind {
   readonly signal: AbortSignal;
   /** Another person is there: everything begins anew. */
   readonly reload?: () => void;
+  /** Who is there already. */
+  readonly me?: MeResponse;
+  /** `/` is a home, which the server answers with a shell of its own. */
+  readonly home?: boolean;
+  /** Goes to an address of another shell. */
+  readonly leave?: (to: string) => void;
 }
 
 const WORDS = {
@@ -93,27 +94,6 @@ export function doorOf(path: string) {
   return (behind: Behind): Door => door(client, trusted, behind);
 }
 
-/** `transport`, with the account of the last `me` named in each call that
- *  changes something: access refuses one without it, so that a page made for one
- *  person never acts for another who has signed in meanwhile.
- *  @internal */
-export function naming(transport: AuthTransport): AuthTransport {
-  let account: string | undefined;
-  return {
-    requestRaw: async (method, path, options) => {
-      const isRead = method === "GET";
-      const answer = await transport.requestRaw(method, path, {
-        ...options,
-        ...(!isRead && account !== undefined && { expect: account }),
-      });
-      if (isRead && answer.ok && new URL(path, location.href).pathname.endsWith("/me")) {
-        account = accountHintOf(answer.headers);
-      }
-      return answer;
-    },
-  };
-}
-
 /** @internal */
 export function door(
   client: AuthClient,
@@ -126,11 +106,16 @@ export function door(
     reload = () => {
       location.reload();
     },
+    me: first,
+    home = false,
+    leave = (to) => {
+      location.replace(to);
+    },
   }: Behind,
 ): Door {
   const run = accountRunner(defineAction);
   /** The person the app was shown to. */
-  let me: MeResponse | undefined;
+  let me = first;
   /** Why nobody is signed in any more. */
   let arrived: SignedOutReason = "session-ended";
   /** What stands in front of the app now. */
@@ -216,8 +201,15 @@ export function door(
       }
       me = now.data;
       arrived = "session-ended";
+      const next = nextOf();
+      if (home && next !== undefined && new URL(next, location.origin).pathname === "/") {
+        leave(next); // which loads the home, and this page is over
+        return;
+      }
       close();
-      leavePlace();
+      if (next !== undefined) {
+        history.replaceState(null, "", next);
+      }
       hide(false);
       admitted();
     } else if (AUTH_LOST_CODES.some((code) => code === authCode(now))) {
@@ -296,13 +288,11 @@ export function door(
 
 const isPlace = (path: string): boolean => PLACES.some((place) => place === path);
 
-/** Goes from an address in front of the app to the one a person wanted. */
-function leavePlace(): void {
-  if (isPlace(location.pathname)) {
-    const next = new URLSearchParams(location.search).get("next") ?? "";
-    history.replaceState(null, "", codec.localPath().parse(next) ?? "/");
-  }
-}
+/** The address a person wanted, on one in front of the app. */
+const nextOf = (): string | undefined =>
+  isPlace(location.pathname)
+    ? (codec.localPath().parse(new URLSearchParams(location.search).get("next") ?? "") ?? "/")
+    : undefined;
 
 /** `answer` as access reads one: by its code and its reason. */
 function settled(answer: Answer): Settled<unknown> {

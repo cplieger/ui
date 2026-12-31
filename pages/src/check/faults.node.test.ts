@@ -794,6 +794,11 @@ describe("app.json", () => {
       (a) => (a.app.home = { module: "@cplieger/moon/page", with: { name: "Moon" } }),
       "the name of the app is given to the home by itself",
     ],
+    [
+      "whose home makes calls that there are none of",
+      (a) => (a.app.home = { module: "@cplieger/moon/page", calls: ["films", "tides"] }),
+      'the API has no call of the area "tides"',
+    ],
     ["whose home names no module", (a) => (a.app.home = {}), 'a home needs "module"'],
     ["has a tone ui does not have", (a) => (a.app.looks.Band.broken.tone = "purple"), "no tone"],
     ["has an icon ui does not have", (a) => (a.app.looks.ItemKind.issue.icon = "bug-3"), "no icon"],

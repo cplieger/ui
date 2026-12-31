@@ -105,7 +105,14 @@ export function check(files: AppFiles): {
     }
   }
   const [live, now] = [pathOf("lists.live"), pathOf("lists.now")];
-  const home = homeOf(file.home, sayApp);
+  const home = homeOf(
+    file.home,
+    Object.values(document.paths).flatMap((calls) =>
+      Object.values(calls).flatMap(({ operationId }) => operationId ?? []),
+    ),
+    app.client.functions,
+    sayApp,
+  );
   const plan: Plan = {
     name: file.name,
     ...(home !== undefined && { home: true }),

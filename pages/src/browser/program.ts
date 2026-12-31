@@ -95,6 +95,7 @@ export function start(host: HTMLElement, program: Program, signal: AbortSignal):
   const door = program.door?.({
     name,
     host,
+    home: program.plan.home === true,
     hide: (isHidden) => {
       shell.hidden = isHidden;
       titled(title);

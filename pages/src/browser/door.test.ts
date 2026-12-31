@@ -15,7 +15,8 @@ import {
 } from "../../../src/screens/account/test-helpers/fake.js";
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { Answer } from "./calls.ts";
-import { door, naming, type Door } from "./door.ts";
+import { door, type Door } from "./door.ts";
+import { naming } from "./naming.ts";
 
 useSystemSheet();
 
@@ -73,6 +74,25 @@ describe("the door of an app", () => {
     expect(host.childElementCount).toBe(0);
     expect(location.pathname + location.search).toBe("/films?q=heat");
   });
+
+  test.each([
+    ["/sign-in", true, "/"],
+    ["/sign-in?next=%2F%3Fview%3Dall", true, "/?view=all"],
+    ["/sign-in?next=%2Ffilms", true, undefined],
+    ["/sign-in", false, undefined],
+  ])(
+    "at %s of an app whose home is a program (%s) leaves the page for %s",
+    async (address, home, to) => {
+      history.replaceState(null, "", address);
+      const leave = vi.fn();
+      const admitted = vi.fn();
+      const client = new Fake().always("me", mika).client;
+      const behind = { name: "Reel", host, hide: vi.fn(), home, leave, signal: life.signal };
+      door(client, trustedDevice(), behind).admit().then(admitted).catch(reportError);
+      await until(() => expect(leave.mock.calls.length + admitted.mock.calls.length).toBe(1));
+      expect(leave.mock.calls).toEqual(to === undefined ? [] : [[to]]);
+    },
+  );
 
   test("asks for the sign-in where nobody is, and leads on to the same address", async () => {
     const fake = new Fake().answer("me", nobody).always("me", mika);
