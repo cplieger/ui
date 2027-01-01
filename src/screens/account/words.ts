@@ -725,7 +725,8 @@ export const defaultAccountWords = {
   "sessions.signedOut": (name: string): string => `${name} is signed out.`,
   "sessions.others": "Sign out everywhere else…",
   "sessions.othersQuestion": "Sign out everywhere else?",
-  "sessions.othersSentence": "Every other device signed in as you is signed out. This one stays.",
+  "sessions.othersSentence":
+    "Every other device signed in as you is signed out. This one stays, and API keys go on.",
   "sessions.othersAnswer": (n: number): string =>
     n === 1 ? "Sign out 1 other session" : `Sign out ${String(n)} other sessions`,
   "sessions.othersBusy": "Signing out…",
@@ -743,7 +744,7 @@ export const defaultAccountWords = {
   "browsers.others": "Forget all others…",
   "browsers.othersQuestion": "Forget every other browser?",
   "browsers.othersSentence":
-    "Every other session ends, and a sign-in there counts as one in a new browser. This one stays.",
+    "Every other session ends, and a sign-in there counts as one in a new browser. This one stays, and API keys go on.",
   "browsers.othersAnswer": (n: number): string =>
     n === 1 ? "Forget 1 browser" : `Forget ${String(n)} browsers`,
   "browsers.othersBusy": "Forgetting…",
