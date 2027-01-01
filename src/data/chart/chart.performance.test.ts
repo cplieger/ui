@@ -11,9 +11,9 @@ import { events, grid, named, points, seriesFrame, tree } from "./test-helpers/f
 // case states the cost it measures, and the bound of 1.5 times that passes
 // load's noise (up to a fifth) and fails a render that doubles.
 const SLACK = 1.5;
-// The target is a 2 ms move of script time; this bound leaves room for a
-// slow runner and still fails one DOM node per point.
-const MOVE_MS = 8;
+// A pointer's 21 moves across a plot, by the same measure. One DOM node per
+// point would cost many times this.
+const MOVES_COST = 4 * SLACK;
 const MIN = 60_000;
 const START = Date.UTC(2026, 10, 9, 13);
 const HOURS_72 = 72 * 60 * MIN;
@@ -100,29 +100,25 @@ function reference(): void {
   svg.remove();
 }
 
-/** The median of nine renders' cost, each against the reference run just
- *  before it, after a small chart of the same kind: the first large render
- *  also pays the engine's one-time Intl, font and compile work. */
-async function costOf(
-  render: () => HTMLElement,
-  small?: () => void,
-): Promise<{ cost: number; fig: HTMLElement }> {
-  small?.();
+/** The median of nine runs' cost, each against the reference run just before
+ *  it. */
+async function costOf(run: () => void): Promise<number> {
   reference();
   const costs: number[] = [];
-  let fig: HTMLElement | null = null;
   for (let k = 0; k < RUNS; k++) {
     const r0 = await cpu();
     reference();
     const ref = (await cpu()) - r0;
     const t0 = await cpu();
-    fig = render();
+    run();
     costs.push(((await cpu()) - t0) / ref);
   }
   costs.sort((a, b) => a - b);
-  return { cost: costs[(RUNS - 1) / 2] ?? Infinity, fig: fig as HTMLElement };
+  return costs[(RUNS - 1) / 2] ?? Infinity;
 }
 
+/** A chart's cost, after a small one of the same kind: the first large render
+ *  also pays the engine's one-time Intl, font and compile work. */
 async function timed(
   spec: ChartSpec,
   small: ChartSpec,
@@ -134,30 +130,31 @@ async function timed(
     renderChart(fig, s, { signal: life.signal });
     return fig;
   };
-  const { cost, fig } = await costOf(
-    () => draw(spec),
-    () => draw(small),
-  );
+  let fig = draw(small);
+  const cost = await costOf(() => {
+    fig = draw(spec);
+  });
   return { cost, plot: fig.querySelector('[data-part="plot"]') as HTMLElement };
 }
 
 const MOVES = 21;
 
-// The mean of 21 moves across the plot, or across one panel's.
-async function moveMs(plot: HTMLElement): Promise<number> {
+/** The median of nine sweeps' cost, each of 21 moves across the plot, or
+ *  across one panel's. */
+async function movesCost(plot: HTMLElement): Promise<number> {
   const box = plot.getBoundingClientRect();
-  const t0 = await cpu();
-  for (let k = 0; k < MOVES; k++) {
-    plot.dispatchEvent(
-      new PointerEvent("pointermove", {
-        clientX: box.left + (box.width * (k + 1)) / (MOVES + 2),
-        clientY: box.top + box.height / 2,
-        pointerType: "mouse",
-        bubbles: true,
-      }),
-    );
-  }
-  return ((await cpu()) - t0) / MOVES;
+  return costOf(() => {
+    for (let k = 0; k < MOVES; k++) {
+      plot.dispatchEvent(
+        new PointerEvent("pointermove", {
+          clientX: box.left + (box.width * (k + 1)) / (MOVES + 2),
+          clientY: box.top + box.height / 2,
+          pointerType: "mouse",
+          bubbles: true,
+        }),
+      );
+    }
+  });
 }
 
 const minutes = Array.from({ length: 4_320 }, (_, i) => START + i * MIN);
@@ -380,7 +377,7 @@ describe("performance", () => {
   it.skipIf(!chromium)("renders a 72-hour step line of 8,640 values within its bound", async () => {
     const { cost, plot } = await timed(stepLine, few);
     expect(cost).toBeLessThan(1.05 * SLACK);
-    expect(await moveMs(plot)).toBeLessThan(MOVE_MS);
+    expect(await movesCost(plot)).toBeLessThan(MOVES_COST);
   });
 
   it.skipIf(!chromium)(
@@ -388,7 +385,7 @@ describe("performance", () => {
     async () => {
       const { cost, plot } = await timed(durationLine, fewDurations);
       expect(cost).toBeLessThan(1.1 * SLACK);
-      expect(await moveMs(plot)).toBeLessThan(MOVE_MS);
+      expect(await movesCost(plot)).toBeLessThan(MOVES_COST);
     },
   );
 
@@ -397,7 +394,7 @@ describe("performance", () => {
     async () => {
       const { cost, plot } = await timed(stackedArea, fewLayers);
       expect(cost).toBeLessThan(1.3 * SLACK);
-      expect(await moveMs(plot)).toBeLessThan(MOVE_MS);
+      expect(await movesCost(plot)).toBeLessThan(MOVES_COST);
     },
   );
 
@@ -408,7 +405,7 @@ describe("performance", () => {
       expect(plot.querySelectorAll('[data-part="panel"]')).toHaveLength(6);
       expect(cost).toBeLessThan(1.2 * SLACK);
       const frame = plot.querySelector<HTMLElement>('[data-part="frame"]') as HTMLElement;
-      expect(await moveMs(frame)).toBeLessThan(MOVE_MS);
+      expect(await movesCost(frame)).toBeLessThan(MOVES_COST);
     },
   );
 
@@ -419,7 +416,7 @@ describe("performance", () => {
       expect(plot.querySelectorAll('[data-part="layers"] > path')).toHaveLength(12);
       expect(cost).toBeLessThan(1.6 * SLACK);
       const frame = plot.querySelector<HTMLElement>('[data-part="frame"]') as HTMLElement;
-      expect(await moveMs(frame)).toBeLessThan(MOVE_MS);
+      expect(await movesCost(frame)).toBeLessThan(MOVES_COST);
     },
   );
 
@@ -427,7 +424,7 @@ describe("performance", () => {
     const { cost, plot } = await timed(scatter, fewPlaces);
     expect(plot.querySelectorAll('[data-part="scatter"] > path')).toHaveLength(5);
     expect(cost).toBeLessThan(1.5 * SLACK);
-    expect(await moveMs(plot)).toBeLessThan(MOVE_MS);
+    expect(await movesCost(plot)).toBeLessThan(MOVES_COST);
   });
 
   it.skipIf(!chromium)("renders a bubble chart of 2,000 bubbles within its bound", async () => {
@@ -437,7 +434,7 @@ describe("performance", () => {
       2_000,
     );
     expect(cost).toBeLessThan(1.1 * SLACK);
-    expect(await moveMs(plot)).toBeLessThan(MOVE_MS);
+    expect(await movesCost(plot)).toBeLessThan(MOVES_COST);
   });
 
   it.skipIf(!chromium)("renders a 2D histogram of 10,000 cells within its bound", async () => {
@@ -445,7 +442,7 @@ describe("performance", () => {
     // One path per class and one for the missing cells' outlines.
     expect(plot.querySelectorAll('[data-part="cell"] > path')).toHaveLength(6);
     expect(cost).toBeLessThan(1.1 * SLACK);
-    expect(await moveMs(plot)).toBeLessThan(MOVE_MS);
+    expect(await movesCost(plot)).toBeLessThan(MOVES_COST);
   });
 
   it.skipIf(!chromium)("renders a treemap of 1,000 parts within its bound", async () => {
@@ -454,14 +451,14 @@ describe("performance", () => {
     // One path per group's slot.
     expect(plot.querySelectorAll('[data-part="tree"] > path')).toHaveLength(9);
     expect(cost).toBeLessThan(1.25 * SLACK);
-    expect(await moveMs(plot)).toBeLessThan(MOVE_MS);
+    expect(await movesCost(plot)).toBeLessThan(MOVES_COST);
   });
 
   it.skipIf(!chromium)("renders a timeline of 20,000 dots within its bound", async () => {
     expect(posts.rows.reduce((n, r) => n + r.at.length, 0)).toBeGreaterThanOrEqual(20_000);
     const { cost, plot } = await timed(timeline, fewDots);
     expect(cost).toBeLessThan(0.9 * SLACK);
-    expect(await moveMs(plot)).toBeLessThan(MOVE_MS);
+    expect(await movesCost(plot)).toBeLessThan(MOVES_COST);
   });
 });
 
