@@ -17,12 +17,54 @@ const WORDS = {
   opened: (here: string) => `This page is open at ${here}, and that is not the app's address.`,
   take: "Make it the app's address",
 };
-/** What to write where the server takes only one form, by the section. */
-const PATTERNS: Readonly<Record<string, string>> = {
-  address:
-    "Write it like https://notes.example.org, with nothing behind it. A number is only possible among the other names.",
-  reach:
-    "For a proxy, write an address such as 172.20.0.5 or a network such as 172.20.0.0/16, but none that holds everybody. For monitoring, write the name by which it calls the app, such as notes.",
+const CERTIFICATE =
+  "Paste it whole, from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.";
+const TOO_MANY =
+  "Ten tests an hour are possible, one at a time. Wait a while, or save it and try it for real.";
+
+/** What each section says in its own words: by the code of a refusal what to write,
+ *  and what a test that was answered well has shown. */
+const SAYS: Readonly<
+  Record<
+    string,
+    { readonly texts: Readonly<Record<string, string>>; readonly words?: { works: string } }
+  >
+> = {
+  address: {
+    texts: {
+      pattern:
+        "Write it like https://notes.example.org, with nothing behind it. A number is only possible among the other names.",
+    },
+  },
+  reach: {
+    texts: {
+      pattern:
+        "For a proxy, write an address such as 172.20.0.5 or a network such as 172.20.0.0/16, but none that holds everybody. For monitoring, write the name by which it calls the app, such as notes.",
+    },
+  },
+  mail: {
+    texts: {
+      "host.pattern": "Write its name alone, such as smtp.example.org.",
+      "from.pattern": "Write the address alone, such as notes@example.org.",
+      "username.pattern": "This cannot be a user name. Write it as the mail server has it.",
+      "certificate.pattern": `${CERTIFICATE} It needs an encryption.`,
+      "to.pattern": "The test needs an address to go to, such as you@example.org.",
+      "to.required": "The test needs an address to go to, such as you@example.org.",
+      rate_limited: TOO_MANY,
+    },
+    words: { works: "The server took the mail. Look whether it has arrived." },
+  },
+  provider: {
+    texts: {
+      "issuer.pattern":
+        "Write it with https:// in front, such as https://auth.example.org/application/o/notes/.",
+      "client_id.pattern": "Copy it from the login service as it stands there.",
+      "name.pattern": "Write a short name, such as Authentik.",
+      "certificate.pattern": CERTIFICATE,
+      rate_limited: TOO_MANY,
+    },
+    words: { works: "It knows this app. Sign in through it once to be sure." },
+  },
 };
 
 interface SignInSite {
@@ -49,10 +91,11 @@ export function signInIn(
     box.append(part);
     /** What stands above the form, where there is something to offer. */
     let above: HTMLElement | undefined;
-    const pattern = PATTERNS[form.name];
+    const { texts, words } = SAYS[form.name] ?? {};
     const section: FormSection = {
       ...form,
-      ...(pattern !== undefined && { texts: { ...form.texts, pattern } }),
+      texts: { ...form.texts, ...texts },
+      ...(words !== undefined && { words }),
       ...(form.name === "address" &&
         form.closed === undefined && {
           onStored: (value) => {
@@ -84,10 +127,15 @@ export function signInIn(
     return { section, drawn };
   });
   function go(): void {
-    const name = due;
+    if (due === undefined) {
+      return;
+    }
+    // The search names the form as well: two of them can have a field of one name.
+    const [of, ...rest] = due.split(".");
+    const its = rest.length > 0 ? forms.filter(({ section }) => section.name === of) : [];
+    const name = its.length > 0 ? rest.join(".") : due;
     if (
-      name !== undefined &&
-      forms.some(({ section, drawn }) => {
+      (its.length > 0 ? its : forms).some(({ section, drawn }) => {
         const field =
           fieldIn(section, name) ?? (section.label === name ? allIn(section)[0]?.name : undefined);
         return field !== undefined && drawn.point(field);

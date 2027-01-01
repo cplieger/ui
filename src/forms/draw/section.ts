@@ -9,7 +9,8 @@ import type { EnvelopeRange } from "@cplieger/httpwire";
 import type { ClientOpts, ClientResult } from "@cplieger/reactive/fetch";
 
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
-import { answered, fieldText, inside, tested } from "./answered.js";
+import type { Thing } from "../../core/shown/shown.js";
+import { answered, fieldText, inside, tested, textFor } from "./answered.js";
 import { fieldsOf, type Entry } from "./fields.js";
 import {
   form,
@@ -77,7 +78,9 @@ export interface SectionCalls<V> {
     opts?: ClientOpts,
   ): Promise<ClientResult<SectionFindings, string>>;
   /** Tries out what stands in the form, such as whether a server answers, with
-   *  the secrets that are stored where none is typed. It gets a button "Test". */
+   *  the secrets that are stored where none is typed. It gets a button "Test". Where
+   *  its answer has a text `help`, that stands beside the button in place of "It
+   *  works.", and behind it `said`, the other server's own words. */
   test?(
     args: { readonly body: SectionBody<V> },
     opts?: ClientOpts,
@@ -90,10 +93,13 @@ export interface SectionOptions<V> {
   readonly calls: SectionCalls<V>;
   /** By the names they have in the section's `value`, and a secret by its own. */
   readonly fields: readonly Entry[];
-  /** A sentence for each code of the app's own rules. */
+  /** A sentence for each code of the app's own rules, or for a code at one
+   *  field: `pattern`, `host.pattern`. */
   readonly texts?: Readonly<Record<string, string>>;
   /** As a form's: a button "Test", with what it answered. */
   readonly test?: NonNullable<FormOptions["test"]>;
+  /** As a form's: whether there is anything to test. */
+  readonly testable?: NonNullable<FormOptions["testable"]>;
   /** As a form's: a yes or no and a choice are saved as soon as they are made. */
   readonly each?: boolean;
   /** As a form's: why this person can change nothing in it. */
@@ -130,6 +136,16 @@ export interface Section {
 
 const MEMBERS = ["value", "secrets"];
 
+/** What a test that was answered says has to be done, or nothing. */
+const wrongIn = (answer: unknown): string => {
+  const { help = "", said = "" } = Object(answer) as { help?: unknown; said?: unknown };
+  return typeof help !== "string" || help === ""
+    ? ""
+    : typeof said === "string" && said !== ""
+      ? `${help} “${said}”`
+      : help;
+};
+
 const hasSecret = (entries: readonly Entry[]): boolean =>
   fieldsOf(entries).some(
     (field) => field.kind === "secret" || (field.kind === "rows" && hasSecret(field.fields)),
@@ -153,7 +169,7 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   let made: Form | undefined;
 
   const saidOf = ({ path, code, range }: Fault): string =>
-    texts[code] ??
+    textFor(texts, fieldOf(path), code) ??
     fieldText({ path, code, message: words.notAllowed, ...(range && { range }) }, words);
   /** The form's name of a path, without the member it stands in. */
   const fieldOf = (path: string): string => inside(path, MEMBERS) ?? path;
@@ -219,13 +235,21 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   const test: FormOptions["test"] =
     options.test ??
     (tryOut &&
-      ((asked, ends) =>
-        tested(tryOut({ body: bodyOf(asked) }, { signal: ends }), {
-          at: MEMBERS,
-          texts,
-          words,
-          answer: () => words.works,
-        })));
+      (async (asked, ends) => {
+        const result = await tryOut({ body: bodyOf(asked) }, { signal: ends });
+        if (!result.ok && result.failure === "cancelled" && !result.mayHaveRun) {
+          return undefined;
+        }
+        const wrong = result.ok ? wrongIn(result.data) : "";
+        return wrong === ""
+          ? tested(Promise.resolve(result), {
+              at: MEMBERS,
+              texts,
+              words,
+              answer: (): Thing => words.works,
+            })
+          : { failed: true, answer: [{ icon: "triangle-alert", tone: "warning" }, wrong] };
+      }));
   const reload = async (): Promise<void> => {
     turn += 1;
     const mine = turn;
@@ -309,6 +333,7 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
               ...(test !== undefined && { test }),
               ...(options.each !== undefined && { each: options.each }),
               ...(options.closed !== undefined && { closed: options.closed }),
+              ...(options.testable !== undefined && { testable: options.testable }),
               ...(options.submit !== undefined && { submit: options.submit }),
               ...(options.onSaved !== undefined && { onSaved: options.onSaved }),
               ...(options.within !== undefined && { within: options.within }),

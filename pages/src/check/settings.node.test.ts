@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { SectionPlan } from "../plan.ts";
 import { checked, type Sample } from "./test-helpers/samples.ts";
+import type { SectionPlan } from "../plan.ts";
 import { withSection } from "./test-helpers/settings.ts";
 
 const TEXT = { type: "string", "x-min-bytes": 1, maxLength: 64 };
@@ -178,6 +178,123 @@ describe("the app's own settings", () => {
     expect(plan?.calls["signin.address.save"]?.access).toEqual({ class: "scoped", right: "owner" });
   });
 
+  const SWITCH = { type: "boolean" };
+  const NAMES = { type: "array", items: TEXT, maxItems: 64 };
+  const LOGIN = {
+    certificate: { type: "string", maxLength: 16384 },
+    check_hourly: SWITCH,
+    client_id: TEXT,
+    enabled: SWITCH,
+    issuer: TEXT,
+    name: TEXT,
+  };
+  const SHARED = {
+    admit: NAMES,
+    group_rights: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["group", "rights"],
+        properties: { group: { ...TEXT, "x-min-bytes": 1 }, rights: NAMES },
+      },
+    },
+    groups_claim: TEXT,
+    new_accounts: SWITCH,
+    rights: NAMES,
+    sync_rights: SWITCH,
+  };
+  /** The names of the form's fields, those below a heading behind its name. */
+  const drawn = (section: SectionPlan | undefined): readonly unknown[] =>
+    (section?.fields ?? []).map((part) =>
+      "group" in part
+        ? [part.group.split(".").at(-1), part.fields.map(({ name }) => name)]
+        : part.name,
+    );
+
+  it("of the login service and the mail server ask for the rest once they are switched on", () => {
+    const { faults, plan } = checked("machines", (app) => {
+      withSection(app, "provider", {
+        of: "signin",
+        value: { ...LOGIN, ...SHARED },
+        secrets: ["client_secret"],
+        warns: ["provider_people_locked_out", "provider_admits_everybody"],
+        tests: {},
+      });
+      app.api.components.schemas.Encryption = {
+        type: "string",
+        enum: ["tls", "starttls", "none"],
+      };
+      withSection(app, "mail", {
+        of: "signin",
+        value: {
+          certificate: LOGIN.certificate,
+          enabled: SWITCH,
+          encryption: { $ref: "#/components/schemas/Encryption" },
+          from: TEXT,
+          host: TEXT,
+          port: { type: "integer", minimum: 1, maximum: 65535 },
+          username: TEXT,
+        },
+        secrets: ["password"],
+        tests: { to: TEXT },
+      });
+    });
+    expect(faults.filter(({ note }) => note !== true)).toEqual([]);
+    const [login, mail] = plan?.signin ?? [];
+    expect([login?.name, login?.test, mail?.name, mail?.test]).toEqual([
+      "provider",
+      true,
+      "mail",
+      "to",
+    ]);
+    expect(drawn(login)).toEqual([
+      "enabled",
+      "issuer",
+      "client_id",
+      "client_secret",
+      "name",
+      "certificate",
+      "check_hourly",
+      ["people", ["admit", "groups_claim", "new_accounts"]],
+      ["permissions", ["rights", "group_rights", "sync_rights"]],
+    ]);
+    expect(drawn(mail)).toEqual([
+      "enabled",
+      "host",
+      "encryption",
+      "port",
+      "from",
+      "username",
+      "password",
+      "certificate",
+    ]);
+    const on = [{ value: { from: "field", at: "/enabled" }, is: true }];
+    for (const part of [...(login?.fields ?? []), ...(mail?.fields ?? [])]) {
+      expect(part.when).toEqual("name" in part && part.name === "enabled" ? undefined : on);
+    }
+    // A certificate has many lines, and a field of one line would lose them.
+    expect(mail?.fields.at(-1)).toMatchObject({ name: "certificate", lines: 6, format: "code" });
+  });
+
+  it("have the fields that the app has, and below them what a newer server has beside", () => {
+    const { faults, plan } = checked("machines", (app) => {
+      withSection(app, "provider", { of: "signin", value: { ...LOGIN, brand_new: TEXT } });
+      app.words.fields = { ...app.words.fields, "signin.provider.save.brand_new": "New" };
+    });
+    expect(faults.filter(({ note }) => note !== true)).toEqual([]);
+    expect(drawn(plan?.signin?.[0])).toEqual([
+      "enabled",
+      "issuer",
+      "client_id",
+      "name",
+      "certificate",
+      "check_hourly",
+      "brand_new",
+    ]);
+    expect(plan?.signin?.[0]?.fields.at(-1)?.when).toBeDefined();
+  });
+
   it.each(["signin", "settings"] as const)(
     "of the way into the app stand under Security as %s.reach, and their warnings lead there",
     (of) => {
@@ -232,6 +349,8 @@ describe("the app's own settings", () => {
           reach: { trusted_proxies: TEXT, certificate_path: TEXT, key_path: TEXT },
           address: { address: TEXT, aliases: TEXT },
           factors: { second_factor: { type: "boolean" } },
+          provider: LOGIN,
+          mail: { enabled: SWITCH, host: TEXT },
         })) {
           withSection(app, name, { of: "signin", value });
         }
@@ -261,13 +380,19 @@ describe("the app's own settings", () => {
       host_list_refused: "aliases",
       host_setting_refused: "aliases",
     };
-    expect(itemsOf(() => undefined)).toEqual({ ...reach, ...address, ...factors });
+    const outside = {
+      login_service_unreachable: "issuer",
+      login_service_silent: "issuer",
+      login_service_not_asked: "check_hourly",
+      mail_failing: "host",
+    };
+    expect(itemsOf(() => undefined)).toEqual({ ...reach, ...address, ...factors, ...outside });
     // Nobody can read this one, so it has no form.
     expect(
       itemsOf((app) => {
         delete app.api.paths["/api/signin/address"].get;
       }),
-    ).toEqual({ ...reach, ...factors });
+    ).toEqual({ ...reach, ...factors, ...outside });
   });
 
   it("that ui draws elsewhere are named by no app", () => {

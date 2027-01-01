@@ -15,7 +15,8 @@ interface RefusedOptions {
   /** The members of the request that the form's fields stand in, such as
    *  `value`. They are taken off the paths the server names. */
   readonly at?: string | readonly string[];
-  /** A sentence for a code, in place of the server's. */
+  /** A sentence for a code, in place of the server's, or for the code at one
+   *  field: `pattern`, `host.pattern`. */
   readonly texts?: Readonly<Record<string, string>>;
   /** The form's own words, where it has others. */
   readonly words?: FormWords;
@@ -110,11 +111,20 @@ const refusalsIn = (
   const { fields = [], code } = envelope;
   return fields.length === 0
     ? [{ text: texts[code] ?? sentence(envelope) }]
-    : fields.map((field) => ({
-        ...nameOf(field.path, [at].flat()),
-        text: texts[field.code] ?? fieldText(field, words),
-      }));
+    : fields.map((field) => {
+        const named = nameOf(field.path, [at].flat());
+        const text = textFor(texts, named.field ?? field.path, field.code);
+        return { ...named, text: text ?? fieldText(field, words) };
+      });
 };
+
+/** The app's sentence for `code` at `field`: that of `host.pattern` before that of
+ *  `pattern`. */
+export const textFor = (
+  texts: Readonly<Record<string, string>>,
+  field: string,
+  code: string,
+): string | undefined => texts[`${field}.${code}`] ?? texts[code];
 
 /** What happened, and what one can do about it. */
 export const sentence = ({ message, remediation }: ErrorEnvelope): string =>
