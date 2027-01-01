@@ -147,7 +147,7 @@ form(host, {
 | `yes` | A box to tick | |
 | `choice` | One of several: beside each other up to six, up to 15 in a menu, more in a line that searches | `choices` with `value`, `text`, `help` and `group`, or read as below |
 | `choices` | Several of a set: boxes, or more than 15 as chips with a line that searches | `choices`, the same |
-| `number` | A line with less and more | `min`, `max`, `step`, `unit` |
+| `number` | A line with less and more. With a `unit` it counts something, so its thousands stand apart while nobody is in the field: "100,000 lines". Leave `unit` out for a number that is a name, such as a port | `min`, `max`, `step`, `unit` |
 | `amount` | A size, a time or a share as people write it: "8 GB", "1 h 30 min", "1.5". The value is a whole number of the small unit | `of` (`bytes`, `ms`, `milli`), `unit`, `min`, `max` |
 | `time` | A time of day | |
 | `tokens` | Several texts | `ordered`, `most` |
