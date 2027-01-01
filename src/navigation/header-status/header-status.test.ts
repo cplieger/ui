@@ -2285,7 +2285,10 @@ describe("an address that is none to follow", () => {
           problem("u", { urgent: true, href }),
           problem("d", { urgent: true, docs: { href, label: "How to limit access" } }),
         ],
-        work: [job("a", { href }), job("b", { href, stop })],
+        work: [
+          job("a", { title: "Scanning Sonarr", href }),
+          job("b", { title: "Full check", href, stop }),
+        ],
         workTotal: 9,
         workHref: href,
         notices: [{ id: "n", title: "View rebuilt", href }],
@@ -2293,11 +2296,31 @@ describe("an address that is none to follow", () => {
         history: { href, label: "Open activity" },
       }),
     );
-    for (const words of ["p failed", "u failed", "a", "b", "View rebuilt", "Scan finished"]) {
+    for (const words of [
+      "p failed",
+      "u failed",
+      "Scanning Sonarr",
+      "Full check",
+      "View rebuilt",
+      "Scan finished",
+    ]) {
       expect(panel.textContent).toContain(words);
     }
+    expect(panel.textContent).not.toContain("Details and fix");
     expect(banner.textContent).toContain("d failed");
     expect([...panel.querySelectorAll("a"), ...banner.querySelectorAll("a")]).toEqual([]);
+  });
+
+  it("leads a banner to the fix where only the address of its guide is none to follow", () => {
+    const { banner, status } = mount();
+    const docs = { href: "javascript:alert(1)", label: "How to limit access" };
+    status.update(
+      model({ conditions: [problem("u", { urgent: true, href: "/settings/access", docs })] }),
+    );
+    const links = [...banner.querySelectorAll("a")];
+    expect(links.map((a) => [a.getAttribute("href"), a.textContent])).toEqual([
+      ["/settings/access", "Details and fix"],
+    ]);
   });
 });
 

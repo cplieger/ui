@@ -6,13 +6,13 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ## An address that is not for the web makes no link
 
-- **Before and now.** `outcome`, `ask`, `thread` and the header status wrote every address into a link as it came. Now they ask `gate` of `@cplieger/ui/link` first. An address on your own pages, and one with `http:` or `https:`, is a link as before. With any other the words stand there without a link.
+- **Before and now.** `outcome`, `ask`, `thread`, the header status, `list`, `parts` and every `{ text, href }` wrote an address into a link as it came. Now they ask [`gate`](content/link.md) first. What it refuses is no link: the words stand there alone, and in the header status what is only a link is left out.
 - **Why.** An address from another server can hold code, such as `javascript:`, and each app had to think of the check.
-- **Search for.** `href` in what you give `succeed`, `ask`, `enhanceRootRow` and the header status. In your own code: a `gate` in front of them.
-- **Write instead.** Nothing. Your own check can go. An address on your own pages needs to start at the root or at the page, since one with `..` in its path is refused.
-- **Left alone.** It works.
+- **Search for.** In what you give these parts: an `href`, and what `go` of a list answers. In your own code: a `gate` in front of them.
+- **Write instead.** An address on your own pages starts at the root, such as `/settings`, or is a query or a fragment. One with a `.` or `..` segment, such as `../settings`, is refused, as is any address with a backslash or with a user name before the host. Your own check can go.
+- **Left alone.** It works, but for the addresses just named.
 - **Apps affected.** None that we know.
-- **Check.** None.
+- **Check.** Press a link in a list of yours. It leads where it did.
 - **Page templates.** None.
 
 ## The account screens show known browsers and a person's own activity

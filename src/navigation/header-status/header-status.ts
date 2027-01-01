@@ -643,7 +643,8 @@ export function createHeaderStatus(
       ...(c.reasons ?? []).map((r) => h("small", {}, r)),
     );
     const end = c.since !== undefined && h("span", { "data-part": "end" }, stamp(c.since));
-    return item(c.id, row(c.href, lead, body, end, c.href !== undefined && hidden(`, ${w.fix}`)));
+    const fix = safeHref(c.href) !== undefined && hidden(`, ${w.fix}`);
+    return item(c.id, row(c.href, lead, body, end, fix));
   };
 
   /** The start that `x` stands in for with its Cancel: the first to name it. */
@@ -775,13 +776,17 @@ export function createHeaderStatus(
   /** `.cp-notice`'s banner form: with reasons, the stacked head, list and
    *  foot; without, the glyph beside the title over its foot. */
   const bannerOf = (c: StatusCondition): HTMLElement => {
-    const href = safeHref(c.docs?.href ?? c.href);
+    const docs = safeHref(c.docs?.href);
+    const href = docs ?? safeHref(c.href);
     const foot: Child[] = [];
     if (c.seen !== undefined) {
       foot.push(`${w.seen(c)} `, stamp(c.seen), ".");
     }
     if (href !== undefined) {
-      foot.push(foot.length > 0 && " ", h("a", { href }, c.docs?.label ?? w.fix));
+      foot.push(
+        foot.length > 0 && " ",
+        h("a", { href }, docs === undefined ? w.fix : c.docs?.label),
+      );
     }
     const reasons = c.reasons ?? [];
     const box = notice(
