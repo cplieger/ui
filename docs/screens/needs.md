@@ -63,7 +63,7 @@ It returns:
 - `entries` has a function for each code of your app. It gets the row as the server sent it, with your own fields, and gives `text`, a sentence, `href`, where it is put right, and `line`, more about it, as a [thing](../data/list.md#things). An entry whose code has none shows the code, and the page reports it to the console once.
 - `may.mute` is whether this person may mute. The server checks it all the same.
 
-The order is the server's: the problems first, then what somebody has to decide, then the warnings, the oldest first in each. Each row says which of the three it is and since when, with "or earlier" where the server says `since_at_least`, because the app had only just started when it first saw it. What is new to the person is marked until the page is closed, also after the server knows that they have seen it.
+The order is the server's: the problems first, then what somebody has to decide, then the warnings, the oldest first in each. Each row says which of the three it is, or the server's own word for one that this version does not know, and since when, with "or earlier" where the server says `since_at_least`, because the app had only just started when it first saw it. What is new to the person is marked until the page is closed, also after the server knows that they have seen it.
 
 ## Muting
 
@@ -84,7 +84,7 @@ list(host, {
 });
 ```
 
-- **Its rows** need the fields of `needsapi.Need`, and its answer `at`, `total` and `counts` by `new`. The number in the menu asks your list for `limit=1&counts=true`.
+- **Its rows** need the fields of `needsapi.Need`. One that shows `since` says "or earlier" after it where `since_at_least` is true. Its answer needs `at`, `total` and `counts` by `new`. The number in the menu asks your list for `limit=1&counts=true`.
 - **Read it anew** in `needs.moved(refresh, signal)`, where `refresh` returns a promise that ends once the list shows what came. Without that a muted row stays, and one that has changed is refused at each try.
 - **Seen:** call `needs.seen(at)` with the `at` of the first answer, once each time somebody opens the whole list, and never for a filter or a second page. When it resolves with `false`, call it again with the same `at` after the next reading.
 - **What is new** has `new: true` in its row. After `seen` the later answers have that only for what came up since, so keep the marks yourself until the page is closed, by `code`, `id` and `mark` together. Do not mark a row that is muted.

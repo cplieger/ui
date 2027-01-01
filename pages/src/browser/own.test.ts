@@ -356,11 +356,11 @@ describe("the settings", () => {
 });
 
 describe("what waits for the person", () => {
-  const need = (code: string, id: string, facts: unknown, level = "broken") => ({
+  const need = (code: string, id: string, facts: unknown, kind = "problem") => ({
     code,
     id,
     mark: "1",
-    level,
+    kind,
     new: true,
     facts,
   });
@@ -396,7 +396,7 @@ describe("what waits for the person", () => {
     }
     const items = [
       need("key_refused", "7", { name: "Sonarr" }),
-      need("review", "12", undefined, "decide"),
+      need("review", "12", undefined, "decision"),
       ...more,
     ];
     const data =

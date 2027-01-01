@@ -6,13 +6,13 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ## What waits for you is a problem, a decision or a warning
 
-- **Before and now.** `@cplieger/ui/needs` read `level` of each entry, with `broken`, `decide` and `stale`. Now it reads `kind`, with `problem`, `decision` and `warning`, and `since_at_least`. The word `levels` of `NeedsWords` is `kinds`, with these three names.
+- **Before and now.** `@cplieger/ui/needs` read `level` of each entry, with `broken`, `decide` and `stale`. Now it reads `kind`, with `problem`, `decision` and `warning`, and `since_at_least`. In `NeedsWords` the word `levels` is `kinds`, with these three names, and `orEarlier` is new, for a time that can be earlier.
 - **Why.** storewire's `needsapi` names them so, since a decision that waits is no better or worse than a warning.
-- **Search for.** `levels` in the `words` of `whatWaits`, and `level` in a list of your own that takes its muting from here.
-- **Write instead.** `kinds` and `kind`.
-- **Left alone.** TypeScript names both.
-- **Apps affected.** One that takes `needs` raises `storewire` in the same step: an older one sends no `kind`, and the page says that the list cannot be read.
-- **Check.** Open the list with an entry in it.
+- **Search for.** `levels` in the `words` of `whatWaits`. In a list of your own that takes its muting from here: `level`, `level=` in its calls and `counts.level`. In your tests: `level` in faked answers of `needsapi`.
+- **Write instead.** `kinds`, `kind`, `kind=` and `counts.kind`, with `problem` for `broken`, `decision` for `decide` and `warning` for `stale`. An app with words of its own adds `orEarlier`. A list of its own that shows `since` says "or earlier" after it where `since_at_least` is true.
+- **Left alone.** TypeScript names `levels` alone. The rest compiles: a list of your own shows no kind, and the time says less than the server knows.
+- **Apps affected.** One that takes `needs` raises `storewire` in the same step: an older one sends no `kind`, so the page says that the list cannot be read, and the menu has no number.
+- **Check.** Open the list with an entry in it, and look at the number in the menu.
 - **Page templates.** None.
 
 ## The test helpers for a page in several tabs are gone

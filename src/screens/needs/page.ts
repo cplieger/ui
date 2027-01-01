@@ -169,7 +169,7 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
     /** What somebody has muted is no news. */
     const isFresh = (row: NeedRow): boolean => !isMuted && fresh.has(markOf(row));
     const kindOf = ({ kind }: NeedRow): Thing =>
-      isKind(kind) && { state: words.kinds[kind], ...LOOKS[kind] };
+      isKind(kind) ? { state: words.kinds[kind], ...LOOKS[kind] } : { state: kind };
     rows = list<NeedRow>(box as HTMLElement, {
       name: words.name,
       key: keyOf,

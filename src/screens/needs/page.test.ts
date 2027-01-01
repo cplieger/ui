@@ -129,9 +129,13 @@ describe("what waits", () => {
       bench(need("disk_low", "1", { ...seen, since_at_least: true }), need("disk_low", "2", seen)),
     );
     await until(() => expect(rows()).toHaveLength(2));
-    await until(() => expect(rows()[0]).toMatch(/3h ago.* or earlier/u));
-    expect(rows()[1]).toContain("3h ago");
-    expect(rows()[1]).not.toContain("earlier");
+    await until(() => expect(rows()[0]).toContain("3h ago"));
+    const besideTime = [...host.querySelectorAll("time")].map((time) => {
+      const fact = time.parentElement?.cloneNode(true) as Element;
+      fact.querySelector("time")?.remove();
+      return fact.textContent;
+    });
+    expect(besideTime).toEqual([" or earlier", ""]);
   });
 
   it("says what each is", async () => {
@@ -141,7 +145,7 @@ describe("what waits", () => {
     const states = [...host.querySelectorAll("li")].map(
       (row) => row.querySelector(".cp-state")?.textContent,
     );
-    expect(states).toEqual(["Problem", "To decide", "Warning", undefined]);
+    expect(states).toEqual(["Problem", "To decide", "Warning", "new_kind"]);
   });
 
   it("shows that it reads until the first answer has come", async () => {
