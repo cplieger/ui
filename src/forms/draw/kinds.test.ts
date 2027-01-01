@@ -285,6 +285,39 @@ describe("a number", () => {
     }
   });
 
+  describe("on a page in another language", () => {
+    const { lang } = document.documentElement;
+    afterEach(() => {
+      document.documentElement.lang = lang;
+    });
+
+    it.each(["de", "fr", "de-CH", "en-IN", "en"])(
+      "in %s, a number typed as it was shown is the same number",
+      async (language) => {
+        document.documentElement.lang = language;
+        const field = { name: "a", label: "A", kind: "number", unit: "lines" } as const;
+        const save = one(field, { a: 1_234_567 });
+        const seen = control().value;
+        expect(seen).toBe(new Intl.NumberFormat(language).format(1_234_567));
+        // A press of the mouse, in every browser.
+        await userEvent.click(control());
+        expect(control().value).toBe("1234567");
+        await userEvent.fill(control(), "7");
+        await userEvent.fill(control(), seen);
+        expect((await save())?.values).toEqual({ a: 1_234_567 });
+      },
+    );
+
+    it("a fraction is no thousand when somebody types at its end", async () => {
+      document.documentElement.lang = "de";
+      const save = one({ name: "a", label: "A", kind: "number", step: 0.001 }, { a: 1.12 });
+      await userEvent.click(control());
+      await userEvent.keyboard("{End}5");
+      expect(control().value).toBe("1,125");
+      expect((await save())?.values).toEqual({ a: 1.125 });
+    });
+  });
+
   it("writes one that is a name as it is typed", async () => {
     one({ name: "port", label: "Port", kind: "number", max: 65_535 }, { port: 18_451 });
     expect(control().value).toBe("18451");

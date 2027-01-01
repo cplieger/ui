@@ -8,7 +8,7 @@
 import { isImeKey } from "../../core/ime/ime.js";
 import { h, type Kid } from "../../core/draw/draw.js";
 import { announce } from "../../feedback/announce/announce.js";
-import { bytes, number as inWords } from "../../core/format/format.js";
+import { bytes, number as inWords, separators } from "../../core/format/format.js";
 import { isFile } from "../../core/realm/realm.js";
 import { enhanceFiles } from "../file/file.js";
 import { pieceOf } from "../form/pieces.js";
@@ -120,7 +120,9 @@ const limits = (
 /** `n` as it is read: a count of something, "100,000 lines", with the thousands
  *  apart, and a number that is a name, such as a port, as it is typed. */
 const counted = ({ unit }: FieldOf<"number">, n: number): string =>
-  unit === undefined ? String(n) : inWords(n, { maximumFractionDigits: 20 });
+  unit === undefined ? plainly(n) : inWords(n, { maximumFractionDigits: 20 });
+/** `n` in digits alone. In German "1.125" would be a thousand and more. */
+const plainly = (n: number): string => String(n).replace(".", separators().decimal);
 
 /** The place in `plain` that has as many digits before it as `at` has in `text`. */
 const placeIn = (plain: string, text: string, at: number | null): number => {
@@ -713,7 +715,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
     draw: (field, { id, value, typed, put, isIn, passed, props, words }) => {
       const { step = 1, min, max, unit } = field;
       const read = (text: string): void => {
-        const n = numberIn(text);
+        const n = numberIn(text, separators());
         put(text.trim() === "" ? undefined : Number.isNaN(n) ? text : n, text);
       };
       const go = (by: number): void => {
@@ -759,7 +761,12 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
             autocomplete: "off",
             // Nobody types around a separator: "100,0000" would read as 100.
             value:
-              typed ?? (typeof value === "number" && !isIn ? counted(field, value) : textIn(value)),
+              typed ??
+              (typeof value !== "number"
+                ? textIn(value)
+                : isIn
+                  ? plainly(value)
+                  : counted(field, value)),
             on: {
               focus: (event) => {
                 const input = inputOf(event);
