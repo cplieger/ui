@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { server, userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { form, type Saving } from "./form.js";
@@ -248,6 +248,41 @@ describe("a number", () => {
     control().blur();
     await new Promise((done) => setTimeout(done));
     expect(error()).toBe("Enter 1,000,000 or less.");
+  });
+
+  it("has plain digits for as long as somebody is in it, whoever changes the number", () => {
+    const field = { name: "a", label: "A", kind: "number", unit: "lines" } as const;
+    one(field, { a: 1_234_567 });
+    const input = control();
+    input.focus();
+    input.setSelectionRange(3, 5, "backward");
+    host.querySelectorAll<HTMLButtonElement>(".cp-stepper button")[1]?.click();
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("1234568");
+    type("  ");
+    input.blur();
+    expect(input.value).toBe("");
+  });
+
+  // WebKit puts it itself, after the event of a script's focus.
+  const placed = it.skipIf(server.browser === "webkit");
+  placed("leaves the place in the number where somebody has come into it", () => {
+    one({ name: "a", label: "A", kind: "number", unit: "lines" }, { a: -1_234_567.5 });
+    const input = control();
+    expect(input.value).toBe("-1,234,567.5");
+    for (const [from, to, marked] of [
+      [3, 7, "234"],
+      [0, 12, "-1234567.5"],
+      [7, 7, ""],
+    ] as const) {
+      input.setSelectionRange(from, to);
+      input.focus();
+      expect(input.value).toBe("-1234567.5");
+      const [start, end] = [input.selectionStart ?? 0, input.selectionEnd ?? 0];
+      expect(input.value.slice(start, end)).toBe(marked);
+      expect(input.value.slice(0, start)).toBe(["", "-1", "-1234"][[0, 3, 7].indexOf(from)]);
+      input.blur();
+    }
   });
 
   it("writes one that is a name as it is typed", async () => {

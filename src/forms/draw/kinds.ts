@@ -49,9 +49,10 @@ interface FieldEnv {
   readonly typed?: string | undefined;
   /** What a person has made of it. */
   readonly put: (value: Value, typed?: string) => void;
-  /** Writes the same value as `typed` while somebody is in the field, and as it
-   *  would be written again without. */
-  readonly write: (typed?: string) => void;
+  /** Somebody is in the control now. */
+  readonly isIn: boolean;
+  /** To call when somebody has come into the control or left it. */
+  readonly passed: () => void;
   /** To call when what `pending` answers may have changed. */
   readonly typing: () => void;
   /** It is saved as soon as it is changed. */
@@ -120,6 +121,16 @@ const limits = (
  *  apart, and a number that is a name, such as a port, as it is typed. */
 const counted = ({ unit }: FieldOf<"number">, n: number): string =>
   unit === undefined ? String(n) : inWords(n, { maximumFractionDigits: 20 });
+
+/** The place in `plain` that has as many digits before it as `at` has in `text`. */
+const placeIn = (plain: string, text: string, at: number | null): number => {
+  let left = text.slice(0, at ?? text.length).replaceAll(/\D/gu, "").length;
+  let place = 0;
+  for (; left > 0; place += 1) {
+    left -= /\d/u.test(plain[place] ?? "0") ? 1 : 0;
+  }
+  return place;
+};
 
 /** The ids of what describes a control: its own before its field's. */
 const described = (props: FieldEnv["props"], own: string | undefined): string | undefined => {
@@ -699,22 +710,19 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
   },
 
   number: {
-    draw: (field, { id, value, typed, put, write, props, words }) => {
+    draw: (field, { id, value, typed, put, isIn, passed, props, words }) => {
       const { step = 1, min, max, unit } = field;
       const read = (text: string): void => {
         const n = numberIn(text);
         put(text.trim() === "" ? undefined : Number.isNaN(n) ? text : n, text);
       };
-      const go = (by: number, isIn = false): void => {
+      const go = (by: number): void => {
         // From nothing it begins at the least there can be.
         const from = typeof value === "number" ? value + by : (min ?? 0);
         const places = Math.max(
           ...[step, from - by].map((n) => String(n).split(".")[1]?.length ?? 0),
         );
-        const to = Number(
-          Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from)).toFixed(places),
-        );
-        put(to, isIn ? String(to) : undefined);
+        put(Number(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from)).toFixed(places)));
       };
       const button = (by: number, name: string, glyph: Kid): Kid =>
         h(
@@ -749,24 +757,23 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
             type: "text",
             inputmode: Number.isInteger(step) && (min ?? 0) >= 0 ? "numeric" : "decimal",
             autocomplete: "off",
-            value: typed ?? (typeof value === "number" ? counted(field, value) : textIn(value)),
+            // Nobody types around a separator: "100,0000" would read as 100.
+            value:
+              typed ?? (typeof value === "number" && !isIn ? counted(field, value) : textIn(value)),
             on: {
-              // Nobody types around a separator: "100,0000" would read as 100.
               focus: (event) => {
                 const input = inputOf(event);
-                if (typeof value === "number" && input.value === counted(field, value)) {
-                  const isAll = input.selectionStart === 0 && input.selectionEnd !== 0;
-                  write(String(value));
-                  if (isAll) {
-                    input.select();
-                  }
+                const { value: text, selectionStart, selectionEnd, selectionDirection } = input;
+                passed();
+                if (input.value !== text) {
+                  input.setSelectionRange(
+                    placeIn(input.value, text, selectionStart),
+                    placeIn(input.value, text, selectionEnd),
+                    selectionDirection ?? undefined,
+                  );
                 }
               },
-              blur: () => {
-                if (typeof value === "number") {
-                  write();
-                }
-              },
+              blur: passed,
               input: (event) => {
                 read(inputOf(event).value);
               },
@@ -774,7 +781,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
                 const by = { ArrowUp: step, ArrowDown: -step }[(event as KeyboardEvent).key];
                 if (by !== undefined) {
                   event.preventDefault();
-                  go((event as KeyboardEvent).shiftKey ? by * 10 : by, true);
+                  go((event as KeyboardEvent).shiftKey ? by * 10 : by);
                 }
               },
             },

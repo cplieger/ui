@@ -1410,11 +1410,11 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             put: (value, was) => {
               put(stand, value, was);
             },
-            write: (text) => {
-              if (text === undefined) {
+            isIn: focused()?.id === id,
+            passed: () => {
+              // What is no value stays as it was typed.
+              if (typeof at(now, path) !== "string") {
                 typed.delete(stand);
-              } else {
-                typed.set(stand, text);
               }
               redraw();
             },
