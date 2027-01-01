@@ -8,6 +8,7 @@
  */
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
+import { safeHref } from "../../core/href/href.js";
 import { instances, until } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { glyph } from "../../foundations/icons/glyph.js";
@@ -48,7 +49,8 @@ function followingWord(w: Words): HTMLSpanElement {
 }
 
 function commentsCount(state: RootState, w: Words): HTMLElement {
-  if (state.href === undefined) {
+  const href = safeHref(state.href);
+  if (href === undefined) {
     const count = document.createElement("span");
     count.className = "cp-meta";
     count.dataset["part"] = "comments";
@@ -60,7 +62,7 @@ function commentsCount(state: RootState, w: Words): HTMLElement {
   a.dataset["variant"] = "quiet";
   a.dataset["size"] = "sm";
   a.dataset["part"] = "comments";
-  a.href = state.href;
+  a.href = href;
   a.setAttribute("aria-label", w.commentsOn(state.comments, state.name));
   a.append(glyph("message-square"), w.comments(state.comments));
   return a;

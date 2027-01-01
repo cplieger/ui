@@ -10,6 +10,7 @@ import { enhanceRelativeTime } from "../../data/relative-time/relative-time.js";
 import { h, type Kid } from "../draw/draw.js";
 import { date, number } from "../format/format.js";
 import { markHidden } from "../format/hidden.js";
+import { safeHref } from "../href/href.js";
 
 export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
 
@@ -75,8 +76,9 @@ const glyph = (icon: string, tone?: Tone): Kid =>
   h("span", { class: "cp-icon", "data-cp-icon": icon, "data-tone": tone, "aria-hidden": "true" });
 
 const link = ({ text, href, out }: LinkThing): Kid => {
-  if (href !== undefined) {
-    return h("a", { href }, text);
+  const own = safeHref(href);
+  if (own !== undefined) {
+    return h("a", { href: own }, text);
   }
   const outside = out === undefined ? null : gate(out);
   return outside === null

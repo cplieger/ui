@@ -133,9 +133,13 @@ describe("enhanceRootRow", () => {
     expect(a.getAttribute("aria-label")).toBe("5 comments on Feed scroll");
   });
 
-  it("writes the count as plain words in the root's own view, with no href", () => {
+  it.each([
+    ["in the root's own view, with no href", undefined],
+    ["where its address is none to follow", "javascript:alert(1)"],
+  ])("writes the count as plain words %s", (_, href) => {
     const row = rootRow();
-    const { href: _, ...here } = state(post);
+    const { href: _view, ...own } = state(post);
+    const here = href === undefined ? own : { ...own, href };
     enhanceRootRow(row, here, { signal: life.signal });
     expect(link(row)).toBeNull();
     const count = row.querySelector('[data-part="end"] [data-part="comments"]');

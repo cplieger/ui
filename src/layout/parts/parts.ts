@@ -7,6 +7,7 @@
 
 import { h, type Kid } from "../../core/draw/draw.js";
 import { number } from "../../core/format/format.js";
+import { safeHref } from "../../core/href/href.js";
 import { isShown, shown, type Thing } from "../../core/shown/shown.js";
 import { uid } from "../../core/tree/tree.js";
 import { renderMarkdown } from "../../content/markdown/render.js";
@@ -75,8 +76,9 @@ export const figures = (host: HTMLElement, options: FiguresOptions): Part<readon
 
 const figure =
   (kept: boolean) =>
-  ({ label, value, unit, tone, note, href, press, on }: Figure): Kid =>
-    h(
+  ({ label, value, unit, tone, note, href: to, press, on }: Figure): Kid => {
+    const href = safeHref(to);
+    return h(
       href !== undefined ? "a" : press !== undefined ? "button" : "div",
       {
         class: "cp-figure",
@@ -96,6 +98,7 @@ const figure =
       ),
       isShown(note) && h("span", { class: "cp-cluster cp-meta" }, shown(note, " ")),
     );
+  };
 
 /** A text as it is, with its line breaks, or in Markdown. */
 export type Words = string | { readonly markdown: string };
@@ -165,7 +168,7 @@ export function head(host: HTMLElement, options: HeadOptions = {}): Part<Head> {
         h(
           "div",
           null,
-          back !== undefined && h("a", { class: "cp-meta", href: back.href }, back.text),
+          back !== undefined && h("a", { class: "cp-meta", href: safeHref(back.href) }, back.text),
           h("h1", { tabindex: "-1" }, title),
           (isShown(state) || isShown(line)) &&
             h(

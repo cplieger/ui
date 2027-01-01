@@ -5,6 +5,7 @@
  */
 
 import { h, type Described, type Kid } from "../../core/draw/draw.js";
+import { safeHref } from "../../core/href/href.js";
 import {
   isShown,
   leads,
@@ -115,7 +116,7 @@ const cutLine = (key: string, look: string | undefined, thing: Thing, between?: 
 
 function titleOf<T>(item: T, named: Thing, options: RowOptions<T>, isCut = false): Kid {
   const title = marked(named);
-  const href = options.go?.(item);
+  const href = safeHref(options.go?.(item));
   if (href !== undefined) {
     return h(
       "a",

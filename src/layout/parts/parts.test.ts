@@ -253,6 +253,12 @@ describe("figures", () => {
     turn?.click();
     expect(press).toHaveBeenCalledOnce();
   });
+
+  it("stand without a link where their address is none to follow", () => {
+    const [one] = make({ label: "All", value: 4, href: "javascript:alert(1)" });
+    expect(one?.localName).toBe("div");
+    expect(one?.textContent).toBe("All4");
+  });
 });
 
 describe("a text", () => {
@@ -294,6 +300,12 @@ describe("the head of a page", () => {
     expect(host.querySelector(".cp-meta:not(a)")?.textContent).toContain("TV, 2023");
     expect(host.querySelector("a")?.getAttribute("href")).toBe("/library");
     expect(host.querySelector(".cp-toolbar")).toBeNull();
+  });
+
+  it("names the page above without a link where its address is none to follow", () => {
+    show({ back: { text: "Library", href: "javascript:alert(1)" } });
+    expect(host.textContent).toContain("Library");
+    expect(host.querySelector("a[href]")).toBeNull();
   });
 
   it("keeps its element, so the focus stays while its words change", () => {

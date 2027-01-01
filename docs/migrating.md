@@ -15,6 +15,16 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** None.
 - **Page templates.** None.
 
+## An address that is not for the web makes no link
+
+- **Before and now.** `outcome`, `ask`, `thread`, the header status, `list`, `parts` and every `{ text, href }` wrote an address into a link as it came. Now they ask [`gate`](content/link.md) first. What it refuses is no link: the words stand there alone, and in the header status what is only a link is left out.
+- **Why.** An address from another server can hold code, such as `javascript:`, and each app had to think of the check.
+- **Search for.** In what you give these parts: an `href`, and what `go` of a list answers. In your own code: a `gate` in front of them.
+- **Write instead.** An address on your own pages starts at the root, such as `/settings`, or is a query or a fragment. One with a `.` or `..` segment, such as `../settings`, is refused, as is any address with a backslash or with a user name before the host. A `gate` of your own in front of them can go.
+- **Left alone.** It works, but for the addresses just named.
+- **Apps affected.** None that we know.
+- **Check.** Press a link in a list of yours. It leads where it did.
+
 ## A new API key can view at first, and one press gives it everything
 
 - **Before and now.** In "Create an API key" nothing was ticked. Now the permission `view` is ticked when the app names it and the person has it. "All of these" above the permissions ticks every box that can be changed, also in "Permissions…" of a key. It shows when there are at least two. A key can end in 1 or 7 days too.

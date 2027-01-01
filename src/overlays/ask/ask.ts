@@ -8,6 +8,7 @@
  */
 
 import { markHidden } from "../../core/format/hidden.js";
+import { safeHref } from "../../core/href/href.js";
 import { h, uid } from "../../core/tree/tree.js";
 import { closeDialog } from "../dialog/dialog.js";
 
@@ -203,14 +204,13 @@ export function ask(
     text.append(words);
   }
   if (opts.link !== undefined) {
-    const a = h("a", {}, markHidden(opts.link.text));
-    a.href = opts.link.href;
-    a.addEventListener("click", () => {
+    const href = safeHref(opts.link.href);
+    const words = markHidden(opts.link.text);
+    const a = href === undefined ? undefined : h("a", { href }, words);
+    a?.addEventListener("click", () => {
       closeDialog(dialog, "cancel");
     });
-    const line = h("p");
-    line.append(a);
-    text.append(line);
+    text.append(h("p", {}, a ?? words));
   }
   if (opts.details !== undefined && opts.details.length > 0) {
     const list = h("dl", { class: "cp-facts" });

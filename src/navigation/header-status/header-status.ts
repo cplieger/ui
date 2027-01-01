@@ -8,6 +8,7 @@
 
 import { ASYNC_TIMING } from "@cplieger/reactive/dom";
 
+import { safeHref } from "../../core/href/href.js";
 import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
 import { h, setAttr, type Child, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
@@ -390,7 +391,8 @@ function checkDates(model: StatusModel): void {
 const chevron = (): HTMLElement => icon("chevron-right");
 
 /** A row of a list section: `a.cp-list-row` when it links, else a div. */
-function row(href: string | undefined, ...kids: readonly Child[]): HTMLElement {
+function row(to: string | undefined, ...kids: readonly Child[]): HTMLElement {
+  const href = safeHref(to);
   return href === undefined
     ? h("div", { class: "cp-list-row" }, ...kids)
     : h("a", { class: "cp-list-row", href }, ...kids, chevron());
@@ -641,7 +643,8 @@ export function createHeaderStatus(
       ...(c.reasons ?? []).map((r) => h("small", {}, r)),
     );
     const end = c.since !== undefined && h("span", { "data-part": "end" }, stamp(c.since));
-    return item(c.id, row(c.href, lead, body, end, c.href !== undefined && hidden(`, ${w.fix}`)));
+    const fix = safeHref(c.href) !== undefined && hidden(`, ${w.fix}`);
+    return item(c.id, row(c.href, lead, body, end, fix));
   };
 
   /** The start that `x` stands in for with its Cancel: the first to name it. */
@@ -738,12 +741,13 @@ export function createHeaderStatus(
         },
         verb,
       );
-    const whole = x.href !== undefined && action === false;
+    const href = safeHref(x.href);
+    const whole = href !== undefined && action === false;
     const reason = isAbove ? undefined : refused.get(x.id);
     const body = h(
       "span",
       { class: "cp-cell-stack" },
-      x.href !== undefined && !whole ? h("a", { href: x.href }, x.title) : h("span", {}, x.title),
+      href !== undefined && !whole ? h("a", { href }, x.title) : h("span", {}, x.title),
       reason !== undefined && h("small", { "data-cp-refused": "" }, reason),
     );
     const end =
@@ -764,7 +768,7 @@ export function createHeaderStatus(
     return item(
       x.id,
       whole
-        ? h("a", { class: "cp-list-row", href: x.href }, body, end, chevron(), ...tail)
+        ? h("a", { class: "cp-list-row", href }, body, end, chevron(), ...tail)
         : h("div", { class: "cp-list-row" }, body, end, action, ...tail),
     );
   };
@@ -772,13 +776,17 @@ export function createHeaderStatus(
   /** `.cp-notice`'s banner form: with reasons, the stacked head, list and
    *  foot; without, the glyph beside the title over its foot. */
   const bannerOf = (c: StatusCondition): HTMLElement => {
-    const to = c.docs ?? (c.href === undefined ? undefined : { href: c.href, label: w.fix });
+    const docs = safeHref(c.docs?.href);
+    const href = docs ?? safeHref(c.href);
     const foot: Child[] = [];
     if (c.seen !== undefined) {
       foot.push(`${w.seen(c)} `, stamp(c.seen), ".");
     }
-    if (to !== undefined) {
-      foot.push(foot.length > 0 && " ", h("a", { href: to.href }, to.label));
+    if (href !== undefined) {
+      foot.push(
+        foot.length > 0 && " ",
+        h("a", { href }, docs === undefined ? w.fix : c.docs?.label),
+      );
     }
     const reasons = c.reasons ?? [];
     const box = notice(
@@ -866,6 +874,7 @@ export function createHeaderStatus(
     const total = model.workTotal ?? model.work.filter((x) => x.queued !== true).length;
     const runningShown = shown.filter((x) => x.queued !== true).length;
     const workRows = shown.map(workRow);
+    const workHref = safeHref(model.workHref);
     if (total === 0 && runningShown === 0 && model.next !== undefined) {
       workRows.push(
         item(
@@ -873,12 +882,12 @@ export function createHeaderStatus(
           row(undefined, icon("clock"), h("span", { class: "cp-cell-stack" }, model.next)),
         ),
       );
-    } else if (model.workHref !== undefined && total > runningShown) {
+    } else if (workHref !== undefined && total > runningShown) {
       workRows.push(
         h(
           "li",
           { class: "cp-list-foot" },
-          h("a", { class: "cp-button", href: model.workHref }, w.showAll(total)),
+          h("a", { class: "cp-button", href: workHref }, w.showAll(total)),
         ),
       );
     }
@@ -909,8 +918,9 @@ export function createHeaderStatus(
         kids.push(s);
       }
     }
-    if (model.history !== undefined) {
-      const a = h("a", { href: model.history.href }, model.history.label);
+    const history = safeHref(model.history?.href);
+    if (history !== undefined) {
+      const a = h("a", { href: history }, model.history?.label);
       const [prior] = foot.children;
       if (prior === undefined) {
         foot.append(a);

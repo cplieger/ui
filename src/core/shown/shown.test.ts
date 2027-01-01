@@ -37,6 +37,10 @@ describe("shown", () => {
     }
   });
 
+  it("is its words alone where a page's address is none to follow", () => {
+    expect(html({ text: "Job", href: "javascript:alert(1)" })).toBe("Job");
+  });
+
   it("keeps a time current and shows none for no time", () => {
     html({ at: Date.now() - 3 * 3_600_000 });
     const time = host.querySelector("time");

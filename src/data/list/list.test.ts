@@ -149,6 +149,15 @@ describe("a row", () => {
     expect(row?.querySelector("[data-part=end]")?.textContent).toBe("new");
   });
 
+  it("names a row without a link where its address is none to follow", () => {
+    make({ row: { title: (f) => f.title }, go: () => "javascript:alert(1)" }).show({
+      items: [{ id: "a", title: "Akira" }],
+    });
+    const row = rows()[0];
+    expect(row?.textContent).toContain("Akira");
+    expect(row?.querySelector("a")).toBeNull();
+  });
+
   it("has its states under the words where it is slim", async () => {
     make({ row: { title: (f) => f.title, state: (f) => f.state } }).show({
       items: [{ id: "a", title: "Akira", state: "new" }],
