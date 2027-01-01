@@ -7,7 +7,7 @@
 
 import type { SectionPlan } from "../plan.ts";
 import type { AppFile, FormFieldFile, FormGroupFile, FormPartFile, SectionFile } from "./format.ts";
-import { formOf } from "./form.ts";
+import { formOf, type OwnFieldFile } from "./form.ts";
 import { ELSEWHERE, isSection, OF_ACCOUNTS, sectionsIn } from "./go.ts";
 import { type App, nowhere, trim, useCall, useRead } from "./scope.ts";
 import type { Say } from "./shape.ts";
@@ -60,6 +60,8 @@ const whileOn = (...names: readonly string[]): readonly FormFieldFile[] =>
   names.map((name) => ({ name, when: ON }));
 const CERTIFICATE: FormFieldFile = { name: "certificate", when: ON, lines: 6, as: "code" };
 
+const RIGHTS: OwnFieldFile = { name: "rights", permissions: true };
+
 /** The forms under "Security" in their order, each with its fields: access's of the
  *  sign-in, and storewire's of the way into the app. */
 const SECURITY: Readonly<Record<string, readonly FormPartFile[]>> = {
@@ -72,7 +74,11 @@ const SECURITY: Readonly<Record<string, readonly FormPartFile[]>> = {
     CERTIFICATE,
     ...whileOn("check_hourly"),
     { group: "people", when: ON, fields: ["admit", "groups_claim", "new_accounts"] },
-    { group: "permissions", when: ON, fields: ["rights", "group_rights", "sync_rights"] },
+    {
+      group: "permissions",
+      when: ON,
+      fields: [RIGHTS, { name: "group_rights", fields: ["group", RIGHTS] }, "sync_rights"],
+    },
   ],
   mail: [
     "enabled",

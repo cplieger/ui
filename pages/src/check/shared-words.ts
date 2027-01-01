@@ -215,7 +215,7 @@ const SETTINGS = {
   "pages.signin.provider": "Login service",
   "fields.signin.provider.save.enabled": "People can sign in through a login service",
   "help.signin.provider.save.enabled":
-    "Such as Authentik, Authelia or Keycloak. Enter the return address there: the address of this app with /api/auth/oidc/callback behind it.",
+    "Such as Authentik, Authelia or Keycloak. Make a client for this app there first, with the return address above.",
   "fields.signin.provider.save.issuer": "Its address",
   "help.signin.provider.save.issuer":
     "The one it names as issuer, to the last slash, such as https://auth.example.org/application/o/notes/.",

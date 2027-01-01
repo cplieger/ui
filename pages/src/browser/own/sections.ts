@@ -8,7 +8,7 @@ import { ask as askPerson } from "@cplieger/ui/ask";
 import { section, type Field, type SectionCalls } from "@cplieger/ui/form";
 import type { FormSection, OwnSection } from "@cplieger/ui/settings";
 
-import type { DataPlan, Plan, SectionPlan } from "../../plan.ts";
+import { PERMISSIONS, type DataPlan, type Plan, type SectionPlan } from "../../plan.ts";
 import { segmentOf } from "../address.ts";
 import type { Answer } from "../calls.ts";
 import type { ReadChoices } from "../choices.ts";
@@ -131,7 +131,21 @@ export const signInOf = (site: SectionsSite, door: Door | undefined): readonly F
     .filter(({ name, of = "settings" as const }) =>
       mayWith(door, site.plan.calls[`${of}.${name}.get`]?.access?.right),
     )
-    .map((one) => formOf(one, site, door));
+    .map((one) => formOf(one, { ...site, choices: withPermissions(site.choices, door) }, door));
+
+/** The choices of a form of the sign-in: the app's permissions come from access. */
+const withPermissions =
+  (others: ReadChoices, door: Door | undefined): ReadChoices =>
+  async (read, here, signal) => {
+    if (read.call !== PERMISSIONS) {
+      return await others(read, here, signal);
+    }
+    const all = await door?.client.rights();
+    if (all?.ok !== true) {
+      throw new Error("pages: the server does not say what people may do");
+    }
+    return all.data.map(({ name, label }) => ({ value: name, text: label }));
+  };
 
 const REMOVED = "Save first. Until then, what you have removed is still used.";
 

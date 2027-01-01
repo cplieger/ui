@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { FormField, FormGroup, FormPart } from "../plan.ts";
+import { PERMISSIONS, type FormField, type FormGroup, type FormPart } from "../plan.ts";
 import type { Schema, Type } from "./api.ts";
 import { choicesFrom, fixedChoices } from "./choices.ts";
 import type { FormFieldFile, FormPartFile } from "./format.ts";
@@ -19,6 +19,13 @@ interface FormFile {
   /** What it takes beside the value and never answers, by its name. */
   readonly secrets?: Schema | undefined;
   readonly files: readonly FormPartFile[] | undefined;
+}
+
+/** A field of ui's own forms. */
+export interface OwnFieldFile extends FormFieldFile {
+  /** It lists what people may do in the app. Which permissions there are is in no
+   *  document, since an app names its own: access's client reads them. */
+  readonly permissions?: true;
 }
 
 /** What a field gives to the call. */
@@ -178,7 +185,7 @@ function fieldOf(
     say(at, `"${name}" is ${drawn}, and a form has no field for that`);
     return [];
   }
-  const { name: _, when, ...says } = file;
+  const { name: _, when, permissions: _own, ...says } = file as OwnFieldFile;
   for (const key of Object.keys(says) as (keyof typeof says)[]) {
     if (!SAYS[drawn.kind].includes(key)) {
       say(`${at}/${key}`, `"${name}" is drawn as "${drawn.kind}", which has no "${key}"`);
@@ -357,6 +364,10 @@ function listAs(
   }
   if (type.kind !== "string") {
     return `a list of the kind ${type.kind}`;
+  }
+  if ((file as OwnFieldFile).permissions === true) {
+    const read = { call: PERMISSIONS, args: [], value: "/name", text: "/label" };
+    return trim<Drawn>({ kind: "choices", needed: wanted, read });
   }
   if (file.from === undefined && type.values === undefined) {
     return trim<Drawn>({ kind: "tokens", needed: wanted, ordered, most });

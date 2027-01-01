@@ -363,6 +363,105 @@ describe("the way into the app", () => {
   });
 });
 
+describe("the login service", () => {
+  const provider: Plan = {
+    ...plan,
+    accounts: "/api/auth",
+    signin: [
+      plan.signin![0]!,
+      {
+        name: "provider",
+        of: "signin",
+        label: "pages.signin.provider",
+        fields: [
+          {
+            name: "rights",
+            label: label("provider", "rights"),
+            kind: "choices",
+            read: { call: "auth.rights", args: [], value: "/name", text: "/label" },
+          },
+        ],
+      },
+    ],
+    calls: Object.fromEntries(
+      ["address.get", "address.save", "provider.get", "provider.save"].map((name) => [
+        `signin.${name}`,
+        { run: name, reads: name.endsWith("get"), ...access },
+      ]),
+    ),
+    words: {
+      ...plan.words,
+      "pages.signin.provider": "Login service",
+      [label("provider", "rights")]: "Permissions for everybody",
+    },
+  };
+  const open = async (address: string): Promise<HTMLElement> => {
+    stored["address"] = { address, aliases: [] };
+    // One of them is from before an update that took it away.
+    stored["provider"] = { rights: ["read", "sweep"] };
+    const box = document.createElement("main");
+    host.append(box);
+    const right = (name: string, text: string) => ({ name, label: text, allows: "" });
+    const all = [right("read", "See all films"), right("users", "Manage people")];
+    const door = {
+      person: () => ({ owner: true, user: { username: "mika", rights: [] } }),
+      client: { rights: () => Promise.resolve({ ok: true, data: all }) },
+    } as unknown as Door;
+    const send = async (call: string) => {
+      const [, name = ""] = call.split(".");
+      return Promise.resolve({
+        ok: true as const,
+        status: 200,
+        data: { value: stored[name], tag: "1", secrets: {} },
+        headers: new Headers(),
+      });
+    };
+    const site = {
+      plan: provider,
+      words: provider.words,
+      send,
+      choices: () => Promise.reject(new Error("none of the app's own")),
+      account: () => undefined,
+      plain: () => () => Promise.reject(new Error("none")),
+    } as unknown as Parameters<typeof signInIn>[0]["site"];
+    const at = { signal: life.signal, waits: () => undefined, within: () => true };
+    signInIn({ site, door, here: NOTES }, box, at);
+    await until(() => {
+      expect(box.textContent).toContain("See all films");
+    });
+    return box;
+  };
+
+  test("has the return address of the stored name to copy, whatever name the page is open at", async () => {
+    const box = await open(HOME);
+    const line = box.querySelector(".cp-code");
+    expect(line?.querySelector("code")?.textContent).toBe(`${HOME}/api/auth/oidc/callback`);
+    expect(line?.querySelector("button")?.textContent).toBe("Copy");
+  });
+
+  test("says that the app needs an address first", async () => {
+    const box = await open("");
+    expect(box.querySelector(".cp-code")).toBeNull();
+    expect(box.textContent).toContain("Enter it above first.");
+  });
+
+  test("offers the app's permissions by their words, and one that is gone by its name", async () => {
+    const box = await open(HOME);
+    const field = box.querySelector('[data-field="rights"]')!;
+    const of = [...field.querySelectorAll("label")].map((one) => [
+      one.textContent,
+      one.querySelector("input")?.checked,
+    ]);
+    expect(of).toEqual(
+      expect.arrayContaining([
+        ["See all films", true],
+        ["Manage people", false],
+      ]),
+    );
+    expect(field.textContent).toContain("sweep");
+  });
+});
+
 describe("the search", () => {
   test("leads to the right one of two forms with a field of the same name", async () => {
     const form = (name: string) => ({

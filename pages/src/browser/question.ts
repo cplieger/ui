@@ -5,10 +5,11 @@
  */
 
 import { el } from "@cplieger/reactive/dom";
-import { enhanceCopy } from "@cplieger/ui/copy";
 import { closeDialog, holdDialog } from "@cplieger/ui/dialog";
 import { form, type Field, type FieldRefusal, type FormShown } from "@cplieger/ui/form";
 import { shownOnce } from "@cplieger/ui/secret";
+
+import { toCopy } from "./copied.ts";
 
 export interface Question {
   readonly title: string;
@@ -43,7 +44,6 @@ const WORDS = {
   cancel: "Cancel",
   done: "Done",
   once: "This is shown only now. Copy it before you close this.",
-  copy: "Copy",
 };
 
 interface Opened {
@@ -167,42 +167,13 @@ export function showOnce({ title, facts }: Once, signal: AbortSignal): Promise<v
     const box = el("div", { className: "cp-stack" });
     const once = shownOnce(box, { dialog, signal: life });
     for (const fact of left) {
-      const source = el("code", {}, fact.value);
-      const copy = el(
-        "button",
-        { className: "cp-button cp-copy", type: "button" },
-        el("span", { className: "cp-icon", "data-cp-icon": "copy", "aria-hidden": "true" }),
-        el("span", {
-          className: "cp-icon",
-          "data-cp-icon": "check",
-          "data-part": "done",
-          "aria-hidden": "true",
-        }),
-        WORDS.copy,
-      ) as HTMLButtonElement;
-      enhanceCopy(copy, {
-        source,
-        signal: life,
-        onCopy: () => {
-          left.delete(fact);
-          if (left.size === 0) {
-            once.copied();
-          }
-        },
-      });
-      box.append(
-        el(
-          "div",
-          { className: "cp-field" },
-          el("span", { className: "cp-label" }, fact.label),
-          el(
-            "div",
-            { className: "cp-code", role: "group", "aria-label": fact.label },
-            source,
-            copy,
-          ),
-        ),
-      );
+      const onCopy = (): void => {
+        left.delete(fact);
+        if (left.size === 0) {
+          once.copied();
+        }
+      };
+      box.append(toCopy({ label: fact.label, value: fact.value, signal: life, onCopy }));
     }
     stack.append(el("p", {}, WORDS.once), box);
   };

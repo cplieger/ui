@@ -273,6 +273,16 @@ describe("the app's own settings", () => {
     for (const part of [...(login?.fields ?? []), ...(mail?.fields ?? [])]) {
       expect(part.when).toEqual("name" in part && part.name === "enabled" ? undefined : on);
     }
+    // The document does not know an app's permissions, so access's client reads them.
+    const group = login?.fields.at(-1);
+    const [own, groups] = group !== undefined && "group" in group ? group.fields : [];
+    const read = { call: "auth.rights", args: [], value: "/name", text: "/label" };
+    expect(own).toMatchObject({ kind: "choices", read });
+    expect(groups).toMatchObject({
+      kind: "rows",
+      fields: [{ kind: "text" }, { kind: "choices", read }],
+    });
+    expect(plan?.calls["auth.rights"]).toBeUndefined();
     // A certificate has many lines, and a field of one line would lose them.
     expect(mail?.fields.at(-1)).toMatchObject({ name: "certificate", lines: 6, format: "code" });
   });
