@@ -566,14 +566,20 @@ describe("mountSecurity: the browsers the account knows", () => {
     const client = fake();
     const { region } = mount(client, { parts });
     await sessionRows(region);
+    client
+      .always("sessions", ok([{ ...HERE, browser_id: "b1" }]))
+      .always("browsers", ok([on("b1", { current: true })]));
     await userEvent.click(button(region, "Forget all others…"));
     const d = await dialogOf("Forget every other browser?");
-    expect(d.textContent).toContain("They are signed out");
+    expect(d.textContent).toContain("Every other session ends");
     await answerQuestion("Forget every other browser?", "Forget 2 browsers");
     await vi.waitFor(() => {
       expect(noticeOf(sessionsSection(region))).toBe("Every other browser is forgotten.");
     });
     expect(client.named("forgetOtherBrowsers")).toHaveLength(1);
+    await vi.waitFor(async () => {
+      expect(await sessionRows(region)).toHaveLength(1);
+    });
   });
 
   it("are no matter where the app has no list of them", async () => {
@@ -583,12 +589,19 @@ describe("mountSecurity: the browsers the account knows", () => {
     expect(sessionsSection(region).textContent).not.toContain("Forget");
   });
 
-  it("say that the list cannot be read, and not that there are none", async () => {
+  it("say that their list cannot be read, beside the sessions, which can be ended", async () => {
     const client = fake().always("browsers", refuse(503, "accounts_unavailable"));
     const { region } = mount(client, { parts });
     await vi.waitFor(() => {
       expect(noticeOf(sessionsSection(region))).not.toBe("");
     });
-    expect(sessionsSection(region).querySelector("table")).toBeNull();
+    const [, lan] = await sessionRows(region);
+    expect(actions(lan as HTMLTableRowElement)).toEqual(["Sign out Chrome on Windows"]);
+    client.always("browsers", ok([on("b1", { current: true }), on("b3"), LAPTOP]));
+    await userEvent.click(button(sessionsSection(region), "Retry"));
+    await vi.waitFor(async () => {
+      expect(await sessionRows(region)).toHaveLength(3);
+    });
+    expect(noticeOf(sessionsSection(region))).toBe("");
   });
 });

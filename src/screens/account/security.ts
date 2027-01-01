@@ -373,7 +373,9 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
       top.append(logPart.root);
     } else if (has("activity")) {
       activityView = drawActivity(c, activityPart.body, activityPart.heading, () => {
-        activityPart.root.remove();
+        redrawKeepingFocus(top, lead, () => {
+          activityPart.root.remove();
+        });
       });
       top.append(activityPart.root);
     }

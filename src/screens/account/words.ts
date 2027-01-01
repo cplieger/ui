@@ -743,12 +743,14 @@ export const defaultAccountWords = {
   "browsers.others": "Forget all others…",
   "browsers.othersQuestion": "Forget every other browser?",
   "browsers.othersSentence":
-    "They are signed out, and a sign-in there counts as one in a new browser. This one stays.",
+    "Every other session ends, and a sign-in there counts as one in a new browser. This one stays.",
   "browsers.othersAnswer": (n: number): string =>
     n === 1 ? "Forget 1 browser" : `Forget ${String(n)} browsers`,
   "browsers.othersBusy": "Forgetting…",
   "browsers.othersDone": "Every other browser is forgotten.",
   "activity.title": "What happened on your account",
+  /** An entry of a newer server. */
+  "activity.other": "Something else changed",
   "activity.none": "Nothing yet.",
   "activity.what": "What",
   "activity.where": "Where",
@@ -762,7 +764,7 @@ export const defaultAccountWords = {
   /** Tries that failed in a row in browsers the account does not know. */
   "activity.failed": (n: number, method: string): string => {
     const what = method === "password" ? "passwords" : method === "passkey" ? "passkeys" : "codes";
-    return `At least ${String(n)} wrong ${what} in a row, from browsers you have not signed in on. None of them got in. If it was not you, take a long password or a passkey.`;
+    return `At least ${String(n)} wrong ${what} in a row, from browsers this account does not know. None of them got in. If it was not you, take a long password or a passkey.`;
   },
 
   /** The column, on the people, the invites and the keys. */

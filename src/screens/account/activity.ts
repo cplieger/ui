@@ -45,14 +45,19 @@ export function drawActivity(
   const content = h("div", { class: "cp-stack" });
   content.dataset["part"] = "activity";
   body.replaceChildren(notices.root, content);
+  /** How many are shown, and how many a press asks for. */
   let asked = SOME;
-  const part = screenPart<ActivityView>({
+  const part = screenPart<{ readonly view: ActivityView; readonly most: number }>({
     content,
     heading,
     notices,
     signal: ctx.signal,
-    // One more than is shown says whether there are more.
-    read: () => read(() => client.activity({ limit: Math.min(asked + 1, MOST) })),
+    read: async () => {
+      const most = asked;
+      // One more than is shown says whether there are more.
+      const got = await read(() => client.activity({ limit: Math.min(most + 1, MOST) }));
+      return got.ok ? { ok: true, data: { view: got.data, most } } : got;
+    },
     refused: (r, again) => {
       if (authCode(r) === "not_found") {
         gone();
@@ -60,8 +65,8 @@ export function drawActivity(
         ctx.unread(r, notices, again);
       }
     },
-    draw: (got) => {
-      const entries = got.entries.toSorted((a, b) => b.seq - a.seq).slice(0, asked);
+    draw: ({ view: got, most }) => {
+      const entries = got.entries.toSorted((a, b) => b.seq - a.seq).slice(0, most);
       const t = table(
         heading,
         [
@@ -77,7 +82,7 @@ export function drawActivity(
           .filter(({ count, locked }) => !locked && count >= MANY)
           .map(({ count, method }) => notice("warning", w["activity.failed"](count, method))),
         entries.length === 0 ? h("p", { class: "cp-help" }, w["activity.none"]) : t.root,
-        ...(got.entries.length > entries.length && asked + 1 < MOST ? [more()] : []),
+        ...(got.entries.length > entries.length && most + 1 < MOST ? [more(most)] : []),
       );
     },
   });
@@ -107,11 +112,11 @@ export function drawActivity(
       enhanceRelativeTime(at, ctx.life);
     }
     const row = h("tr");
-    row.append(rowHead(h("span", {}, words ?? e.kind)), where, cell(at));
+    row.append(rowHead(h("span", {}, words ?? w["activity.other"])), where, cell(at));
     return row;
   };
 
-  function more(): HTMLElement {
+  function more(most: number): HTMLElement {
     const button = actionButton(w["activity.more"]);
     button.dataset["cpAction"] = "activity-more";
     const confirm = enhanceConfirm(button, {
@@ -122,7 +127,7 @@ export function drawActivity(
     button.addEventListener(
       "click",
       () => {
-        asked += SOME;
+        asked = most + SOME;
         void cycle(
           confirm,
           () => part.refresh("activity-more"),

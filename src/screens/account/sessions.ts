@@ -7,7 +7,7 @@
  * @module
  */
 
-import { authCode, type BrowserView, type SessionView } from "@cplieger/access";
+import { authCode, type AuthErr, type BrowserView, type SessionView } from "@cplieger/access";
 import { parseInstant } from "@cplieger/httpwire";
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
@@ -20,7 +20,7 @@ import { readInstant } from "./instant.js";
 import { actionButton, cell, cellStack, table, time } from "./dom.js";
 import { screenPart, type Got } from "./part.js";
 import { named } from "./rename.js";
-import { cycle, failedRead, question, read, slot } from "./screen.js";
+import { cycle, question, read, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
 import type { StepUpAnswer } from "./step-up.js";
 import { isTag } from "../../core/realm/realm.js";
@@ -32,8 +32,8 @@ export interface SessionsSection {
 
 interface Places {
   readonly sessions: readonly SessionView[];
-  /** Empty where the app has no list of them. */
-  readonly browsers: readonly BrowserView[];
+  /** Empty where the app has no list of them, or why it cannot be read. */
+  readonly browsers: readonly BrowserView[] | AuthErr;
 }
 
 /** Fills `body` with the sessions, read from the client. */
@@ -73,17 +73,23 @@ export function drawSessions(
     signal: ctx.signal,
     read: async () => {
       const [sessions, all] = await Promise.all([read(() => client.sessions()), known()]);
-      return sessions.ok && all.ok
-        ? { ok: true, data: { sessions: sessions.data, browsers: all.data } }
-        : failedRead(sessions, all);
+      return sessions.ok
+        ? { ok: true, data: { sessions: sessions.data, browsers: all.ok ? all.data : all } }
+        : sessions;
     },
     refused: (r, again) => {
       ctx.unread(r, notices, again);
     },
     draw: (got) => {
       list = order(got.sessions);
-      browsers = got.browsers;
+      browsers = "ok" in got.browsers ? [] : got.browsers;
       draw();
+      // A session can be ended all the same.
+      if ("ok" in got.browsers) {
+        ctx.unread(got.browsers, notices, () => {
+          void refresh();
+        });
+      }
     },
   });
   const refresh = async (focus?: string): Promise<void> => {
@@ -142,7 +148,7 @@ export function drawSessions(
           label: w["browsers.signOutForgetLabel"](name),
           danger: true,
           run: (opener) => {
-            forget(browser, name, opener);
+            forget(browser, name, opener, `browser-forget-${s.id}`);
           },
         });
       }
@@ -202,7 +208,7 @@ export function drawSessions(
             key: `browser-forget-${one.id}`,
             label: w["browsers.forgetLabel"](name),
             run: (opener) => {
-              forget(one, name, opener);
+              forget(one, name, opener, `browser-forget-${one.id}`);
             },
           },
         ]),
@@ -316,7 +322,7 @@ export function drawSessions(
   }
 
   /** Ends the sessions on `one` too. */
-  function forget(one: BrowserView, name: string, opener: HTMLElement): void {
+  function forget(one: BrowserView, name: string, opener: HTMLElement, action: string): void {
     const run = async (): Promise<void> => {
       if (leaving.has(one.id)) {
         return;
@@ -327,7 +333,7 @@ export function drawSessions(
         "auth.browser_forget",
         w["security.recent"],
         () => client.forgetBrowser(one.id),
-        `browser-forget-${one.id}`,
+        action,
       );
       if (a.kind === "done" && a.result.ok) {
         if (one.current) {

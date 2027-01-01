@@ -45,7 +45,8 @@ describe("what happened on the account", () => {
     const { section } = await shows({
       entries: [
         entry(1, { kind: "user_disabled", by: "admin" }),
-        entry(2, { kind: "key_created", by: "key", label: "backup script", ip: "192.0.2.4" }),
+        entry(2, { kind: "key_minted", by: "key", label: "backup script", ip: "192.0.2.4" }),
+        entry(0, { kind: "of_a_newer_server", by: "self" }),
         entry(4, { method: "password", new_browser: true, user_agent: firefox, ip: "192.0.2.10" }),
         entry(3, { kind: "password_set", by: "server" }),
       ],
@@ -53,8 +54,9 @@ describe("what happened on the account", () => {
     expect(rows(section)).toEqual([
       "Signed in with a password, in a new browser | Firefox on Linux192.0.2.10",
       expect.stringMatching(/ \| With a command on the server$/u),
-      expect.stringMatching(/ \| With one of your API keysbackup script192\.0\.2\.4$/u),
+      "API key created | With one of your API keysbackup script192.0.2.4",
       expect.stringMatching(/ \| By an admin$/u),
+      "Something else changed | ",
     ]);
   });
 
