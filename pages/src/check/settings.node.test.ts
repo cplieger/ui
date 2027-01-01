@@ -289,8 +289,21 @@ describe("the app's own settings", () => {
 
   it("have the fields that the app has, and below them what a newer server has beside", () => {
     const { faults, plan } = checked("machines", (app) => {
-      withSection(app, "provider", { of: "signin", value: { ...LOGIN, brand_new: TEXT } });
-      app.words.fields = { ...app.words.fields, "signin.provider.save.brand_new": "New" };
+      const row = SHARED.group_rights.items;
+      const properties = { ...row.properties, until: TEXT };
+      const group_rights = {
+        type: "array",
+        items: { ...row, properties, required: Object.keys(properties) },
+      };
+      withSection(app, "provider", {
+        of: "signin",
+        value: { ...LOGIN, group_rights, brand_new: TEXT },
+      });
+      app.words.fields = {
+        ...app.words.fields,
+        "signin.provider.save.brand_new": "New",
+        "signin.provider.save.group_rights.until": "Until",
+      };
     });
     expect(faults.filter(({ note }) => note !== true)).toEqual([]);
     expect(drawn(plan?.signin?.[0])).toEqual([
@@ -300,6 +313,7 @@ describe("the app's own settings", () => {
       "name",
       "certificate",
       "check_hourly",
+      ["permissions", ["group_rights"]],
       "brand_new",
     ]);
     expect(plan?.signin?.[0]?.fields.at(-1)?.when).toBeDefined();

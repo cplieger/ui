@@ -144,9 +144,14 @@ const withPermissions =
     if (all?.ok !== true) {
       throw new Error("pages: the server does not say what people may do");
     }
-    return all.data.map(({ name, label }) => ({ value: name, text: label }));
+    return all.data.map(({ name, label, allows, warning }) => ({
+      value: name,
+      text: label,
+      help: warning === true ? `${allows} ${WHOLE_APP}` : allows,
+    }));
   };
 
+const WHOLE_APP = "Whoever has this can in effect do everything this app can.";
 const REMOVED = "Save first. Until then, what you have removed is still used.";
 
 /** A person did not say again who they are, so nothing was sent. */

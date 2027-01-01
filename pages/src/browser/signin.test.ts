@@ -380,6 +380,7 @@ describe("the login service", () => {
             kind: "choices",
             read: { call: "auth.rights", args: [], value: "/name", text: "/label" },
           },
+          { name: "note", label: label("provider", "note"), kind: "text", empty: "" },
         ],
       },
     ],
@@ -393,22 +394,31 @@ describe("the login service", () => {
       ...plan.words,
       "pages.signin.provider": "Login service",
       [label("provider", "rights")]: "Permissions for everybody",
+      [label("provider", "note")]: "Note",
     },
   };
-  const open = async (address: string): Promise<HTMLElement> => {
+  let saved: unknown[];
+  const open = async (address: string, isRead = true) => {
+    saved = [];
     stored["address"] = { address, aliases: [] };
     // One of them is from before an update that took it away.
-    stored["provider"] = { rights: ["read", "sweep"] };
+    stored["provider"] = { rights: ["read", "sweep"], note: "" };
     const box = document.createElement("main");
     host.append(box);
-    const right = (name: string, text: string) => ({ name, label: text, allows: "" });
-    const all = [right("read", "See all films"), right("users", "Manage people")];
+    const all = [
+      { name: "read", label: "See all films", allows: "See what there is." },
+      { name: "users", label: "Manage people", allows: "Add people.", warning: true },
+    ];
     const door = {
       person: () => ({ owner: true, user: { username: "mika", rights: [] } }),
-      client: { rights: () => Promise.resolve({ ok: true, data: all }) },
+      client: { rights: () => Promise.resolve(isRead ? { ok: true, data: all } : { ok: false }) },
     } as unknown as Door;
-    const send = async (call: string) => {
-      const [, name = ""] = call.split(".");
+    const send = async (call: string, args: { readonly body?: { readonly value: unknown } }) => {
+      const [, name = "", act] = call.split(".");
+      if (act === "save") {
+        saved.push(args.body?.value);
+        stored[name] = args.body?.value as Record<string, unknown>;
+      }
       return Promise.resolve({
         ok: true as const,
         status: 200,
@@ -425,40 +435,77 @@ describe("the login service", () => {
       plain: () => () => Promise.reject(new Error("none")),
     } as unknown as Parameters<typeof signInIn>[0]["site"];
     const at = { signal: life.signal, waits: () => undefined, within: () => true };
-    signInIn({ site, door, here: NOTES }, box, at);
+    const part = signInIn({ site, door, here: NOTES }, box, at);
     await until(() => {
-      expect(box.textContent).toContain("See all films");
+      expect(box.querySelector('[data-field="note"]')).not.toBeNull();
     });
-    return box;
+    return { box, part };
+  };
+  const tick = (box: HTMLElement, text: string): HTMLInputElement =>
+    [...box.querySelectorAll<HTMLInputElement>('[data-field="rights"] input')].find(({ labels }) =>
+      labels?.[0]?.textContent.includes(text),
+    )!;
+  const save = async (box: HTMLElement): Promise<void> => {
+    const all = [...box.querySelectorAll("button")];
+    await userEvent.click(all.find((one) => one.textContent === "Save")!);
+    await until(() => {
+      expect(saved).toHaveLength(1);
+    });
   };
 
   test("has the return address of the stored name to copy, whatever name the page is open at", async () => {
-    const box = await open(HOME);
+    const { box, part } = await open(HOME);
     const line = box.querySelector(".cp-code");
     expect(line?.querySelector("code")?.textContent).toBe(`${HOME}/api/auth/oidc/callback`);
-    expect(line?.querySelector("button")?.textContent).toBe("Copy");
+    const button = line?.querySelector("button");
+    expect(button?.textContent).toBe("Copy");
+    // Read again, it is the same one, so whoever is at the button stays there.
+    button?.focus();
+    part.changed?.();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(button);
+    stored["address"] = { address: NOTES, aliases: [] };
+    part.changed?.();
+    await until(() => {
+      expect(box.querySelector(".cp-code code")?.textContent).toContain(NOTES);
+    });
   });
 
   test("says that the app needs an address first", async () => {
-    const box = await open("");
+    const { box } = await open("");
     expect(box.querySelector(".cp-code")).toBeNull();
     expect(box.textContent).toContain("Enter it above first.");
   });
 
-  test("offers the app's permissions by their words, and one that is gone by its name", async () => {
-    const box = await open(HOME);
-    const field = box.querySelector('[data-field="rights"]')!;
-    const of = [...field.querySelectorAll("label")].map((one) => [
-      one.textContent,
-      one.querySelector("input")?.checked,
-    ]);
-    expect(of).toEqual(
-      expect.arrayContaining([
-        ["See all films", true],
-        ["Manage people", false],
-      ]),
-    );
-    expect(field.textContent).toContain("sweep");
+  test("offers the app's permissions with what each allows, and one that is gone to be taken out", async () => {
+    const { box } = await open(HOME);
+    await until(() => {
+      expect(tick(box, "See all films").checked).toBe(true);
+    });
+    expect(tick(box, "Manage people").checked).toBe(false);
+    const all = box.querySelector('[data-field="rights"]')?.textContent;
+    expect(all).toContain("See what there is.");
+    expect(all).toContain("Add people. Whoever has this can in effect do everything this app can.");
+    expect(tick(box, "sweep").checked).toBe(true);
+    await userEvent.click(tick(box, "sweep"));
+    await save(box);
+    expect(saved).toEqual([{ rights: ["read"], note: "" }]);
+  });
+
+  test("keeps the permissions that are stored while nobody can read which there are", async () => {
+    const quiet = (event: ErrorEvent): void => {
+      event.preventDefault();
+    };
+    window.addEventListener("error", quiet);
+    const { box } = await open(HOME, false);
+    await until(() => {
+      expect(box.textContent).toContain("The choices could not be read.");
+    });
+    window.removeEventListener("error", quiet);
+    expect(box.textContent).not.toMatch(/No longer there|nothing to choose/iu);
+    await userEvent.fill(box.querySelector('[data-field="note"] input')!, "ours");
+    await save(box);
+    expect(saved).toEqual([{ rights: ["read", "sweep"], note: "ours" }]);
   });
 });
 

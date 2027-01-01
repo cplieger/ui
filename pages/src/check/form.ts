@@ -24,8 +24,9 @@ interface FormFile {
 /** A field of ui's own forms. */
 export interface OwnFieldFile extends FormFieldFile {
   /** It lists what people may do in the app. Which permissions there are is in no
-   *  document, since an app names its own: access's client reads them. */
-  readonly permissions?: true;
+   *  document, since an app names its own: access's client reads them. Of a list
+   *  of things, the member of each that has them. */
+  readonly permissions?: true | string;
 }
 
 /** What a field gives to the call. */
@@ -343,7 +344,7 @@ function listAs(
       kind: "rows",
       needed: wanted,
       fields: partsOf(
-        file.fields,
+        file.fields ?? permitted((file as OwnFieldFile).permissions, [...takes.keys()]),
         { call, base: `${path}.`, row: item, takes },
         file.fields === undefined ? at : `${at}/fields`,
         scope,
@@ -382,6 +383,15 @@ function listAs(
     read,
   });
 }
+
+/** The members of a thing, `its` among them with the app's permissions. */
+const permitted = (
+  its: OwnFieldFile["permissions"],
+  names: readonly string[],
+): readonly OwnFieldFile[] | undefined =>
+  typeof its === "string"
+    ? names.map((name) => ({ name, ...(name === its && { permissions: true }) }))
+    : undefined;
 
 const mayBeEmpty = (schema: Schema, { app: { api } }: Scope): boolean =>
   api.typeOf(schema).kind === "string" &&

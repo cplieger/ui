@@ -61,6 +61,7 @@ const whileOn = (...names: readonly string[]): readonly FormFieldFile[] =>
 const CERTIFICATE: FormFieldFile = { name: "certificate", when: ON, lines: 6, as: "code" };
 
 const RIGHTS: OwnFieldFile = { name: "rights", permissions: true };
+const GROUP_RIGHTS: OwnFieldFile = { name: "group_rights", permissions: "rights" };
 
 /** The forms under "Security" in their order, each with its fields: access's of the
  *  sign-in, and storewire's of the way into the app. */
@@ -77,7 +78,7 @@ const SECURITY: Readonly<Record<string, readonly FormPartFile[]>> = {
     {
       group: "permissions",
       when: ON,
-      fields: [RIGHTS, { name: "group_rights", fields: ["group", RIGHTS] }, "sync_rights"],
+      fields: [RIGHTS, GROUP_RIGHTS, "sync_rights"],
     },
   ],
   mail: [

@@ -90,7 +90,13 @@ export function signInIn(
   const wayBack = el("div", { className: "cp-stack" });
   /** What the way back from the login service is, by the address that is stored and
    *  not by that of this page: the login service compares the whole of it. */
+  let back: unknown;
   const backTo = (address: unknown): void => {
+    // The same one is read again and again, and somebody may be at its button.
+    if (wayBack.hasChildNodes() && address === back) {
+      return;
+    }
+    back = address;
     wayBack.replaceChildren(...returnTo(address, site.plan.accounts, signal));
   };
   /** The field to go to once its form is there. */
