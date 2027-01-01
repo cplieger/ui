@@ -8,19 +8,19 @@ import { mountNeeds, whatWaits, type Need } from "@cplieger/ui/needs";
 const box = document.getElementById("needs-page");
 if (box !== null) {
   const ago = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString();
-  const need = (code: string, level: string, hours: number, more: object = {}): Need => ({
+  const need = (code: string, kind: string, hours: number, more: object = {}): Need => ({
     code,
     id: "",
     mark: "1",
-    level,
+    kind,
     new: false,
     since: ago(hours),
     ...more,
   });
   let all: Need[] = [
-    need("key_refused", "broken", 2, { id: "sonarr", new: true }),
-    need("review", "decide", 5, { id: "acme/app#17" }),
-    need("disk_low", "stale", 70),
+    need("key_refused", "problem", 2, { id: "sonarr", new: true }),
+    need("review", "decision", 5, { id: "acme/app#17" }),
+    need("disk_low", "warning", 70, { since_at_least: true }),
   ];
   let hear = (): void => undefined;
   const signal = new AbortController().signal;

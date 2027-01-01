@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## What waits for you is a problem, a decision or a warning
+
+- **Before and now.** `@cplieger/ui/needs` read `level` of each entry, with `broken`, `decide` and `stale`. Now it reads `kind`, with `problem`, `decision` and `warning`, and `since_at_least`. The word `levels` of `NeedsWords` is `kinds`, with these three names.
+- **Why.** storewire's `needsapi` names them so, since a decision that waits is no better or worse than a warning.
+- **Search for.** `levels` in the `words` of `whatWaits`, and `level` in a list of your own that takes its muting from here.
+- **Write instead.** `kinds` and `kind`.
+- **Left alone.** TypeScript names both.
+- **Apps affected.** One that takes `needs` raises `storewire` in the same step: an older one sends no `kind`, and the page says that the list cannot be read.
+- **Check.** Open the list with an entry in it.
+- **Page templates.** None.
+
 ## The test helpers for a page in several tabs are gone
 
 - **Before and now.** `@cplieger/ui/testing` had `openTabs`, `settle`, `heldRead`, `missFrame`, `expectRowsEqualFreshRead` and `recordFeed`. Now it has the checks of the design language alone.

@@ -33,9 +33,9 @@ export interface NeedsPageOptions {
 }
 
 const LOOKS = {
-  broken: { icon: "circle-x", tone: "danger" },
-  decide: { icon: "circle-help", tone: "accent" },
-  stale: { icon: "triangle-alert", tone: "warning" },
+  problem: { icon: "circle-x", tone: "danger" },
+  decision: { icon: "circle-help", tone: "accent" },
+  warning: { icon: "triangle-alert", tone: "warning" },
 } as const;
 type Rows = Shown<NeedRow>;
 const keyOf = ({ code, id }: NeedRow): string => JSON.stringify([code, id]);
@@ -168,8 +168,8 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
     });
     /** What somebody has muted is no news. */
     const isFresh = (row: NeedRow): boolean => !isMuted && fresh.has(markOf(row));
-    const levelOf = ({ level }: NeedRow): Thing =>
-      isLevel(level) && { state: words.levels[level], ...LOOKS[level] };
+    const kindOf = ({ kind }: NeedRow): Thing =>
+      isKind(kind) && { state: words.kinds[kind], ...LOOKS[kind] };
     rows = list<NeedRow>(box as HTMLElement, {
       name: words.name,
       key: keyOf,
@@ -179,8 +179,11 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
           return href === undefined ? text : { text, href };
         },
         line: (row) => [shownOf(row).line, needs.mutedLine(row)].flat(),
-        facts: ({ since }) => since !== undefined && { at: Date.parse(since) },
-        state: (row) => [levelOf(row), isFresh(row) && { state: words.fresh, tone: "accent" }],
+        facts: ({ since, since_at_least: isOlder }) => {
+          const when = since !== undefined && { at: Date.parse(since) };
+          return when && isOlder === true ? [words.orEarlier(when)] : when;
+        },
+        state: (row) => [kindOf(row), isFresh(row) && { state: words.fresh, tone: "accent" }],
       },
       fresh: isFresh,
       acts,
@@ -257,4 +260,4 @@ export function mountNeeds(host: HTMLElement, options: NeedsPageOptions): void {
   void refresh();
 }
 
-const isLevel = (level: string): level is keyof typeof LOOKS => Object.hasOwn(LOOKS, level);
+const isKind = (kind: string): kind is keyof typeof LOOKS => Object.hasOwn(LOOKS, kind);

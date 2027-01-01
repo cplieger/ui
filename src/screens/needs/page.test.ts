@@ -42,7 +42,7 @@ const press = async (row: string, act: string): Promise<void> => {
 
 describe("what waits", () => {
   it("is one sentence each, with the way there, since when and more about it", async () => {
-    open(bench(need("key_refused", "sonarr"), need("disk_low", "", { level: "stale" })));
+    open(bench(need("key_refused", "sonarr"), need("disk_low", "", { kind: "warning" })));
     await until(() => expect(rows()).toHaveLength(2));
     await expect
       .element(page.getByRole("link", { name: "sonarr refuses the API key." }))
@@ -123,14 +123,25 @@ describe("what waits", () => {
     expect(rows()[0]).not.toContain("New");
   });
 
-  it("says how pressing each is", async () => {
-    const levels = ["broken", "decide", "stale", "new_level"];
-    open(bench(...levels.map((level, i) => need("disk_low", String(i), { level }))));
+  it("says that it can be older, where the app had only just started when it saw it", async () => {
+    const seen = { since: new Date(Date.now() - 3 * 3_600_000).toISOString() };
+    open(
+      bench(need("disk_low", "1", { ...seen, since_at_least: true }), need("disk_low", "2", seen)),
+    );
+    await until(() => expect(rows()).toHaveLength(2));
+    await until(() => expect(rows()[0]).toMatch(/3h ago.* or earlier/u));
+    expect(rows()[1]).toContain("3h ago");
+    expect(rows()[1]).not.toContain("earlier");
+  });
+
+  it("says what each is", async () => {
+    const kinds = ["problem", "decision", "warning", "new_kind"];
+    open(bench(...kinds.map((kind, i) => need("disk_low", String(i), { kind }))));
     await until(() => expect(rows()).toHaveLength(4));
     const states = [...host.querySelectorAll("li")].map(
       (row) => row.querySelector(".cp-state")?.textContent,
     );
-    expect(states).toEqual(["Broken", "To decide", "Warning", undefined]);
+    expect(states).toEqual(["Problem", "To decide", "Warning", undefined]);
   });
 
   it("shows that it reads until the first answer has come", async () => {

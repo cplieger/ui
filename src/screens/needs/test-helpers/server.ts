@@ -12,7 +12,7 @@ export const need = (code: string, id = "", more: object = {}): NeedRow => ({
   code,
   id,
   mark: "1",
-  level: "broken",
+  kind: "problem",
   new: false,
   since: "2026-12-30T08:00:00Z",
   ...more,
@@ -63,7 +63,7 @@ export function bench(...first: readonly NeedRow[]) {
           ...(to < all.length && { next_cursor: String(to) }),
           ...(query.get("counts") === "true" &&
             !app.isBare && {
-              counts: { level: {}, new: { true: all.filter((one) => one.new).length } },
+              counts: { kind: {}, new: { true: all.filter((one) => one.new).length } },
             }),
         },
       };

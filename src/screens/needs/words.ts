@@ -4,13 +4,17 @@
  * @internal
  */
 
+import type { Thing } from "../../core/shown/shown.js";
+
 export interface NeedsWords {
   readonly name: string;
   readonly waiting: string;
   readonly muted: string;
   readonly fresh: string;
-  /** How pressing an entry is, by the server's three levels. */
-  readonly levels: Readonly<Record<"broken" | "decide" | "stale", string>>;
+  /** What an entry is, by the server's three kinds. */
+  readonly kinds: Readonly<Record<"problem" | "decision" | "warning", string>>;
+  /** When it began, where it can have begun before `when`. */
+  readonly orEarlier: (when: Thing) => Thing;
   readonly nothing: string;
   readonly nothingMuted: string;
   readonly untilNews: string;
@@ -32,7 +36,8 @@ export const WORDS: NeedsWords = {
   waiting: "Waiting",
   muted: "Muted",
   fresh: "New",
-  levels: { broken: "Broken", decide: "To decide", stale: "Warning" },
+  kinds: { problem: "Problem", decision: "To decide", warning: "Warning" },
+  orEarlier: (when) => [when, " or earlier"],
   nothing: "Nothing waits for you.",
   nothingMuted: "Nothing is muted.",
   untilNews: "Mute until something new happens",

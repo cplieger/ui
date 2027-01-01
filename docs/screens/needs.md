@@ -63,7 +63,7 @@ It returns:
 - `entries` has a function for each code of your app. It gets the row as the server sent it, with your own fields, and gives `text`, a sentence, `href`, where it is put right, and `line`, more about it, as a [thing](../data/list.md#things). An entry whose code has none shows the code, and the page reports it to the console once.
 - `may.mute` is whether this person may mute. The server checks it all the same.
 
-The order is the server's: what is broken first, then what somebody has to decide, then the warnings, the oldest first in each. Each row says which of the three it is. What is new to the person is marked until the page is closed, also after the server knows that they have seen it.
+The order is the server's: the problems first, then what somebody has to decide, then the warnings, the oldest first in each. Each row says which of the three it is and since when, with "or earlier" where the server says `since_at_least`, because the app had only just started when it first saw it. What is new to the person is marked until the page is closed, also after the server knows that they have seen it.
 
 ## Muting
 
