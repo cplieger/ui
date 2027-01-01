@@ -79,6 +79,7 @@ const REFUSED: Readonly<Record<string, string>> = {
   backup_older:
     "It is from before an update. Only the version of then can go back to it, with the command on the server.",
   backup_damaged: "It cannot be read.",
+  backup_no_access: "The app may not read it. On the host, give it to the user the app runs as.",
   backup_other_app: "Another app made it.",
 };
 /** The same as a word in a row. */
@@ -86,6 +87,7 @@ const STATES: Readonly<Record<string, string>> = {
   backup_newer: "Of a newer version",
   backup_older: "From before an update",
   backup_damaged: "Damaged",
+  backup_no_access: "Not readable for the app",
   backup_other_app: "Of another app",
 };
 const CODES: Readonly<Record<string, string>> = {
@@ -116,6 +118,8 @@ const TROUBLES: Readonly<Record<string, string>> = {
   not_kept: "The settings say that none of this kind are kept.",
   folder_gone: "The folder of the backups does not answer.",
   no_room: "There is not enough room for it.",
+  store_lost:
+    "The data that was here is gone. Bring a backup back, or start fresh. Until then none is made.",
 };
 
 export const refusalText = ({ code, message }: Refusal): string =>
