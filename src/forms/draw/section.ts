@@ -77,7 +77,9 @@ export interface SectionCalls<V> {
     opts?: ClientOpts,
   ): Promise<ClientResult<SectionFindings, string>>;
   /** Tries out what stands in the form, such as whether a server answers, with
-   *  the secrets that are stored where none is typed. It gets a button "Test". */
+   *  the secrets that are stored where none is typed. It gets a button "Test". Where
+   *  its answer has a text `help`, it has not worked, and that says what helps;
+   *  `said` has the other server's own words. */
   test?(
     args: { readonly body: SectionBody<V> },
     opts?: ClientOpts,
@@ -94,6 +96,8 @@ export interface SectionOptions<V> {
   readonly texts?: Readonly<Record<string, string>>;
   /** As a form's: a button "Test", with what it answered. */
   readonly test?: NonNullable<FormOptions["test"]>;
+  /** As a form's: whether there is anything to test. */
+  readonly testable?: NonNullable<FormOptions["testable"]>;
   /** As a form's: a yes or no and a choice are saved as soon as they are made. */
   readonly each?: boolean;
   /** As a form's: why this person can change nothing in it. */
@@ -129,6 +133,16 @@ export interface Section {
 }
 
 const MEMBERS = ["value", "secrets"];
+
+/** What a test that was answered says is wrong, or nothing. */
+const wrongIn = (answer: unknown): string => {
+  const { help = "", said = "" } = Object(answer) as { help?: unknown; said?: unknown };
+  return typeof help !== "string" || help === ""
+    ? ""
+    : typeof said === "string" && said !== ""
+      ? `${help} “${said}”`
+      : help;
+};
 
 const hasSecret = (entries: readonly Entry[]): boolean =>
   fieldsOf(entries).some(
@@ -219,13 +233,18 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   const test: FormOptions["test"] =
     options.test ??
     (tryOut &&
-      ((asked, ends) =>
-        tested(tryOut({ body: bodyOf(asked) }, { signal: ends }), {
-          at: MEMBERS,
-          texts,
-          words,
-          answer: () => words.works,
-        })));
+      (async (asked, ends) => {
+        const result = await tryOut({ body: bodyOf(asked) }, { signal: ends });
+        if (!result.ok && result.failure === "cancelled" && !result.mayHaveRun) {
+          return undefined;
+        }
+        const found = await tested(Promise.resolve(result), { at: MEMBERS, texts, words });
+        if ("refused" in found) {
+          return found;
+        }
+        const wrong = wrongIn(found.answer);
+        return wrong === "" ? { answer: words.works } : { refused: [{ text: wrong }] };
+      }));
   const reload = async (): Promise<void> => {
     turn += 1;
     const mine = turn;
@@ -309,6 +328,7 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
               ...(test !== undefined && { test }),
               ...(options.each !== undefined && { each: options.each }),
               ...(options.closed !== undefined && { closed: options.closed }),
+              ...(options.testable !== undefined && { testable: options.testable }),
               ...(options.submit !== undefined && { submit: options.submit }),
               ...(options.onSaved !== undefined && { onSaved: options.onSaved }),
               ...(options.within !== undefined && { within: options.within }),

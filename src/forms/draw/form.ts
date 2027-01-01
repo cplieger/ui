@@ -122,8 +122,9 @@ export type SaveAnswer =
 export type Tested<A = unknown> =
   { readonly answer: A } | { readonly refused: readonly FieldRefusal[] };
 /** Tries out what stands in the form and changes nothing. `signal` ends when
- *  one of the values is another. */
-type Test<A = unknown> = (asked: Saving, signal: AbortSignal) => Promise<Tested<A>>;
+ *  one of the values is another. Nothing comes of one that the person has called
+ *  off. */
+type Test<A = unknown> = (asked: Saving, signal: AbortSignal) => Promise<Tested<A> | undefined>;
 
 /** A part of a form that has to hold before the next one opens. */
 export interface Step {
@@ -167,6 +168,9 @@ export interface FormOptions {
   /** A button "Test" under the fields, with what it answered. A form in steps
    *  has a test in each. */
   readonly test?: Test<Thing>;
+  /** Whether there is anything to test, such as a server that is switched on.
+   *  The button is not there while it says no. */
+  readonly testable?: (now: Values) => boolean;
   /** Why nothing in it can be changed, such as a right that a person lacks. It
    *  stands above the fields, and nothing is checked, tested or saved. */
   readonly closed?: string;
@@ -1039,6 +1043,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   };
   /** Whether the form's own test has answered. */
   const test = async (): Promise<boolean> => {
+    outcome = undefined;
     const found = options.test === undefined || !isRight() ? undefined : await tryOut(options.test);
     if (found === undefined) {
       return false;
@@ -1812,6 +1817,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       stoppedAt === turn && h("p", { key: "warned" }, words.warned),
       options.test !== undefined &&
         options.closed === undefined &&
+        options.testable?.(now) !== false &&
         h(
           "div",
           { key: "test", class: "cp-cluster", "data-part": "test" },

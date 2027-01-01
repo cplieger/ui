@@ -31,7 +31,7 @@ A section needs no page. When your API has the calls of [storewire's `settingsap
 - A section that the person may not read is not there. The server names the others in `settings.sections`.
 - A person who may read a section but not save it sees it closed, with a sentence that says so.
 - The section `backups` stands under [Data](#data), with the backups themselves, and `reach`, in an app without accounts, under [Security](#the-sign-in).
-- A section has a button "Test" where your API has `settings.<name>.test`: a call that takes the same body as the save and saves nothing. It tries what stands in the form, with the stored secret where none is typed. What it refuses stands at its field, by the path the save would give it, such as `value.address`.
+- A section has a button "Test" where your API has `settings.<name>.test`: a call that takes the same body as the save and saves nothing. It tries what stands in the form, with the stored secret where none is typed. What it refuses stands at its field, by the path the save would give it, such as `value.address`. An answer that holds a text `help` has not worked, and the page says that text, with what stands in `said` behind it. A test that takes `to` as well, for a mail, asks the person for the address first.
 - A way to a section is `{ "page": "settings", "with": { "section": { "is": "mail" }, "item": { "is": "port" } } }`. `item` is a field in it, and can be left out.
 
 ## How a field is drawn
@@ -109,7 +109,7 @@ Where your API has [`settings.confirm`](https://github.com/cplieger/go/blob/dev/
 
 ## The sign-in
 
-Where your API has the calls of [access's `accesswire/signin`](https://github.com/cplieger/access/blob/dev/docs/signin-settings.md), the section "Security" begins with a form for each of them: "Address", "What people need to sign in" and "How long somebody stays signed in". An app for one person has them too. You write nothing for it: the names, the explanations and the sentence of each refusal come with the package.
+Where your API has the calls of [access's `accesswire/signin`](https://github.com/cplieger/access/blob/dev/docs/signin-settings.md), the section "Security" begins with a form for each of them: "Address", "What people need to sign in", "Login service", "Mail server" and "How long somebody stays signed in". An app for one person has them too. You write nothing for it: the names, the explanations and the sentence of each refusal come with the package.
 
 - Somebody who opens the app by another address than its own is offered "Make it the app's address". It fills in the form, and the old address stays one of the other names. A number at home, `http` and a name without a dot are offered nothing, since no passkey works there.
 - A new address begins among the other names, since the app answers to no name it does not know. The page says so where somebody types it at the wrong place.

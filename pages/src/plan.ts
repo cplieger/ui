@@ -221,7 +221,8 @@ export interface SectionPlan {
   /** The heading it stands under, with those beside it that have the same. */
   readonly group?: string;
   readonly check?: true;
-  readonly test?: true;
+  /** With "to", it sends something to an address, which is asked for before. */
+  readonly test?: true | "to";
   readonly fields: readonly FormPart[];
 }
 

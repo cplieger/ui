@@ -5,6 +5,7 @@ import { userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../../src/system/test-helpers/css.js";
 import type { Plan } from "../plan.ts";
+import type { Door } from "./door.ts";
 import { signInIn } from "./own/signin.ts";
 import { start, type Program } from "./program.ts";
 
@@ -56,32 +57,38 @@ const plan: Plan = {
     "errors.address_passkeys_stop_count": "{count} passkeys stop working.",
   },
 };
-const endpoints: Program["endpoints"] = Object.fromEntries(
-  Object.keys(plan.calls).map((call) => {
-    const method = call.endsWith("check") ? "POST" : call.endsWith("save") ? "PUT" : "GET";
-    const path = `/api/${call.replace(/\.(?:get|save)(?=$|\.)/u, "").replaceAll(".", "/")}`;
-    return [
-      call,
-      {
-        request: ({ body, ifMatch }) => ({
-          ...{ method, wire: "1.0", operation: call, route: `${method} ${path}`, codes: [] },
-          ...{ noEffect: [], preLookup: [], answers: { 200: { body: "json" } } },
-          path,
-          ...(body !== undefined && { body: { kind: "json" as const, value: body } }),
-          ...(ifMatch !== undefined && { headers: { "If-Match": String(ifMatch) } }),
-        }),
-        decode: (value: unknown) => value,
-      } satisfies Program["endpoints"][string],
-    ];
-  }),
-);
+const endpointOf = (call: string): Program["endpoints"][string] => {
+  const method = /check|test$/u.test(call) ? "POST" : call.endsWith("save") ? "PUT" : "GET";
+  const path = `/api/${call.replace(/\.(?:get|save)(?=$|\.)/u, "").replaceAll(".", "/")}`;
+  return {
+    request: ({ body, ifMatch }) => ({
+      ...{ method, wire: "1.0", operation: call, route: `${method} ${path}`, codes: [] },
+      ...{ noEffect: [], preLookup: [], answers: { 200: { body: "json" } } },
+      path,
+      ...(body !== undefined && { body: { kind: "json" as const, value: body } }),
+      ...(ifMatch !== undefined && { headers: { "If-Match": String(ifMatch) } }),
+    }),
+    decode: (value: unknown) => value,
+  };
+};
+const endpointsOf = ({ calls }: Plan): Program["endpoints"] =>
+  Object.fromEntries(Object.keys(calls).map((call) => [call, endpointOf(call)]));
 
 let stored: Record<string, Record<string, unknown>>;
 /** How many passkeys the check says a save costs. */
 let count = 0;
+/** What was asked to be tried out, and what comes of it. */
+let tested: unknown[];
+let outcome: object;
 const fetchFn: typeof fetch = async (input, init) => {
   const request = new Request(input, init);
-  const name = new URL(request.url).pathname.split("/")[3] ?? "";
+  const [name = "", act] = new URL(request.url).pathname.split("/").slice(3);
+  if (act === "test") {
+    tested.push(await request.json());
+    return new Response(JSON.stringify(outcome), {
+      headers: { "Content-Type": "application/json", "Wire-Version": "1.0" },
+    });
+  }
   if (request.method === "POST") {
     const warnings = count === 0 ? [] : [{ code: "address_passkeys_stop", count }];
     return new Response(JSON.stringify({ fields: {}, warnings }), {
@@ -105,6 +112,8 @@ beforeEach(() => {
   life = new AbortController();
   stored = { address: { address: HOME, aliases: [] }, stay: { trusted_days: 7 } };
   count = 0;
+  tested = [];
+  outcome = { help: "" };
 });
 afterEach(() => {
   life.abort();
@@ -134,7 +143,7 @@ describe("the settings of the sign-in", () => {
       settings: () => import("./own/settings.ts"),
       signin: () => import("./own/signin.ts"),
     };
-    start(host, { plan, endpoints, makers: {}, own, fetchFn }, life.signal);
+    start(host, { plan, endpoints: endpointsOf(plan), makers: {}, own, fetchFn }, life.signal);
     await until(() => {
       expect(field("trusted_days").value).toBe("7");
     });
@@ -173,6 +182,116 @@ describe("the settings of the sign-in", () => {
     await open("/settings/security?item=trusted_days");
     await until(() => {
       expect(document.activeElement).toBe(field("trusted_days"));
+    });
+  });
+});
+
+describe("the mail server", () => {
+  const mail: Plan = {
+    ...plan,
+    signin: [
+      {
+        name: "mail",
+        of: "signin",
+        label: "pages.signin.mail",
+        test: "to",
+        fields: [
+          { name: "enabled", label: label("mail", "enabled"), kind: "yes", empty: false },
+          { name: "host", label: label("mail", "host"), kind: "text", empty: "" },
+        ],
+      },
+    ],
+    calls: Object.fromEntries(
+      ["get", "save", "test"].map((call) => [
+        `signin.mail.${call}`,
+        {
+          run: call,
+          reads: call === "get",
+          ...(call !== "get" && { body: true as const }),
+          ...access,
+        },
+      ]),
+    ),
+    words: {
+      "pages.signin.mail": "Mail server",
+      [label("mail", "enabled")]: "The app sends mail",
+      [label("mail", "host")]: "Server",
+    },
+  };
+  const dialog = (): HTMLDialogElement | null => document.querySelector("dialog[open]");
+  const to = (): HTMLInputElement => dialog()!.querySelector("input")!;
+  const press = async (text: string): Promise<void> => {
+    const all = [...dialog()!.querySelectorAll("button")];
+    await userEvent.click(all.find((one) => one.textContent === text)!);
+    await until(() => {
+      expect(dialog()).toBeNull();
+    });
+  };
+  const shown = (): string | undefined => host.querySelector("main form")?.textContent;
+  const ask = async (): Promise<void> => {
+    await until(() => {
+      button("Test")?.click();
+      expect(dialog()).not.toBeNull();
+    });
+  };
+  const open = async (username: string): Promise<void> => {
+    history.replaceState(null, "", "/settings/security");
+    stored["mail"] = { enabled: true, host: "mx.example" };
+    const own = {
+      settings: () => import("./own/settings.ts"),
+      signin: () => import("./own/signin.ts"),
+    };
+    const door = {
+      lost: [],
+      admit: () => Promise.resolve(),
+      ask: () => undefined,
+      account: () => "mika",
+      other: () => undefined,
+      confirm: (send: (signal: AbortSignal) => unknown) => send(life.signal),
+      confirmed: (send: unknown) => send,
+      person: () => ({ owner: true, user: { username, rights: [] } }),
+      renew: () => Promise.resolve(),
+      gone: () => undefined,
+    } as unknown as Door;
+    const program = { plan: mail, endpoints: endpointsOf(mail), makers: {}, own, fetchFn };
+    start(host, { ...program, door: () => door }, life.signal);
+    await until(() => {
+      expect(button("Test")).toBeDefined();
+    });
+  };
+
+  test("sends a test to the address that the person names, their own at first", async () => {
+    await open("mika@example.org");
+    await ask();
+    expect(to().value).toBe("mika@example.org");
+    await userEvent.fill(to(), " ada@example.org ");
+    await press("Send");
+    await until(() => {
+      expect(shown()).toContain("It works.");
+    });
+    expect(tested).toEqual([
+      { value: { enabled: true, host: "mx.example" }, to: "ada@example.org" },
+    ]);
+    outcome = { help: "The server does not take it.", said: "no such person" };
+    await ask();
+    await press("Send");
+    await until(() => {
+      expect(shown()).toContain("The server does not take it. “no such person”");
+    });
+    expect(shown()).not.toContain("It works.");
+  });
+
+  test("sends nothing where the person calls it off, and has no test while it is off", async () => {
+    await open("mika");
+    const before = shown();
+    await ask();
+    expect(to().value).toBe("");
+    await press("Cancel");
+    expect(tested).toEqual([]);
+    expect(shown()).toBe(before);
+    host.querySelector<HTMLInputElement>("main form input[type=checkbox]")?.click();
+    await until(() => {
+      expect(button("Test")).toBeUndefined();
     });
   });
 });
@@ -243,7 +362,11 @@ describe("the search", () => {
       settings: () => import("./own/settings.ts"),
       signin: () => import("./own/signin.ts"),
     };
-    start(host, { plan: explained, endpoints, makers: {}, own, fetchFn }, life.signal);
+    start(
+      host,
+      { plan: explained, endpoints: endpointsOf(plan), makers: {}, own, fetchFn },
+      life.signal,
+    );
     const search = await vi.waitFor(() => {
       const one = host.querySelector<HTMLInputElement>("main input[type=search]");
       expect(one).not.toBeNull();

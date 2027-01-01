@@ -4,6 +4,7 @@
  * @module
  */
 
+import { ask as askPerson } from "@cplieger/ui/ask";
 import { section, type Field, type SectionCalls } from "@cplieger/ui/form";
 import type { FormSection, OwnSection } from "@cplieger/ui/settings";
 
@@ -195,9 +196,21 @@ export function formOf(
         return withNumbers(answer, words) as Awaited<ReturnType<NonNullable<Calls["check"]>>>;
       },
     }),
-    ...(test === true && {
-      test: async ({ body: one }, { signal } = {}) =>
-        await ask("test", { body: body(one) }, signal),
+    ...(test !== undefined && {
+      test: async ({ body: one }, { signal } = {}) => {
+        if (test === true) {
+          return await ask("test", { body: body(one) }, signal);
+        }
+        const name = door?.person()?.user.username ?? "";
+        const to = await askPerson("Where should the test mail go?", {
+          confirmLabel: "Send",
+          input: { initialValue: name.includes("@") ? name : "", placeholder: "you@example.org" },
+          ...(signal !== undefined && { signal }),
+        });
+        return to === null
+          ? NOT_SENT
+          : await ask("test", { body: { ...body(one), to: to.trim() } }, signal);
+      },
     }),
   };
   const mayNot = !mayWith(door, plan.calls[`${call}.save`]?.access?.right);
@@ -208,6 +221,8 @@ export function formOf(
     calls,
     fields: fieldsOf(fields, { words, choices, stored: () => stored }),
     texts: textsIn(words),
+    // While one of these is off, nothing but its switch is shown.
+    ...(of === "signin" && { testable: (now) => now["enabled"] !== false }),
     ...(mayNot && { closed: CLOSED }),
   };
 }

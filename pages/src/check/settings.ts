@@ -6,7 +6,7 @@
  */
 
 import type { SectionPlan } from "../plan.ts";
-import type { AppFile, SectionFile } from "./format.ts";
+import type { AppFile, FormFieldFile, FormGroupFile, FormPartFile, SectionFile } from "./format.ts";
 import { formOf } from "./form.ts";
 import { ELSEWHERE, isSection, OF_ACCOUNTS, sectionsIn } from "./go.ts";
 import { type App, nowhere, trim, useCall, useRead } from "./scope.ts";
@@ -54,39 +54,70 @@ export function confirmsIn(app: App, say: Say): true | undefined {
   return true;
 }
 
-/** The forms under "Security" and their fields, in the order they stand: the API
- *  document has them by another. */
-const SECURITY = [
-  "address",
-  "aliases",
-  "reach",
-  "trusted_proxies",
-  "certificate_path",
-  "key_path",
-  "monitoring_names",
-  "factors",
-  "second_factor",
-  "owner_passwords_only",
-  "stay",
-  "trusted_days",
-  "other_minutes",
-];
+/** Of a section that one switches on: the rest is asked for only then. */
+const ON = { field: "/enabled", is: true } as const;
+const whileOn = (...names: readonly string[]): readonly FormFieldFile[] =>
+  names.map((name) => ({ name, when: ON }));
+const CERTIFICATE: FormFieldFile = { name: "certificate", when: ON, lines: 6, as: "code" };
 
-/** The forms under "Security": access's of the sign-in, storewire's of the way
- *  into the app, and below them what the app has put there. */
+/** The forms under "Security" in their order, each with its fields: access's of the
+ *  sign-in, and storewire's of the way into the app. */
+const SECURITY: Readonly<Record<string, readonly FormPartFile[]>> = {
+  address: ["address", "aliases"],
+  reach: ["trusted_proxies", "certificate_path", "key_path", "monitoring_names"],
+  factors: ["second_factor", "owner_passwords_only", "refuse_breached"],
+  provider: [
+    "enabled",
+    ...whileOn("issuer", "client_id", "client_secret", "name"),
+    CERTIFICATE,
+    ...whileOn("check_hourly"),
+    { group: "people", when: ON, fields: ["admit", "groups_claim", "new_accounts"] },
+    { group: "permissions", when: ON, fields: ["rights", "group_rights", "sync_rights"] },
+  ],
+  mail: [
+    "enabled",
+    ...whileOn("host", "encryption", "port", "from", "username", "password"),
+    CERTIFICATE,
+  ],
+  stay: ["trusted_days", "other_minutes"],
+};
+
+const isGroup = (part: FormPartFile): part is FormGroupFile =>
+  typeof part !== "string" && "group" in part;
+
+/** The form `name` with those of its fields that this app has, and below them what
+ *  a newer server has beside. */
+function laidOut(name: string, has: readonly string[]): readonly FormPartFile[] {
+  const nameOf = (one: string | FormFieldFile): string =>
+    typeof one === "string" ? one : one.name;
+  const there = <One extends string | FormFieldFile>(fields: readonly One[]): readonly One[] =>
+    fields.filter((one) => has.includes(nameOf(one)));
+  const parts = (SECURITY[name] ?? []).flatMap((part): readonly FormPartFile[] => {
+    if (!isGroup(part)) {
+      return there([part]);
+    }
+    const fields = there(part.fields);
+    return fields.length === 0 ? [] : [{ ...part, fields }];
+  });
+  const named = parts.flatMap((part) => (isGroup(part) ? part.fields : [part])).map(nameOf);
+  return [...parts, ...has.filter((one) => !named.includes(one))];
+}
+
+/** What stands first under "Security". */
 export function signInOf(app: App, say: Say): readonly SectionPlan[] {
-  const place = (name: string): number => (SECURITY.includes(name) ? SECURITY.indexOf(name) : 99);
-  const nameOf = (part: SectionPlan["fields"][number]): string =>
-    "group" in part ? "" : part.name;
+  const order = Object.keys(SECURITY);
+  const place = (name: string): number => (order.includes(name) ? order.indexOf(name) : 99);
   return [
     ...sectionsIn(app, "signin").map((name) => ({ name, of: "signin" as const })),
     ...(isSection("reach", app) ? [{ name: "reach", of: "settings" as const }] : []),
   ]
     .sort((a, b) => place(a.name) - place(b.name))
     .map(({ name, of }) => {
-      const section = sectionOf(name, {}, app, say, of);
-      const fields = [...section.fields].sort((a, b) => place(nameOf(a)) - place(nameOf(b)));
-      return { ...section, fields };
+      const takes = app.api.calls.get(`${of}.${name}.save`)?.takes;
+      const has = ["value", "secrets"].flatMap((part) => [
+        ...app.api.fieldsOf(takes?.get(part)?.schema).keys(),
+      ]);
+      return sectionOf(name, { fields: laidOut(name, has) }, app, say, of);
     });
 }
 
@@ -117,10 +148,7 @@ export function sectionOf(
     }
   }
   const test = `${of}.${name}.test`;
-  const hasTest = app.api.calls.has(test);
-  if (hasTest) {
-    useCall(app, test, at, say);
-  }
+  const tries = app.api.calls.has(test) ? useCall(app, test, at, say) : undefined;
   const heading = (one: string): string => app.words.need(`pages.${of}.${one}`, at, say);
   return trim<SectionPlan>({
     name,
@@ -128,7 +156,7 @@ export function sectionOf(
     label: heading(name),
     group: group && heading(group),
     check: hasCheck ? true : undefined,
-    test: hasTest ? true : undefined,
+    test: tries && (tries.takes.has("to") ? "to" : true),
     fields: formOf(
       { call, value, secrets: takes?.get("secrets")?.schema, files: fields },
       `${at}/fields`,

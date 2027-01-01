@@ -14,8 +14,11 @@ interface Section {
   readonly hasCheck?: boolean;
   /** The codes the check warns with. */
   readonly warns?: readonly string[];
+  /** What its test takes beside what the save takes. Without it there is none. */
+  readonly tests?: Readonly<Record<string, object>>;
 }
 
+const TEXT = { type: "string" };
 const answers = (schema: object): object => ({
   200: { content: { "application/json": { schema } } },
 });
@@ -42,6 +45,7 @@ export function withSection(
     right = "settings",
     hasCheck = true,
     warns,
+    tests,
   }: Section,
 ): void {
   const inside = {
@@ -93,6 +97,22 @@ export function withSection(
     put(app, `${path}/check`, "post", `${of}.${name}.save.check`, {
       requestBody,
       responses: answers({ type: "object", properties: { fields: { type: "object" } } }),
+      ...access,
+    });
+  }
+  if (tests !== undefined) {
+    const { schema } = requestBody.content["application/json"];
+    const properties = { ...schema.properties, ...tests };
+    put(app, `${path}/test`, "post", `${of}.${name}.test`, {
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { ...schema, required: ["value", ...Object.keys(tests)], properties },
+          },
+        },
+      },
+      responses: answers({ type: "object", properties: { help: TEXT, outcome: TEXT } }),
       ...access,
     });
   }

@@ -86,16 +86,29 @@ const ERRORS = {
   invalid_body: "Something here is not right yet.",
   invalid_path: "This address leads nowhere.",
   loopback_only: "This works only on the server itself.",
+  mail_password_missing: "Enter the password that belongs to the user name.",
+  mail_password_needs_encryption:
+    "The name and the password would cross the network in the open. Choose an encryption, or leave the name empty.",
   method_not_allowed: "The server cannot do this. Reload the page.",
   non_canonical_path: "This address leads nowhere.",
   not_found: "This is not there any more.",
   outcome_unknown: "Nobody knows whether this was done. Look before you try again.",
   person_required: "Only a person can do this. A key is not enough.",
   precondition_failed: "Somebody else was faster. Look at it again.",
+  provider_admits_everybody:
+    "Everybody whom the login service lets through gets an account here. Name the groups that get in if that is too many.",
+  provider_needed_by_mode:
+    "People sign in through the login service alone, or first. Let them sign in here too, and then switch it off.",
   provider_needs_address:
     "Single sign-on needs the app's address, since the login service sends people back to it.",
   provider_new_return_address:
     "Enter the new address at the login service too. It sends people back only to one it knows, so nobody can sign in through it until then.",
+  provider_people_locked_out:
+    "Somebody has no other way in after this. You can give them a temporary password then.",
+  provider_people_locked_out_count:
+    "{count, plural, one {# person has} other {# people have}} no other way in after this. You can give them a temporary password then.",
+  provider_users_for_everybody:
+    "Everybody from the login service could manage the people here. Give this permission to a group.",
   rate_limited: "That was too much at once. Try again in a moment.",
   reach_addresses_unread:
     "The app cannot read the addresses of its server at the moment. Try again. Without the new proxy, everything else here can be saved now.",
@@ -197,6 +210,66 @@ const SETTINGS = {
   "fields.signin.factors.save.refuse_breached": "Refuse passwords from known data leaks",
   "help.signin.factors.save.refuse_breached":
     "Each new password is looked up at haveibeenpwned.com. That service gets five characters of its hash and never the password. While it does not answer, the password is taken.",
+  "pages.signin.provider": "Login service",
+  "fields.signin.provider.save.enabled": "People can sign in through a login service",
+  "help.signin.provider.save.enabled":
+    "Such as Authentik, Authelia or Keycloak. Enter the return address there: the address of this app with /api/auth/oidc/callback behind it.",
+  "fields.signin.provider.save.issuer": "Its address",
+  "help.signin.provider.save.issuer":
+    "The one it names as issuer, to the last slash, such as https://auth.example.org/application/o/notes/.",
+  "fields.signin.provider.save.client_id": "Client ID",
+  "fields.signin.provider.save.client_secret": "Client secret",
+  "help.signin.provider.save.client_secret":
+    "The login service gives it together with the client ID. Some give none.",
+  "fields.signin.provider.save.name": "Its name on the sign-in page",
+  "help.signin.provider.save.name": "With Authentik, the button says “Continue with Authentik”.",
+  "fields.signin.provider.save.certificate": "Certificate of your own authority",
+  "help.signin.provider.save.certificate":
+    "Only for a login service whose certificate no browser knows: the text that begins with -----BEGIN CERTIFICATE-----.",
+  "groups.signin.provider.save.people": "Who gets in",
+  "groups.signin.provider.save.permissions": "What they may do",
+  "fields.signin.provider.save.admit": "Groups that get in",
+  "help.signin.provider.save.admit":
+    "Without one, everybody gets in whom the login service lets through to this app.",
+  "fields.signin.provider.save.groups_claim": "Where it names the groups",
+  "help.signin.provider.save.groups_claim":
+    "The claim with the groups of a person, mostly “groups”. Keycloak sends none at first: give the client the mapper “Group Membership” there, with this name and without “Full group path”.",
+  "fields.signin.provider.save.new_accounts": "Whoever comes for the first time gets an account",
+  "help.signin.provider.save.new_accounts":
+    "Without it, people get in who were invited, or who have linked the account they have here.",
+  "fields.signin.provider.save.rights": "Permissions for everybody who comes from there",
+  "fields.signin.provider.save.group_rights": "More permissions for a group",
+  "one.signin.provider.save.group_rights": "Group",
+  "add.signin.provider.save.group_rights": "Add a group",
+  "fields.signin.provider.save.group_rights.group": "Group",
+  "fields.signin.provider.save.group_rights.rights": "Permissions",
+  "fields.signin.provider.save.sync_rights": "Give the permissions anew at each sign-in",
+  "help.signin.provider.save.sync_rights":
+    "Whoever leaves a group there loses its permissions here. What you change by hand holds until the next sign-in. An owner keeps all.",
+  "fields.signin.provider.save.check_hourly": "Ask it whether people are still there",
+  "help.signin.provider.save.check_hourly":
+    "Within an hour of use, whoever was taken out there is signed out here too. Without it, a sign-in through it ends after 7 days.",
+  "pages.signin.mail": "Mail server",
+  "fields.signin.mail.save.enabled": "The app sends mail",
+  "help.signin.mail.save.enabled":
+    "People get their invitation by mail then, confirm their address, and get back in by themselves when they forgot their password.",
+  "fields.signin.mail.save.host": "Server",
+  "help.signin.mail.save.host": "Such as smtp.example.org.",
+  "fields.signin.mail.save.encryption": "Encryption",
+  "help.signin.mail.save.encryption":
+    "“None” is for a server at home that takes no name. The links in the mails cross the network in the open then.",
+  "values.Encryption.tls": "TLS, mostly port 465",
+  "values.Encryption.starttls": "STARTTLS, mostly port 587",
+  "values.Encryption.none": "None",
+  "fields.signin.mail.save.port": "Port",
+  "fields.signin.mail.save.from": "Sender",
+  "help.signin.mail.save.from": "The address the mails come from, such as notes@example.org.",
+  "fields.signin.mail.save.username": "User name",
+  "help.signin.mail.save.username": "Leave it empty where the server asks for none.",
+  "fields.signin.mail.save.password": "Password",
+  "fields.signin.mail.save.certificate": "Certificate of your own authority",
+  "help.signin.mail.save.certificate":
+    "Only for a server whose certificate no browser knows: the text that begins with -----BEGIN CERTIFICATE-----.",
   "pages.signin.stay": "How long somebody stays signed in",
   "fields.signin.stay.save.trusted_days": "Days on a trusted device",
   "help.signin.stay.save.trusted_days":
@@ -235,6 +308,38 @@ const CONDITIONS = {
     "The login service does not let this app ask whether people are still there, so a sign-in through it ends after 7 days.",
   login_service_silent:
     "The login service has not answered for days whether people are still there. If that goes on, they are signed out. Look whether it runs.",
+  login_service_unreachable:
+    "Nobody can sign in through the login service right now. The app tries again by itself. “Test” on its page says more.",
+  "login_service_unreachable.certificate":
+    "The app does not trust the certificate of the login service, so nobody can sign in through it. Renew it there, or enter your own authority here.",
+  "login_service_unreachable.client_refused":
+    "The login service does not know this app, so nobody can sign in through it. Compare the client ID, the secret and the return address with those it has.",
+  "login_service_unreachable.no_address":
+    "The app has no address, so nobody can come back from the login service. Give it one.",
+  "login_service_unreachable.secret_lost":
+    "The stored secret for the login service cannot be read any more, so nobody can sign in through it. Enter it again.",
+  "login_service_unreachable.unreachable":
+    "The login service does not answer, so nobody can sign in through it. Look whether it runs, and whether the app can reach it. The app tries again by itself.",
+  "login_service_unreachable.unreadable":
+    "A stored value for the login service cannot be read any more, so nobody can sign in through it. Look at its page and save it again.",
+  "login_service_unreachable.wrong_address":
+    "Something else than the login service answers at its address, so nobody can sign in through it. Copy the address that it names as issuer, to the last slash.",
+  mail_failing:
+    "The mail server takes no mail, so nobody gets an invitation or a link for a new password. “Test” on its page says more.",
+  "mail_failing.certificate":
+    "The app does not trust the certificate of the mail server, so no mail goes out. Renew it there, or enter your own authority here.",
+  "mail_failing.encryption_mismatch":
+    "The mail server speaks another encryption at this port, so no mail goes out. Choose the other one, or the other port.",
+  "mail_failing.host_unknown":
+    "The name of the mail server leads nowhere, so no mail goes out. Look whether it is written right.",
+  "mail_failing.relay_refused":
+    "The mail server sends nothing for this app, so no mail goes out. Enter a user name and a password, or allow the app there.",
+  "mail_failing.sender_refused":
+    "The mail server does not take the sender, so no mail goes out. Enter an address that it knows.",
+  "mail_failing.sign_in_refused":
+    "The mail server refuses the user name or the password, so no mail goes out. Enter them again.",
+  "mail_failing.unreachable":
+    "The mail server does not answer, so no mail goes out. Look whether it runs, and whether the app can reach it at this port.",
   second_factor_off:
     "Nobody has to have a second factor, so a password alone gets in. This is for an app that only your home network reaches. Turn the second factor on under Security.",
   second_factor_off_outside:

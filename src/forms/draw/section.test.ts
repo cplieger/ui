@@ -265,6 +265,55 @@ describe("a section of the settings", () => {
     expect(test.mock.lastCall?.[0].values).toMatchObject({ host: "new.example.org", port: 25 });
   });
 
+  it.each([
+    [{ outcome: "failed", help: "Look at the port." }, "Look at the port."],
+    [{ help: "Look at the port.", said: "550 no" }, "Look at the port. “550 no”"],
+    [{ outcome: "sent", help: "", said: "" }, "It works."],
+    [{ help: 7 }, "It works."],
+    [undefined, "It works."],
+  ])("says what helps where a test was answered with it: %j", async (answer, says) => {
+    make({ test: () => Promise.resolve(ok<unknown>(answer)) });
+    await drawn();
+    button("Test")?.click();
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain(says);
+    });
+    expect(host.textContent.includes("It works.")).toBe(says === "It works.");
+    expect(host.querySelector('[role="alert"], .cp-notice') !== null).toBe(says !== "It works.");
+  });
+
+  it("says nothing of a test that was called off, and something of one that may have run", async () => {
+    let answer: ClientResult<never, string> = { ...lost(), failure: "cancelled" } as never;
+    const test = vi.fn(() => Promise.resolve(answer));
+    make({ test });
+    await drawn();
+    const before = host.textContent;
+    button("Test")?.click();
+    await vi.waitFor(() => {
+      expect(test).toHaveBeenCalledOnce();
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(host.textContent).toBe(before);
+    answer = { ...lost(true), failure: "cancelled" } as never;
+    await vi.waitFor(() => {
+      button("Test")?.click();
+      expect(test).toHaveBeenCalledTimes(2);
+    });
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain("This could not be tested.");
+    });
+  });
+
+  it("has a test only while there is anything to test", async () => {
+    make({ test: () => Promise.resolve(ok({})) }, { testable: ({ host: name }) => name !== "" });
+    await drawn();
+    expect(button("Test")).toBeDefined();
+    type("host", "");
+    await vi.waitFor(() => {
+      expect(button("Test")).toBeUndefined();
+    });
+  });
+
   it("is saved whole under its tag, a secret by itself, and what is not shown as it was", async () => {
     const sent: Sent[] = [];
     make({
