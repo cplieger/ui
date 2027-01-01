@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The test helpers for a page in several tabs are gone
+
+- **Before and now.** `@cplieger/ui/testing` had `openTabs`, `settle`, `heldRead`, `missFrame`, `expectRowsEqualFreshRead` and `recordFeed`. Now it has the checks of the design language alone.
+- **Why.** They were made for the feed of `@cplieger/sse/feed`, which is gone. `@cplieger/httpwire/lists` took its place and has its own tests in several tabs.
+- **Search for.** The six names, in tests.
+- **Write instead.** Nothing.
+- **Left alone.** TypeScript names the missing export.
+- **Apps affected.** None that we know.
+- **Check.** None.
+- **Page templates.** None.
+
 ## The account screens show known browsers and a person's own activity
 
 `@cplieger/ui/account` has three new parts: `"browsers"`, `"activity"` and `"admin-temporary-password"`, with which an admin gives a temporary password in the users list.

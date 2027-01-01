@@ -2,7 +2,7 @@
 
 `@cplieger/ui/testing`
 
-Checks for an app's own tests that its screens are drawn with the design language only, and browser helpers for a screen that a live feed keeps current across tabs.
+Checks for an app's own tests that its screens are drawn with the design language only.
 
 An app keeps only its colour seeds, its own tones and glyphs, and its logo. Every element, class and rule a screen needs is ui's. Each check answers a list of findings, empty when the page or sheet passes, so a test asserts it equals `[]`:
 
@@ -73,48 +73,3 @@ expect(checkSeeds(css)).toEqual([]);
 - `ICONS`: every glyph `icons/svg/` holds.
 
 They are constants generated from the stylesheet and sources of each release, so the checks read no file and match the version installed.
-
-## Tabs of a live screen
-
-These helpers run in a browser test, in Chromium, Firefox and WebKit, and drive a screen that a live feed keeps current, opened in several tabs at once. They suit a page built on `@cplieger/sse/feed`, whose stream runs in one SharedWorker per browser:
-
-```ts
-import { expectRowsEqualFreshRead, heldRead, missFrame, openTabs, settle } from "@cplieger/ui/testing";
-
-const tabs = await openTabs(2, "/items.html", { control: "/test/control/" });
-await settle(tabs);
-await missFrame(tabs, () => commitOnTheServer());
-await expectRowsEqualFreshRead(tabs[0], "items", async (fetch) => {
-  const answer = await fetch("/api/items");
-  return answer.ok ? ((await answer.json()) as { rows: { key: string; value: string }[] }) : { refused: answer.status };
-});
-await tabs.close();
-```
-
-- `recordFeed(feed)` runs in the tab's page, not the test: the page calls it with the `Feed` that `@cplieger/sse/feed`'s `createFeed` returned, in the same task. It registers with the feed's `onDelivered` and copies each frame the feed delivered, its `type`, its cursor as `id` (spelled as `Last-Event-ID` sends it) and its `data`, for the tab's `frames()`. `onDelivered` is in `@cplieger/sse` 3.0.0-dev.6 and later.
-- `openTabs(count, url, { sharedWorker, control })` opens `count` tabs of `url` as top-level pages the test page opens: each is its own window and session storage on the test page's cookie jar, as two browser tabs are. Each tab has its `index`, `window`, `document` and `close()`, which closes that tab alone, and records its traffic: `requests()` lists each request's method, path, query, request and response headers, status and body in order, with `inFlight` true until its whole answer has arrived. The stream request stays in `requests()` with `stream` true, in flight while it is open, and one SharedWorker stream is that one request on every tab. `frames()` lists each frame the tab's feed delivered, as its page's `recordFeed` recorded them, with `type`, `id`, `data` and `at`, the delivery time in Unix milliseconds. A closed tab keeps what it had. `sharedWorker: false` opens the tabs with SharedWorker absent, the feed's per-tab fallback. The handle's `open()` opens one more tab of the same page in the same session and answers it, without adding it to the handle. The handle's `close()` closes the tabs, waits for their workers to end and removes the recording service worker, so a page the origin opens later, another test file's included, runs without it. The next `openTabs` closes the previous tabs too. It fails, closing the tabs, when a tab's page answers an error status or is not answered within 5 s. Once answered, it waits for the page to load.
-- `settle(tabs, { quietMs, timeoutMs })` waits until none of the given tabs has a request in flight or has sent, received or been delivered anything for `quietMs`, 200 by default. Another tab's traffic does not keep it waiting. A tab whose page calls `recordFeed` is busy until it has recorded a frame, since a feed opens its stream on its own once its page has loaded. After `timeoutMs`, 10000 by default, it fails naming each tab's in-flight requests and its last three frames.
-- `heldRead(tab, { method, path }, during)` holds the answer to the tab's next matching request after the server has answered it, runs `during`, then delivers the answer. Frames keep flowing while it is held. The answer is delivered even when `during` throws. It fails when no request matches within 5 s.
-- `missFrame(tabs, during)` has the test server hold its stream writes, runs `during`, then has the server end every stream response, so each feed sees its stream close and reconnects on its own. Within 10 s each open tab's first stream since the drop must carry, as `Last-Event-ID`, the last cursor that tab's own feed delivered, a shared stream counted once for all its tabs, and a `listening` frame must reach each of `tabs`. Then it waits for the tabs to settle. Before holding it waits up to 10 s for the server to log a stream and for each tab whose page calls `recordFeed` to record a frame, since a feed opens its stream on its own after its page loads, so it can run straight after `openTabs`. It drives the server through the `control` base URL `openTabs` was given. It fails before holding when a tab recorded no frame or the server has no open stream (a feed worker that ended with its tabs still open), and after when the server dropped no stream or withheld no event, a replacement carried another cursor, or a tab got no `listening`.
-- `expectRowsEqualFreshRead(tab, collection, read)` calls `read` with a `fetch` that carries the tabs' cookies and `cache: "no-store"` whatever init `read` passes, resolves a relative URL against the tab's page, and goes around the recording. `read` answers `{ rows: [{ key, value }] }` or `{ refused: status }`. Once the read is done, the helper compares the rows with the rendered `[data-key]` elements the tab shows inside `[data-collection="<collection>"]`, each value the row's rendered text (`innerText`), a row that is not rendered not counting, and fails listing the duplicate keys, the missing keys, the extra keys and every value that differs. A refused read expects no rows.
-
-### The test server's control
-
-`missFrame` drives three calls the app's test server serves under the `control` base URL, every path relative to it:
-
-- `POST hold` stops writing stream events, data and keepalives alike, to every open stream response, and answers `204` only once writes are paused. Events published while held are counted per connection, not written.
-- `POST drop` ends every open stream response as a normal end of its body, not a reset, releases the hold, and answers `200` with `{ "withheld": 2, "dropped": ["c1"] }`: the number of `changed` events it did not write to the dropped responses since `hold`, and the ids of the connections it ended. A reconnect that sends `Last-Event-ID` gets the withheld events after its `sse:hello` and its `listening` frame.
-- `GET connections` answers every stream response the server opened, in open order: `{ "connections": [{ "id": "c1", "opened": 1733443200000, "closed": null, "lastEventId": "9f2c4e1a7b3d5f60:3" }] }`. `id` is unique within the log, `opened` and `closed` are server times in Unix milliseconds, `closed` is `null` while the response is open, and `lastEventId` is the `Last-Event-ID` the request sent, or `null`.
-
-### Serving the recorder
-
-A service worker registered on the whole origin records and holds the traffic, since the feed's stream runs in a SharedWorker that no patch of a page's `fetch` reaches. The test page itself stays outside it. The test server must allow that scope with a `Service-Worker-Allowed: /` header, and Vite must serve the worker from ui's own folder, which pre-bundling ui would move:
-
-```ts
-// vitest.config.ts
-export default defineConfig({
-  server: { headers: { "Service-Worker-Allowed": "/" } },
-  optimizeDeps: { exclude: ["@cplieger/ui"] },
-  test: { browser: { enabled: true /* … */ } },
-});
-```
