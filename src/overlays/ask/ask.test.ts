@@ -120,6 +120,19 @@ describe("ask", () => {
     await expect(reply).resolves.toBe(true);
   });
 
+  it("writes out what nobody can see in a text from outside", async () => {
+    const answer = ask("It came from \u202Emoc.lapyap", {
+      title: "Open invoice\u202Egpj.exe?",
+      details: [{ label: "Sender", value: "pay\u200Bpal" }],
+    });
+    const d = document.querySelector("dialog");
+    expect(d?.querySelector("h2")?.textContent).toBe("Open invoice<U+202E>gpj.exe?");
+    expect(d?.querySelector("p")?.textContent).toBe("It came from <U+202E>moc.lapyap");
+    expect(d?.querySelector("dd")?.textContent).toBe("pay<U+200B>pal");
+    d?.querySelector<HTMLButtonElement>("button[type=button]")?.click();
+    expect(await answer).toBe(false);
+  });
+
   it("links under the message to what it concerns, and declines when the link is followed", async () => {
     const reply = ask("Their unused invites stop working too.", {
       title: "Revoke ci?",

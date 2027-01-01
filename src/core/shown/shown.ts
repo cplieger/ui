@@ -9,6 +9,7 @@ import { gate } from "../../content/link/link.js";
 import { enhanceRelativeTime } from "../../data/relative-time/relative-time.js";
 import { h, type Kid } from "../draw/draw.js";
 import { date, number } from "../format/format.js";
+import { markHidden } from "../format/hidden.js";
 
 export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
 
@@ -132,6 +133,17 @@ export function unlinked(thing: Thing): Thing {
     return thing.map(unlinked);
   }
   return typeof thing === "object" && thing !== null && "text" in thing ? thing.text : thing;
+}
+
+/** `thing` with what one cannot see in its words written out. */
+export function marked(thing: Thing): Thing {
+  if (isList(thing)) {
+    return thing.map(marked);
+  }
+  if (typeof thing === "object" && thing !== null && "text" in thing) {
+    return { ...thing, text: markHidden(thing.text) };
+  }
+  return typeof thing === "string" ? markHidden(thing) : thing;
 }
 
 /** Describes `thing`. `between` stands between several of them. */
