@@ -1410,6 +1410,14 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             put: (value, was) => {
               put(stand, value, was);
             },
+            isIn: focused()?.id === id,
+            passed: () => {
+              // What is no value stays as it was typed.
+              if (typeof at(now, path) !== "string") {
+                typed.delete(stand);
+              }
+              redraw();
+            },
             typing: () => {
               if (wrong.get(stand)?.own === true) {
                 judge(spot);

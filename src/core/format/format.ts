@@ -47,6 +47,15 @@ const page = (locale: string | undefined): string | undefined => {
   return locale ?? (doc === undefined ? undefined : localeOf(doc.documentElement));
 };
 
+/** What `number` writes between the thousands and before a fraction, in the page's
+ *  language. @internal */
+export function separators(): { readonly group: string; readonly decimal: string } {
+  const parts = numbers(page(undefined)).formatToParts(-1_234_567.5);
+  const of = (type: "group" | "decimal"): string | undefined =>
+    parts.find((part) => part.type === type)?.value;
+  return { group: of("group") ?? ",", decimal: of("decimal") ?? "." };
+}
+
 /**
  * `n` in `locale` (default: the page's language, read at each call, else
  * the platform's) under `Intl.NumberFormat` `options`, never with a signed

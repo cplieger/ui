@@ -5,7 +5,15 @@
  */
 
 import { h, type Described, type Kid } from "../../core/draw/draw.js";
-import { isShown, leads, shown, textOf, unlinked, type Thing } from "../../core/shown/shown.js";
+import {
+  isShown,
+  leads,
+  marked,
+  shown,
+  textOf,
+  unlinked,
+  type Thing,
+} from "../../core/shown/shown.js";
 import { buttonsOf, type Act, type Busy } from "./acts.js";
 import type { RowField } from "./edits.js";
 import type { SortValue } from "./model.js";
@@ -105,7 +113,8 @@ const cutLine = (key: string, look: string | undefined, thing: Thing, between?: 
     shown(thing, between),
   );
 
-function titleOf<T>(item: T, title: Thing, options: RowOptions<T>, isCut = false): Kid {
+function titleOf<T>(item: T, named: Thing, options: RowOptions<T>, isCut = false): Kid {
+  const title = marked(named);
   const href = options.go?.(item);
   if (href !== undefined) {
     return h(

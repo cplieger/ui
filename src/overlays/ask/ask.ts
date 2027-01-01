@@ -7,6 +7,7 @@
  * @module
  */
 
+import { markHidden } from "../../core/format/hidden.js";
 import { h, uid } from "../../core/tree/tree.js";
 import { closeDialog } from "../dialog/dialog.js";
 
@@ -190,19 +191,19 @@ export function ask(
     body.append(opts.icon);
   }
   const text = h("div");
-  const heading = h("h2", {}, opts.title ?? message);
+  const heading = h("h2", {}, markHidden(opts.title ?? message));
   heading.id = titleId;
   text.append(heading);
   let wordsId = titleId;
   if (opts.title !== undefined) {
-    const words = h("p", {}, message);
+    const words = h("p", {}, markHidden(message));
     wordsId = `${id}-words`;
     words.id = wordsId;
     dialog.setAttribute("aria-describedby", wordsId);
     text.append(words);
   }
   if (opts.link !== undefined) {
-    const a = h("a", {}, opts.link.text);
+    const a = h("a", {}, markHidden(opts.link.text));
     a.href = opts.link.href;
     a.addEventListener("click", () => {
       closeDialog(dialog, "cancel");
@@ -214,7 +215,7 @@ export function ask(
   if (opts.details !== undefined && opts.details.length > 0) {
     const list = h("dl", { class: "cp-facts" });
     for (const d of opts.details) {
-      list.append(h("dt", {}, d.label), h("dd", {}, d.value));
+      list.append(h("dt", {}, markHidden(d.label)), h("dd", {}, markHidden(d.value)));
     }
     text.append(list);
   }
@@ -225,7 +226,7 @@ export function ask(
     field.value = input.initialValue ?? "";
     field.setAttribute("aria-labelledby", titleId);
     if (input.placeholder !== undefined) {
-      field.placeholder = input.placeholder;
+      field.placeholder = markHidden(input.placeholder);
     }
     if (input.maxLength !== undefined) {
       field.maxLength = input.maxLength;
@@ -242,9 +243,9 @@ export function ask(
       box.type = "checkbox";
       box.value = choice.value;
       const words = h("span", { class: "cp-cell-stack" });
-      words.append(h("span", {}, choice.label));
+      words.append(h("span", {}, markHidden(choice.label)));
       if (choice.note !== undefined) {
-        words.append(h("small", {}, choice.note));
+        words.append(h("small", {}, markHidden(choice.note)));
       }
       const row = h("label", { class: "cp-list-row" });
       row.append(box, words);
@@ -257,7 +258,7 @@ export function ask(
   const footer = h("footer");
   // Declining is a plain button, so Enter in the field submits the answer,
   // the form's only submit button.
-  const cancel = h("button", { class: "cp-button" }, opts.cancelLabel ?? "Cancel");
+  const cancel = h("button", { class: "cp-button" }, markHidden(opts.cancelLabel ?? "Cancel"));
   cancel.type = "button";
   cancel.addEventListener("click", () => {
     closeDialog(dialog, "cancel");
@@ -269,7 +270,8 @@ export function ask(
     confirm.dataset["tone"] = "danger";
   }
   const label = opts.confirmLabel ?? "OK";
-  const words = (count: number): string => (typeof label === "function" ? label(count) : label);
+  const words = (count: number): string =>
+    markHidden(typeof label === "function" ? label(count) : label);
   const chosen = (): AskChoice[] => boxes.filter((b) => b.box.checked).map((b) => b.choice);
   const relabel = (): void => {
     const picked = chosen();

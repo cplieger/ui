@@ -24,6 +24,24 @@ describe("numberIn", () => {
   ])("reads %j as %d", (text, n) => {
     expect(numberIn(text)).toBe(n);
   });
+
+  it.each<[string, string, string, number]>([
+    [".", ",", "1.500", 1500],
+    [".", ",", "1.234.567,25", 1_234_567.25],
+    [".", ",", "1,500", 1.5],
+    [".", ",", "1.5", 1.5],
+    [".", ",", "1.50.0", Number.NaN],
+    ["\u202F", ",", "1\u202F500,5", 1500.5],
+    ["\u202F", ",", "1 500", 1500],
+    ["\u00A0", ",", "12 34", Number.NaN],
+    ["\u2019", ".", "1'500", 1500],
+    [",", ".", "12,34,567", 1_234_567],
+  ])(
+    "reads with %j between thousands and %j before a fraction %j as %d",
+    (group, decimal, text, n) => {
+      expect(numberIn(text, { group, decimal })).toBe(n);
+    },
+  );
 });
 
 describe("readAmount", () => {
