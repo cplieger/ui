@@ -108,7 +108,7 @@ export interface KeysSection {
 }
 
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
-const LIFETIMES = [30, 90, 365, 0] as const;
+const LIFETIMES = [1, 7, 30, 90, 365, 0] as const;
 const LIFETIME = 90;
 const MINUTE = 60_000;
 const DAY_MS = 86_400_000;
@@ -564,7 +564,18 @@ export function drawKeys(
       info: about(w, w["keys.label"], w["keys.labelHelp"]),
       required: { label: w["form.requiredLabel"], help: w["form.requiredHelp"] },
     });
-    const may = rightsField(ctx.viewer, rights, [], "key", w);
+    const gone = new AbortController();
+    void d.closed.then(() => {
+      gone.abort();
+    });
+    const may = rightsField(
+      ctx.viewer,
+      rights,
+      holds(ctx.viewer, "view") ? ["view"] : [],
+      "key",
+      w,
+      { signal: gone.signal },
+    );
     const [lifetimeField, lifetime] = selectField(
       w["keys.expiresIn"],
       "expires_in_days",
@@ -694,7 +705,9 @@ export function drawKeys(
     const name = labelOf(k);
     const maker = list.find((p) => p.id === k.parent_key_id);
     const named = (some: readonly RightView[]): string[] => some.map((r) => r.name);
+    const gone = new AbortController();
     const may = rightsField(ctx.viewer, rights, named(k.rights.filter((r) => r.counts)), "key", w, {
+      signal: gone.signal,
       idle: named(k.rights.filter((r) => !r.counts)),
       ...(maker !== undefined && { within: named(maker.rights) }),
     });
@@ -710,6 +723,9 @@ export function drawKeys(
       done: false,
       opener,
       ...ctx.life,
+    });
+    void d.closed.then(() => {
+      gone.abort();
     });
     d.stack.append(may.root);
     d.form.addEventListener("submit", () => {
