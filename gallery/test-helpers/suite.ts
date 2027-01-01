@@ -1071,14 +1071,14 @@ async function installProbe(): Promise<void> {
 // page call it.
 declare const cpProbe: () => Probe;
 
-/** Registers one half of the gallery's checks in engine `name`, every second
+/** Registers one third of the gallery's checks in engine `name`, every third
  *  one, a file each: vitest runs a file's tests in series and files in
- *  parallel. A check opens what it needs, so it can stand in either half. */
-export function galleryTests(name: string, half: 1 | 2): void {
+ *  parallel. A check opens what it needs, so it can stand in any third. */
+export function galleryTests(name: string, third: 1 | 2 | 3): void {
   let count = 0;
   const isMine = (): boolean => {
     count += 1;
-    return count % 2 === half - 1;
+    return count % 3 === third - 1;
   };
   const it = Object.assign(
     (...args: Parameters<typeof every>) => {
