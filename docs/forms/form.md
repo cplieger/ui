@@ -87,7 +87,7 @@ const mail = section(host, {
 
 - It reads the section and shows it. When that fails, it says so and offers another try, and never shows defaults in its place.
 - It saves the section whole, under its tag. What no field shows is sent as it was read, in the rows of a list too. Where somebody else has saved meanwhile, the form lays the changes over theirs.
-- A field has the name that it has in the section's `value`, and a secret its own. A list whose rows hold a secret is no section and a `TypeError`: storewire gives such a list calls of its own. `texts` has a sentence for each code of the app's own rules, for a save as for a check.
+- A field has the name that it has in the section's `value`, and a secret its own. A list whose rows hold a secret is no section and a `TypeError`: storewire gives such a list calls of its own. `texts` has a sentence for each code of the app's own rules, for a save as for a check. A code at one field can have its own, such as `"host.pattern"`.
 - `calls.test`, where the app has such a call, gives the section a button "Test". It is sent what a save would send, tries it and saves nothing. The section says "It works.", or at a field what is wrong. With a text in `help`, the answer is that text in place of "It works.", and behind it what the other server said, from `said`. For another sentence, give `test` as a form takes it.
 - What is stored and not allowed any more is said at its field. What a backup or a file says of the section stands above the form, with a button that fills it in and saves nothing.
 - A page of several sections, with a search over them, is [settings](../layout/settings.md).

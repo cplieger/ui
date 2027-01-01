@@ -271,7 +271,7 @@ describe("the mail server", () => {
     await userEvent.fill(to(), " ada@example.org ");
     await press("Send");
     await until(() => {
-      expect(shown()).toContain("It works.");
+      expect(shown()).toContain("The server took the mail. Look whether it has arrived.");
     });
     expect(tested).toEqual([
       { value: { enabled: true, host: "mx.example" }, to: "ada@example.org" },
@@ -282,7 +282,7 @@ describe("the mail server", () => {
     await until(() => {
       expect(shown()).toContain("The server does not take it. “no such person”");
     });
-    expect(shown()).not.toContain("It works.");
+    expect(shown()).not.toContain("The server took the mail.");
   });
 
   test("tries nothing out with a password that is removed and still stored", async () => {
@@ -364,6 +364,56 @@ describe("the way into the app", () => {
 });
 
 describe("the search", () => {
+  test("leads to the right one of two forms with a field of the same name", async () => {
+    const form = (name: string) => ({
+      name,
+      of: "signin" as const,
+      label: `pages.signin.${name}`,
+      fields: [{ name: "enabled", label: label(name, "enabled"), kind: "yes" as const }],
+    });
+    const both: Plan = {
+      ...plan,
+      signin: [form("provider"), form("mail")],
+      calls: Object.fromEntries(
+        ["provider", "mail"].flatMap((name) =>
+          ["get", "save"].map((call) => [
+            `signin.${name}.${call}`,
+            { run: call, reads: call === "get", ...access },
+          ]),
+        ),
+      ),
+      words: {
+        "pages.signin.provider": "Login service",
+        "pages.signin.mail": "Mail server",
+        [label("provider", "enabled")]: "People can sign in through it",
+        [label("mail", "enabled")]: "The app sends mail",
+      },
+    };
+    stored["provider"] = { enabled: false };
+    stored["mail"] = { enabled: false };
+    history.replaceState(null, "", "/settings/general");
+    const own = {
+      settings: () => import("./own/settings.ts"),
+      signin: () => import("./own/signin.ts"),
+    };
+    const program = { plan: both, endpoints: endpointsOf(both), makers: {}, own, fetchFn };
+    start(host, program, life.signal);
+    const search = await vi.waitFor(() => {
+      const one = host.querySelector<HTMLInputElement>("main input[type=search]");
+      expect(one).not.toBeNull();
+      return one!;
+    });
+    await userEvent.fill(search, "sends mail");
+    await until(() => {
+      expect(host.querySelector(".cp-settings-nav a")?.textContent).toContain("The app sends mail");
+    });
+    await userEvent.click(host.querySelector(".cp-settings-nav a")!);
+    await until(() => {
+      const at = document.activeElement?.closest("form")?.textContent;
+      expect(at).toContain("The app sends mail");
+    });
+  });
+
   test("finds a form by its heading and a field by what explains it", async () => {
     const help = `help.signin.stay.save.trusted_days`;
     const explained: Plan = {

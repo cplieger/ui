@@ -268,6 +268,15 @@ export const allIn = ({ fields }: FormSection): readonly Field[] =>
 export const labelsIn = (one: FormSection): readonly string[] =>
   allIn(one).map(({ label }) => label);
 
+/** The fields of a form that stands beside others in one section, for the search:
+ *  each with the name of its form in front, such as `mail.enabled`. */
+export const foundIn = ({ name: form, fields }: FormSection): FormSection["fields"] => {
+  const named = (field: Field): Field => ({ ...field, name: `${form}.${field.name}` });
+  return fields.map((entry) =>
+    "group" in entry ? { ...entry, fields: entry.fields.map(named) } : named(entry),
+  );
+};
+
 /** The name of the field that an address names, or the search by its label. */
 export const fieldIn = (one: FormSection, item: string): string | undefined =>
   allIn(one).find(({ name, label }) => name === item || label === item)?.name;

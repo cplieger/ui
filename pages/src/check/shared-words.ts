@@ -245,14 +245,14 @@ const SETTINGS = {
   "fields.signin.provider.save.group_rights.rights": "Permissions",
   "fields.signin.provider.save.sync_rights": "Give the permissions anew at each sign-in",
   "help.signin.provider.save.sync_rights":
-    "Whoever leaves a group there loses its permissions here. What you change by hand holds until the next sign-in. An owner keeps all.",
+    "Whoever leaves a group there loses its permissions here. What you change by hand holds until the app hears of them again, at the latest at the next sign-in. An owner keeps all.",
   "fields.signin.provider.save.check_hourly": "Ask it whether people are still there",
   "help.signin.provider.save.check_hourly":
-    "Within an hour of use, whoever was taken out there is signed out here too. Without it, a sign-in through it ends after 7 days.",
+    "Whoever was taken out there is signed out here too, within an hour of use. For that, name a group under “Groups that get in”. Without a group, or without this, a sign-in through it can go on for 7 days.",
   "pages.signin.mail": "Mail server",
   "fields.signin.mail.save.enabled": "The app sends mail",
   "help.signin.mail.save.enabled":
-    "People get their invitation by mail then, confirm their address, and get back in by themselves when they forgot their password.",
+    "People get their invitation by mail then, confirm their address, and get back in by themselves when they forgot their password. The links in the mails need the app's address, which stands above. Without one, none goes out.",
   "fields.signin.mail.save.host": "Server",
   "help.signin.mail.save.host": "Such as smtp.example.org.",
   "fields.signin.mail.save.encryption": "Encryption",

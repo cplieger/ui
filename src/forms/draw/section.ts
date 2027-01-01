@@ -10,7 +10,7 @@ import type { ClientOpts, ClientResult } from "@cplieger/reactive/fetch";
 
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
 import type { Thing } from "../../core/shown/shown.js";
-import { answered, fieldText, inside, tested } from "./answered.js";
+import { answered, fieldText, inside, tested, textFor } from "./answered.js";
 import { fieldsOf, type Entry } from "./fields.js";
 import {
   form,
@@ -93,7 +93,8 @@ export interface SectionOptions<V> {
   readonly calls: SectionCalls<V>;
   /** By the names they have in the section's `value`, and a secret by its own. */
   readonly fields: readonly Entry[];
-  /** A sentence for each code of the app's own rules. */
+  /** A sentence for each code of the app's own rules, or for a code at one
+   *  field: `pattern`, `host.pattern`. */
   readonly texts?: Readonly<Record<string, string>>;
   /** As a form's: a button "Test", with what it answered. */
   readonly test?: NonNullable<FormOptions["test"]>;
@@ -168,7 +169,7 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
   let made: Form | undefined;
 
   const saidOf = ({ path, code, range }: Fault): string =>
-    texts[code] ??
+    textFor(texts, fieldOf(path), code) ??
     fieldText({ path, code, message: words.notAllowed, ...(range && { range }) }, words);
   /** The form's name of a path, without the member it stands in. */
   const fieldOf = (path: string): string => inside(path, MEMBERS) ?? path;

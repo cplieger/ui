@@ -265,6 +265,23 @@ describe("a section of the settings", () => {
     expect(test.mock.lastCall?.[0].values).toMatchObject({ host: "new.example.org", port: 25 });
   });
 
+  it("has a sentence for a code at one field before the one for all", async () => {
+    const answers = refusal("invalid_body", [
+      { path: "value.host", code: "pattern", message: "No." },
+      { path: "value.user", code: "pattern", message: "No." },
+      { path: "to", code: "pattern", message: "No." },
+    ]);
+    const texts = { pattern: "Not so.", "host.pattern": "A name.", "to.pattern": "An address." };
+    make({ test: () => Promise.resolve(answers) }, { texts });
+    await drawn();
+    button("Test")?.click();
+    await vi.waitFor(() => {
+      expect(box("host").textContent).toContain("A name.");
+    });
+    expect(box("user").textContent).toContain("Not so.");
+    expect(host.querySelector('[role="alert"], .cp-notice')?.textContent).toContain("An address.");
+  });
+
   it.each([
     [{ outcome: "failed", help: "Look at the port." }, "Look at the port."],
     [{ help: "Look at the port.", said: "550 no" }, "Look at the port. “550 no”"],
