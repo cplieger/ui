@@ -1077,6 +1077,26 @@ describe("a check while one types", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("says at a list in a row which of its entries is wrong", async () => {
+    const { check, asked } = checked();
+    const may: Entry = { name: "may", label: "May", kind: "tokens" };
+    make({
+      fields: [
+        { name: "groups", label: "Groups", kind: "rows", fields: [may], one: "Group", add: "Add" },
+        { name: "name", label: "Name", kind: "text" },
+      ],
+      check,
+    }).show({ data: { groups: [{ may: ["read", "sweep"] }], name: "" } });
+    type("name", "x");
+    await wait(400);
+    asked.at(-1)?.answer({ fields: { "groups[0].may[1]": { text: "Not there." } } });
+    await wait(0);
+    button("Save").click();
+    await wait(0);
+    const at = host.querySelector('[data-field$="may"]')?.textContent;
+    expect(at).toContain("sweep: Not there.");
+  });
+
   it("says of an entry of a list at its field which one is wrong", async () => {
     const { check, asked } = checked();
     make({ check }).show({ data: DATA });

@@ -59,6 +59,8 @@ interface FieldEnv {
   readonly atOnce: boolean;
   /** What is chosen and no choice any more. */
   readonly lost: readonly Choice[];
+  /** The choices are there, and not on their way or unread. */
+  readonly isRead: boolean;
   /** Takes a control that changes its own markup. Gives what ends it. */
   readonly own: (control: OwnControl) => () => void;
   /** For the control: whether it is wrong or closed, and what describes it. */
@@ -200,8 +202,8 @@ const lostLine = ({ id, lost, words }: FieldEnv): Kid =>
 const describedLost = ({ id, lost, props }: FieldEnv): string | undefined =>
   described(props, lost.length > 0 ? `${id}-lost` : undefined);
 
-const noneThere = (choices: readonly Choice[], { lost, words }: FieldEnv): Kid =>
-  choices.length + lost.length === 0 && h("span", { class: "cp-help" }, words.noneThere);
+const noneThere = (choices: readonly Choice[], { lost, isRead, words }: FieldEnv): Kid =>
+  isRead && choices.length + lost.length === 0 && h("span", { class: "cp-help" }, words.noneThere);
 
 const filesIn = (value: Value): readonly File[] => [value].flat().filter(isFile);
 /** Takes the files that are dropped on `zone` or chosen in it. Those of a

@@ -613,8 +613,14 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     said: Said,
     values: Values,
   ): Said => {
-    const [, name, place] = /^([^[]+)\[(\d+)\]$/u.exec(said.field ?? "") ?? [];
-    const field = fieldsOf(entries).find((one) => one.name === name);
+    const [, name, place] = /^(.+)\[(\d+)\]$/u.exec(said.field ?? "") ?? [];
+    // In a row of a list, it is the field of that row.
+    let field: Field | undefined;
+    for (const step of name?.split(/\[\d+\]\.?/u) ?? []) {
+      const near =
+        field === undefined ? fieldsOf(entries) : field.kind === "rows" ? field.fields : [];
+      field = near.find((one) => one.name === step);
+    }
     const entry = name === undefined ? undefined : listOf(at(values, name))[Number(place)];
     return field === undefined || field.kind === "rows" || typeof entry !== "string"
       ? said
@@ -1449,6 +1455,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             closed: findings.fields?.[stand]?.closed ?? OPEN,
             atOnce: options.each === true && spot.base === "",
             lost: state === undefined ? lostOf(field, at(now, path)) : [],
+            isRead: state === undefined,
             words,
           });
     isLocked = wasLocked;
@@ -2102,13 +2109,22 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       if (!isDrawn(spot)) {
         toStep(track.placeOf(spot.entry));
       }
-      focusField(spot);
-      host
-        .querySelector(`[data-field="${CSS.escape(spot.stand)}"]`)
-        ?.animate([{ backgroundColor: "var(--cp-selected)" }, { backgroundColor: "transparent" }], {
+      const box = host.querySelector(`[data-field="${CSS.escape(spot.stand)}"]`);
+      if (controlOf(spot) === null) {
+        // Its choices are on their way: it gets the focus with them.
+        host.querySelector("form")?.focus({ preventScroll: true });
+        box?.scrollIntoView({ block: "nearest" });
+        waits = spot.stand;
+      } else {
+        focusField(spot);
+      }
+      box?.animate(
+        [{ backgroundColor: "var(--cp-selected)" }, { backgroundColor: "transparent" }],
+        {
           duration: 2000,
           easing: "ease-in",
-        });
+        },
+      );
       return true;
     },
     leave: () => leaving.leave(),

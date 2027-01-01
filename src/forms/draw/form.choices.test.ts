@@ -100,6 +100,26 @@ describe("choices that are read", () => {
     { name: "owner", label: "Owner", kind: "choice", choices: { read, by: ["server"] } },
   ];
 
+  it("say nothing of none while they are on their way", async () => {
+    const { read, answer } = source();
+    const field: Entry = { name: "may", label: "May", kind: "choices", choices: { read } };
+    make([field]).show({ data: { may: [] } });
+    expect(box("may").textContent).toContain("Reading the choices");
+    expect(box("may").textContent).not.toContain("nothing to choose");
+    await answer(0, []);
+    expect(box("may").textContent).toContain("nothing to choose");
+  });
+
+  it("get the focus when they come, where somebody was led to their field before", async () => {
+    const { read, answer } = source();
+    const field: Entry = { name: "may", label: "May", kind: "choices", choices: { read } };
+    const made = make([{ name: "name", label: "Name", kind: "text" }, field]);
+    made.show({ data: { may: ["v1"] } });
+    expect(made.point("may")).toBe(true);
+    await answer(0, many(3));
+    expect(box("may").contains(document.activeElement)).toBe(true);
+  });
+
   it("are asked for once, with the values they hang on", async () => {
     const { asked, read, answer } = source();
     make(fields(read)).show({ data: { server: "a", owner: "v1" }, secrets: { token: "usable" } });

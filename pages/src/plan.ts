@@ -145,6 +145,10 @@ export interface Asked {
 interface Placed {
   readonly when?: When;
 }
+/** The `call` of choices that are the app's permissions: access's own client reads
+ *  them, and the app's has no such function. */
+export const PERMISSIONS = "auth.rights";
+
 /** What a person can choose from: a fixed list, with the keys of its words, or
  *  what another call answers, by the pointers into each of its items. */
 interface Chosen {

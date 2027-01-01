@@ -10,6 +10,7 @@ import { argsOf, at, isMissing, plain, type Here } from "./values.ts";
 export interface Choice {
   readonly value: string;
   readonly text: string;
+  readonly help?: string;
 }
 export type ReadChoices = (
   read: NonNullable<Asked["read"]>,
