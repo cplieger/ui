@@ -75,7 +75,7 @@ toast({ kind: "success", title: "Source added" });
 | `@cplieger/ui/fonts/*` | its two fonts, on npm only |
 | `@cplieger/ui/frame` | the types of the chart data frames a Go service sends with `github.com/cplieger/go/chartdata/v2`, `applyEvent`, which applies its events to a drawn frame, and `readCount`, `readRead` and `describeRead`, which check and word a read beside a figure |
 | `@cplieger/ui/icons` | Lucide's lines in the package's own stroke, a few drawings of its own, and the factory that paints them |
-| `@cplieger/ui/testing` | checks for an app's tests that its screens and stylesheet use the design language only, and browser helpers for a live screen in several tabs: see [testing](docs/testing/testing.md) |
+| `@cplieger/ui/testing` | checks for an app's tests that its screens and stylesheet use the design language only: see [testing](docs/testing/testing.md) |
 | `@cplieger/ui/templates/*` | whole screens in plain HTML on the stylesheet, each region named, on npm only: see [Page templates](templates/README.md) |
 | `@cplieger/ui/<module>` | one component's script |
 
@@ -95,7 +95,7 @@ Each module is one subpath, grouped here by what it is for:
 - Screens: [setup](docs/screens/setup.md), [account](docs/screens/account.md), [tools](docs/screens/tools.md), [backups](docs/screens/backups.md) and [needs](docs/screens/needs.md).
 - Behaviour every page shares: [press](docs/core/press.md), [radio-focus](docs/core/radio-focus.md), [roving-focus](docs/core/roving-focus.md), [roll](docs/core/roll.md), [pill](docs/core/pill.md), [sparkle](docs/core/sparkle.md), [theme](docs/core/theme.md) and [view-transition](docs/core/view-transition.md).
 - Service worker: [worker](docs/core/worker.md), the click on a toast's browser notification.
-- Tests: [testing](docs/testing/testing.md), the checks that an app draws with the design language only and the tabs of a live screen, and [eslint](docs/eslint/eslint.md), the same check over its sources.
+- Tests: [testing](docs/testing/testing.md), the checks that an app draws with the design language only, and [eslint](docs/eslint/eslint.md), the same check over its sources.
 - [look](docs/foundations/look.md): the names an app with a look of its own gives a part of its page that look with.
 - [icons](docs/foundations/icons.md): `createIcons`, `iconNames` and `ownIconNames`, and the glyphs the stylesheet paints [with no script](docs/foundations/icons.md#with-no-script).
 

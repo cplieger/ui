@@ -7,12 +7,13 @@ Each change gives its old and new spelling, why it changed, and what to search f
 ## The test helpers for a page in several tabs are gone
 
 - **Before and now.** `@cplieger/ui/testing` had `openTabs`, `settle`, `heldRead`, `missFrame`, `expectRowsEqualFreshRead` and `recordFeed`. Now it has the checks of the design language alone.
-- **Why.** They were made for the feed of `@cplieger/sse/feed`, which is gone. `@cplieger/httpwire/lists` took its place and has its own tests in several tabs.
-- **Search for.** The six names, in tests.
+- **Why.** They were made for the feed of `@cplieger/sse/feed`, which is gone. `@cplieger/httpwire/lists` took its place and tests its shared worker itself.
+- **Search for.** The six names, and every import from `@cplieger/ui/testing` in tests and their helpers. The types of the six are gone too, such as `Tab`, `OpenTabs` and `FeedFrame`.
 - **Write instead.** Nothing.
 - **Left alone.** TypeScript names the missing export.
 - **Apps affected.** None that we know.
 - **Check.** None.
+- **Page templates.** None.
 
 ## A new API key can view at first, and one press gives it everything
 
