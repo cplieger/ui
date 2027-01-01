@@ -226,7 +226,7 @@ export function ask(
     field.value = input.initialValue ?? "";
     field.setAttribute("aria-labelledby", titleId);
     if (input.placeholder !== undefined) {
-      field.placeholder = input.placeholder;
+      field.placeholder = markHidden(input.placeholder);
     }
     if (input.maxLength !== undefined) {
       field.maxLength = input.maxLength;
@@ -258,7 +258,7 @@ export function ask(
   const footer = h("footer");
   // Declining is a plain button, so Enter in the field submits the answer,
   // the form's only submit button.
-  const cancel = h("button", { class: "cp-button" }, opts.cancelLabel ?? "Cancel");
+  const cancel = h("button", { class: "cp-button" }, markHidden(opts.cancelLabel ?? "Cancel"));
   cancel.type = "button";
   cancel.addEventListener("click", () => {
     closeDialog(dialog, "cancel");
@@ -270,7 +270,8 @@ export function ask(
     confirm.dataset["tone"] = "danger";
   }
   const label = opts.confirmLabel ?? "OK";
-  const words = (count: number): string => (typeof label === "function" ? label(count) : label);
+  const words = (count: number): string =>
+    markHidden(typeof label === "function" ? label(count) : label);
   const chosen = (): AskChoice[] => boxes.filter((b) => b.box.checked).map((b) => b.choice);
   const relabel = (): void => {
     const picked = chosen();

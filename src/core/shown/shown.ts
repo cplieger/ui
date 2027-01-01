@@ -140,10 +140,16 @@ export function marked(thing: Thing): Thing {
   if (isList(thing)) {
     return thing.map(marked);
   }
-  if (typeof thing === "object" && thing !== null && "text" in thing) {
-    return { ...thing, text: markHidden(thing.text) };
+  if (typeof thing !== "object" || thing === null) {
+    return typeof thing === "string" ? markHidden(thing) : thing;
   }
-  return typeof thing === "string" ? markHidden(thing) : thing;
+  return "text" in thing
+    ? { ...thing, text: markHidden(thing.text) }
+    : "code" in thing
+      ? { code: markHidden(thing.code) }
+      : "state" in thing
+        ? { ...thing, state: markHidden(thing.state) }
+        : thing;
 }
 
 /** Describes `thing`. `between` stands between several of them. */

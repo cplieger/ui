@@ -111,16 +111,23 @@ const columns: ListOptions<Film>["columns"] = [
 ];
 
 describe("a row", () => {
-  it("writes out what nobody can see in a title, in a row and in a table", () => {
+  it("writes out what nobody can see in a title, and in the name of its buttons", () => {
     const items = films("Snowed In\u202Egpj");
-    for (const shape of [
-      { row: { title: (f: Film) => f.title } },
-      { columns: [{ head: "Title", kind: "title", value: (f: Film) => f.title }] },
-    ] as const) {
-      make(shape).show({ items });
-      expect(host.textContent).toContain("Snowed In<U+202E>gpj");
+    const unfold = { open: () => undefined };
+    const seen = (shape: Partial<ListOptions<Film>>): readonly unknown[] => {
+      make({ ...shape, unfold }).show({ items });
+      const title = [...host.querySelectorAll("*")].find(
+        (one) => one.children.length === 0 && one.textContent.startsWith("Snowed In"),
+      );
+      const button = host.querySelector("button[aria-expanded]")?.getAttribute("aria-label");
       host.replaceChildren();
-    }
+      return [title?.textContent, button?.includes("Snowed In<U+202E>gpj")];
+    };
+    const title = (f: Film): string => f.title;
+    const all = ["Snowed In<U+202E>gpj", true];
+    expect(seen({ row: { title } })).toEqual(all);
+    expect(seen({ row: { title: (f) => ({ code: f.title }) } })).toEqual(all);
+    expect(seen({ columns: [{ head: "Title", kind: "title", value: title }] })).toEqual(all);
   });
 
   it("shows its parts where they belong, and nothing for what is missing", () => {

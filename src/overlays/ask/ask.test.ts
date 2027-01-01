@@ -124,11 +124,13 @@ describe("ask", () => {
     const answer = ask("It came from \u202Emoc.lapyap", {
       title: "Open invoice\u202Egpj.exe?",
       details: [{ label: "Sender", value: "pay\u200Bpal" }],
+      confirmLabel: "Open gpj\u2067exe",
     });
     const d = document.querySelector("dialog");
     expect(d?.querySelector("h2")?.textContent).toBe("Open invoice<U+202E>gpj.exe?");
     expect(d?.querySelector("p")?.textContent).toBe("It came from <U+202E>moc.lapyap");
     expect(d?.querySelector("dd")?.textContent).toBe("pay<U+200B>pal");
+    expect(d?.querySelector("button[value=confirm]")?.textContent).toBe("Open gpj<U+2067>exe");
     d?.querySelector<HTMLButtonElement>("button[type=button]")?.click();
     expect(await answer).toBe(false);
   });

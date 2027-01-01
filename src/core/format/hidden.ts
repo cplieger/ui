@@ -9,20 +9,29 @@
  *  and the blank Braille cell. */
 const HIDDEN =
   "[\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}\\u2800]";
-/** A sign beyond those of a keyboard, which an emoji is built of. */
-const DRAWN = "[\\p{S}--\\p{ASCII}]";
+/** A picture, which an emoji is built of. */
+const DRAWN = "[\\p{ExtPict}--\\p{ASCII}]";
 /** Letters that no joiner belongs between. The other scripts need them, as
  *  Persian and Hindi do. */
 const PLAIN =
   "[[\\p{L}\\p{M}]--[\\p{sc=Latin}\\p{sc=Greek}\\p{sc=Cyrillic}\\p{sc=Han}\\p{sc=Inherited}]]";
-/** The marks that say which way a number or a bracket belongs in a right-to-left
- *  text. They turn no letter. */
-const MARKS = "[\\u200E\\u200F\\u061C]";
 
-const OUT = new RegExp(
-  `[\\n\\t]|${MARKS}|(?<=${DRAWN})\\uFE0F|(?<=${DRAWN}\\uFE0F?\\p{EMod}?)\\u200D(?=${DRAWN})|(?<=${PLAIN})[\\u200C\\u200D]|(${HIDDEN})`,
-  "gv",
-);
+/** What belongs to a letter, a number or a picture beside it, or to a text that
+ *  runs from the right, and turns no letter of it. */
+const WRITTEN = [
+  "[\\n\\t]",
+  "[\\u200E\\u200F\\u061C]",
+  `(?<=${DRAWN})\\uFE0F`,
+  "(?<=[0-9#*])\\uFE0F(?=\\u20E3)",
+  `(?<=${DRAWN}\\uFE0F?\\p{EMod}?)\\u200D(?=${DRAWN})`,
+  // The flag of a part of a country, such as Wales.
+  "(?<=\\u{1F3F4}[\\u{E0030}-\\u{E007A}]*)[\\u{E0030}-\\u{E007F}]",
+  `(?<=${PLAIN})[\\u200C\\u200D]`,
+  // Another form of one letter, as in a Japanese name.
+  "(?<=\\p{sc=Han})[\\uFE00-\\uFE02\\u{E0100}-\\u{E01EF}]",
+  "(?<=\\p{sc=Mong})[\\u180B-\\u180F]",
+].join("|");
+const OUT = new RegExp(`${WRITTEN}|(${HIDDEN})`, "gv");
 
 /** `text` with each sign that one cannot see as its number, `<U+202E>`. A line
  *  break, a tab and what a script or an emoji is written with stay. */
