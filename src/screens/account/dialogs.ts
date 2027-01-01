@@ -63,6 +63,8 @@ export interface FormDialog {
   close(): Promise<void>;
   /** Settles once the dialog has closed, by any way. */
   readonly closed: Promise<void>;
+  /** Aborts as the dialog closes, for what its fields listen to. */
+  readonly signal: AbortSignal;
 }
 
 export function formDialog(spec: FormDialogSpec): FormDialog {
@@ -111,12 +113,13 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
     }
   });
   const { promise: closed, resolve: hasClosed } = Promise.withResolvers<undefined>();
+  const shut = new AbortController();
   // An abort listener added to an aborted signal never runs, so a dialog
   // opened then would stay open with nothing left to close it.
   if (signal?.aborted === true) {
+    shut.abort();
     hasClosed(undefined);
   } else {
-    const shut = new AbortController();
     forgetting(dialog, shut.signal);
     dialog.addEventListener(
       "close",
@@ -135,7 +138,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
       () => {
         closeDialog(dialog, "cancel");
       },
-      { once: true },
+      { once: true, signal: shut.signal },
     );
     document.body.append(dialog);
     dialog.showModal();
@@ -184,5 +187,6 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
       return closed;
     },
     closed,
+    signal: shut.signal,
   };
 }

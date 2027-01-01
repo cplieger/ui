@@ -78,7 +78,7 @@ const moreOf = (row: HTMLTableRowElement): HTMLButtonElement =>
 /** Longer than a redraw waits to look again whether the table is left alone. */
 const waited = (): Promise<void> => new Promise((done) => setTimeout(done, 300));
 
-/** Opens Create API key…, ticks `right` in it and answers its dialog. */
+/** Opens Create API key… and answers its dialog. */
 async function openCreate(region: HTMLElement): Promise<HTMLDialogElement> {
   await vi.waitFor(() => {
     expect(region.querySelector("[data-cp-action='key-create']")).not.toBeNull();
@@ -91,6 +91,9 @@ async function openCreate(region: HTMLElement): Promise<HTMLDialogElement> {
 const rightBoxes = (d: HTMLElement): HTMLInputElement[] => [
   ...d.querySelectorAll<HTMLInputElement>(".cp-choices input[name]"),
 ];
+
+const allBox = (d: HTMLElement): HTMLInputElement =>
+  d.querySelector<HTMLInputElement>(".cp-choices input:not([name])") as HTMLInputElement;
 
 describe("mountSecurity: API keys", () => {
   it("takes what needs the permission away once it is gone, and keeps the keys and why", async () => {
@@ -568,13 +571,13 @@ describe("mountSecurity: Create API key", () => {
         .map((b) => b.value),
     ).toEqual(["view"]);
     const end = d.querySelector("select") as HTMLSelectElement;
-    expect([...end.options].map((o) => o.text)).toEqual([
-      "In 1 day",
-      "In 7 days",
-      "In 30 days",
-      "In 90 days",
-      "In 365 days",
-      "Never",
+    expect([...end.options].map((o) => [o.value, o.text])).toEqual([
+      ["1", "In 1 day"],
+      ["7", "In 7 days"],
+      ["30", "In 30 days"],
+      ["90", "In 90 days"],
+      ["365", "In 365 days"],
+      ["0", "Never"],
     ]);
     expect(end.selectedOptions[0]?.text).toBe("In 90 days");
   });
@@ -589,6 +592,23 @@ describe("mountSecurity: Create API key", () => {
     expect(rightBoxes(d).filter((b) => b.checked)).toEqual([]);
   });
 
+  it("offers what its person may give by the newest reading of the account", async () => {
+    const less = { ...MIKA, rights: counting("delete", "api_keys") };
+    const fake = new Fake().answer("me", ok(meWith())).always("me", ok(meWith({}, { user: less })));
+    const { region, screen } = mount(fake, { parts: [...KEY_PARTS] });
+    await openCreate(region).then((d) => userEvent.click(button(d, "Cancel")));
+    await screen.refresh();
+    const d = await openCreate(region);
+    expect(
+      rightBoxes(d)
+        .filter((b) => !b.disabled)
+        .map((b) => [b.value, b.checked]),
+    ).toEqual([
+      ["delete", false],
+      ["api_keys", false],
+    ]);
+  });
+
   it('gives all its person may give with one press of "All of these"', async () => {
     const fake = new Fake().always(
       "me",
@@ -596,9 +616,7 @@ describe("mountSecurity: Create API key", () => {
     );
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     const d = await openCreate(region);
-    const all = d.querySelector<HTMLInputElement>(
-      ".cp-choices input:not([name])",
-    ) as HTMLInputElement;
+    const all = allBox(d);
     expect(all.closest("label")?.textContent).toBe("All of these");
     expect([all.checked, all.indeterminate]).toEqual([false, true]);
     await userEvent.click(all);
@@ -623,6 +641,31 @@ describe("mountSecurity: Create API key", () => {
     await tick(d, "All of these");
     expect(first.hasAttribute("aria-invalid")).toBe(false);
   });
+
+  it.each(["Create API key…", "Permissions…"])(
+    "lets go of its boxes once %s closes",
+    async (way) => {
+      const fake = new Fake().always("keys", ok([CI]));
+      const { region } = mount(fake, { parts: [...KEY_PARTS, "key-rights"] });
+      const row = await keyRow(region, "ci");
+      if (way === "Permissions…") {
+        await press(row, way);
+      }
+      const d = await (way === "Permissions…" ? dialogOf("Permissions of ci") : openCreate(region));
+      const all = allBox(d);
+      const last = rightBoxes(d).at(-1) as HTMLInputElement;
+      expect(last.checked).toBe(false);
+      await userEvent.click(button(d, "Cancel"));
+      await vi.waitFor(() => {
+        expect(d.isConnected).toBe(false);
+      });
+      document.body.append(all, last);
+      await userEvent.click(all);
+      expect([all.checked, last.checked]).toEqual([true, false]);
+      all.remove();
+      last.remove();
+    },
+  );
 
   it('has no "All of these" over one permission alone', async () => {
     const fake = new Fake().always(

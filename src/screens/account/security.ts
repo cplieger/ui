@@ -212,7 +212,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
       x.state = got.state;
       drawSession(got.me);
       profileRead?.(got.me);
-      keysView?.allow(may(got.me, "api_keys"));
+      keysView?.sees(got.me);
     },
     draw: (got) => {
       if (ctx !== undefined && anyMethod) {
