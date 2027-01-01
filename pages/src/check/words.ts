@@ -123,7 +123,7 @@ export function readWords(file: unknown, say: Say): Words {
       }),
     reasonsOf: (key) =>
       [...new Set([...own.keys(), ...(own.has(key) ? [] : SHARED_WORDS.keys())])].filter(
-        (one) => one.startsWith(`${key}.`) && !one.slice(key.length + 1).includes("."),
+        (one) => one.startsWith(`${key}.`) && /^[^.]+$/u.test(one.slice(key.length + 1)),
       ),
     used: () => Object.fromEntries([...used].sort(([a], [b]) => (a < b ? -1 : 1))),
     sayLeftOver: (sayHere) => {

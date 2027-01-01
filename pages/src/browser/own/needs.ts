@@ -34,12 +34,11 @@ export function waitsOf({ plan, app, send, on, mayMute, signal }: WaitsOptions):
   const needs = whatWaits({ send, ...(on !== undefined && { on }), signal });
   /** The word of each code. A condition can wait as well, and has its own. */
   const keys = new Map(
-    Object.keys(app.words).flatMap((key) => {
-      const [part, code, ...reason] = key.split(".");
-      return (part === "conditions" || part === "needs") && code !== undefined && !reason.length
-        ? [[code, key] as const]
-        : [];
-    }),
+    ["conditions.", "needs."].flatMap((part) =>
+      Object.keys(app.words).flatMap((key) =>
+        key.startsWith(part) ? [[key.slice(part.length), key] as const] : [],
+      ),
+    ),
   );
   const entries = Object.fromEntries(
     [...keys].map(([code, key]) => [
