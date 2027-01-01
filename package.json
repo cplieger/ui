@@ -127,7 +127,7 @@
   "devDependencies": {
     "@cplieger/access": "1.0.0-dev.107",
     "@cplieger/httpwire": "1.0.0-dev.121",
-    "@cplieger/reactive": "3.0.0-dev.21",
+    "@cplieger/reactive": "3.0.0-dev.22",
     "@cplieger/sse": "3.0.0-dev.38",
     "@eslint/js": "10.0.1",
     "@fontsource-variable/atkinson-hyperlegible-mono": "6.0.0",
