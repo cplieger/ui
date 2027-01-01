@@ -119,7 +119,7 @@ const setLine = (cue: VTTCue, [snap, line, align]: Line): void => {
 };
 
 /** A horizontal cue the browser places, as against one the app gave a line. */
-const autoPlaced = (cue: TextTrackCue): cue is VTTCue =>
+const autoPlaced = (cue: TextTrackCue): boolean =>
   isVTTCue(cue) && cue.line === "auto" && cue.vertical === "";
 
 /** `root` is a `.cp-video` holding the `<video>`, which carries `controls`

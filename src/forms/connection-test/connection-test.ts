@@ -77,7 +77,7 @@ export function enhanceConnectionTest(
 ): ConnectionTest {
   const { run, fields = {}, onChange } = options;
   const signal = record.replace(button, options.signal);
-  const root = options.root ?? button.form ?? null;
+  const root = options.root ?? button.form;
   const busyMessage = options.busyMessage ?? "Testing…";
   const words = (err: unknown): string =>
     options.errorMessage?.(err) ??
