@@ -79,6 +79,7 @@ let stored: Record<string, Record<string, unknown>>;
 let count = 0;
 /** What was asked to be tried out, and what comes of it. */
 let tested: unknown[];
+let secrets: Readonly<Record<string, string>>;
 let outcome: object;
 const fetchFn: typeof fetch = async (input, init) => {
   const request = new Request(input, init);
@@ -98,7 +99,7 @@ const fetchFn: typeof fetch = async (input, init) => {
   if (request.method === "PUT") {
     stored[name] = ((await request.json()) as { value: Record<string, unknown> }).value;
   }
-  return new Response(JSON.stringify({ value: stored[name], tag: "1", secrets: {} }), {
+  return new Response(JSON.stringify({ value: stored[name], tag: "1", secrets }), {
     headers: { "Content-Type": "application/json", "Wire-Version": "1.0" },
   });
 };
@@ -113,6 +114,7 @@ beforeEach(() => {
   stored = { address: { address: HOME, aliases: [] }, stay: { trusted_days: 7 } };
   count = 0;
   tested = [];
+  secrets = {};
   outcome = { help: "" };
 });
 afterEach(() => {
@@ -198,6 +200,7 @@ describe("the mail server", () => {
         fields: [
           { name: "enabled", label: label("mail", "enabled"), kind: "yes", empty: false },
           { name: "host", label: label("mail", "host"), kind: "text", empty: "" },
+          { name: "password", label: label("mail", "password"), kind: "secret" },
         ],
       },
     ],
@@ -216,6 +219,7 @@ describe("the mail server", () => {
       "pages.signin.mail": "Mail server",
       [label("mail", "enabled")]: "The app sends mail",
       [label("mail", "host")]: "Server",
+      [label("mail", "password")]: "Password",
     },
   };
   const dialog = (): HTMLDialogElement | null => document.querySelector("dialog[open]");
@@ -279,6 +283,21 @@ describe("the mail server", () => {
       expect(shown()).toContain("The server does not take it. “no such person”");
     });
     expect(shown()).not.toContain("It works.");
+  });
+
+  test("tries nothing out with a password that is removed and still stored", async () => {
+    secrets = { password: "usable" };
+    await open("mika");
+    button("Remove")?.click();
+    await until(() => {
+      expect(shown()).toContain("Removed when you save");
+    });
+    button("Test")?.click();
+    await until(() => {
+      expect(shown()).toContain("Save first.");
+    });
+    expect(dialog()).toBeNull();
+    expect(tested).toEqual([]);
   });
 
   test("sends nothing where the person calls it off, and has no test while it is off", async () => {

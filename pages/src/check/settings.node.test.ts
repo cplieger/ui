@@ -292,6 +292,7 @@ describe("the app's own settings", () => {
       "check_hourly",
       "brand_new",
     ]);
+    expect(plan?.signin?.[0]?.fields.at(-1)?.when).toBeDefined();
   });
 
   it.each(["signin", "settings"] as const)(

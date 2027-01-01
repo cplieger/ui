@@ -275,11 +275,16 @@ describe("a section of the settings", () => {
     make({ test: () => Promise.resolve(ok<unknown>(answer)) });
     await drawn();
     button("Test")?.click();
+    const beside = (): Element => host.querySelector("[data-part=test]")!;
     await vi.waitFor(() => {
-      expect(host.textContent).toContain(says);
+      expect(beside().textContent).toMatch(/^Test ?\S/u);
     });
-    expect(host.textContent.includes("It works.")).toBe(says === "It works.");
-    expect(host.querySelector('[role="alert"], .cp-notice') !== null).toBe(says !== "It works.");
+    expect(beside().textContent.slice(4).trim()).toBe(says);
+    await vi.waitFor(() => {
+      expect(host.querySelector(".cp-notice")).toBeNull();
+    });
+    const sign = beside().querySelector('[data-cp-icon="triangle-alert"]');
+    expect(sign !== null).toBe(says !== "It works.");
   });
 
   it("says nothing of a test that was called off, and something of one that may have run", async () => {

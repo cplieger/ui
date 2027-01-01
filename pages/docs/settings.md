@@ -31,7 +31,7 @@ A section needs no page. When your API has the calls of [storewire's `settingsap
 - A section that the person may not read is not there. The server names the others in `settings.sections`.
 - A person who may read a section but not save it sees it closed, with a sentence that says so.
 - The section `backups` stands under [Data](#data), with the backups themselves, and `reach`, in an app without accounts, under [Security](#the-sign-in).
-- A section has a button "Test" where your API has `settings.<name>.test`: a call that takes the same body as the save and saves nothing. It tries what stands in the form, with the stored secret where none is typed. What it refuses stands at its field, by the path the save would give it, such as `value.address`. An answer that holds a text `help` has not worked, and the page says that text, with what stands in `said` behind it. A test that takes `to` as well, for a mail, asks the person for the address first.
+- A section has a button "Test" where your API has `settings.<name>.test`: a call that takes the same body as the save and saves nothing. It tries what stands in the form, with the stored secret where none is typed. What it refuses stands at its field, by the path the save would give it, such as `value.address`. The page says "It works." beside the button. Where the answer holds a text `help`, it says that in its place, with what stands in `said` behind it. A test that takes `to` as well, for a mail, asks the person for the address first.
 - A way to a section is `{ "page": "settings", "with": { "section": { "is": "mail" }, "item": { "is": "port" } } }`. `item` is a field in it, and can be left out.
 
 ## How a field is drawn

@@ -9,6 +9,7 @@ import type { EnvelopeRange } from "@cplieger/httpwire";
 import type { ClientOpts, ClientResult } from "@cplieger/reactive/fetch";
 
 import { draw, h, release, type Kid } from "../../core/draw/draw.js";
+import type { Thing } from "../../core/shown/shown.js";
 import { answered, fieldText, inside, tested } from "./answered.js";
 import { fieldsOf, type Entry } from "./fields.js";
 import {
@@ -78,8 +79,8 @@ export interface SectionCalls<V> {
   ): Promise<ClientResult<SectionFindings, string>>;
   /** Tries out what stands in the form, such as whether a server answers, with
    *  the secrets that are stored where none is typed. It gets a button "Test". Where
-   *  its answer has a text `help`, it has not worked, and that says what helps;
-   *  `said` has the other server's own words. */
+   *  its answer has a text `help`, that stands beside the button in place of "It
+   *  works.", and behind it `said`, the other server's own words. */
   test?(
     args: { readonly body: SectionBody<V> },
     opts?: ClientOpts,
@@ -134,7 +135,7 @@ export interface Section {
 
 const MEMBERS = ["value", "secrets"];
 
-/** What a test that was answered says is wrong, or nothing. */
+/** What a test that was answered says has to be done, or nothing. */
 const wrongIn = (answer: unknown): string => {
   const { help = "", said = "" } = Object(answer) as { help?: unknown; said?: unknown };
   return typeof help !== "string" || help === ""
@@ -238,12 +239,17 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
         if (!result.ok && result.failure === "cancelled" && !result.mayHaveRun) {
           return undefined;
         }
-        const found = await tested(Promise.resolve(result), { at: MEMBERS, texts, words });
-        if ("refused" in found) {
-          return found;
-        }
-        const wrong = wrongIn(found.answer);
-        return wrong === "" ? { answer: words.works } : { refused: [{ text: wrong }] };
+        return tested(Promise.resolve(result), {
+          at: MEMBERS,
+          texts,
+          words,
+          answer: (data): Thing => {
+            const wrong = wrongIn(data);
+            return wrong === ""
+              ? words.works
+              : [{ icon: "triangle-alert", tone: "warning" }, wrong];
+          },
+        });
       }));
   const reload = async (): Promise<void> => {
     turn += 1;

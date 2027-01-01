@@ -100,7 +100,8 @@ function laidOut(name: string, has: readonly string[]): readonly FormPartFile[] 
     return fields.length === 0 ? [] : [{ ...part, fields }];
   });
   const named = parts.flatMap((part) => (isGroup(part) ? part.fields : [part])).map(nameOf);
-  return [...parts, ...has.filter((one) => !named.includes(one))];
+  const more = has.filter((one) => !named.includes(one));
+  return [...parts, ...(named.includes("enabled") ? whileOn(...more) : more)];
 }
 
 /** What stands first under "Security". */

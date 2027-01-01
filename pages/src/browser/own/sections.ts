@@ -133,6 +133,8 @@ export const signInOf = (site: SectionsSite, door: Door | undefined): readonly F
     )
     .map((one) => formOf(one, site, door));
 
+const REMOVED = "Save first. Until then, what you have removed is still used.";
+
 /** A person did not say again who they are, so nothing was sent. */
 const NOT_SENT: Answer = {
   ok: false,
@@ -198,6 +200,11 @@ export function formOf(
     }),
     ...(test !== undefined && {
       test: async ({ body: one }, { signal } = {}) => {
+        if (of === "signin" && one.clear !== undefined) {
+          // Its tests would take the secret that is still stored.
+          const data = { help: REMOVED };
+          return { ok: true, status: 200, data, headers: new Headers() };
+        }
         if (test === true) {
           return await ask("test", { body: body(one) }, signal);
         }
