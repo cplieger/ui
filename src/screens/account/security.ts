@@ -26,6 +26,7 @@ import { redrawKeepingFocus } from "./focus.js";
 import { drawKeys, type KeyNote, type KeysSection } from "./keys.js";
 import { askLink } from "./link-ask.js";
 import { drawLog, type LogOptions, type SecurityLogScreen } from "./log.js";
+import { drawActivity, warnOfTries } from "./activity.js";
 import { drawMethods } from "./methods.js";
 import { drawProfile } from "./profile.js";
 import { screenPart, type Got } from "./part.js";
@@ -123,7 +124,9 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
   /** The first section's heading, where focus goes when its control is
    *  drawn away. */
   const lead = (): HTMLElement | undefined =>
-    [profile, methods, sessionsPart, keysPart, logPart].find((p) => p.root.isConnected)?.heading;
+    [profile, methods, sessionsPart, keysPart, logPart, activityPart].find(
+      (p) => p.root.isConnected,
+    )?.heading;
   const notices = slot(h("div"), lead);
   notices.root.dataset["part"] = "notice";
   const session = h("div");
@@ -137,6 +140,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
   const sessionsPart = section(w["sessions.title"]);
   const keysPart = section(w["keys.title"]);
   const logPart = section(w["log.title"]);
+  const activityPart = section(w["activity.title"]);
   top.append(session, notices.root);
   region.replaceChildren(top);
 
@@ -145,6 +149,8 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
   let sessionsView: SessionsSection | undefined;
   let keysView: KeysSection | undefined;
   let logView: SecurityLogScreen | undefined;
+  let activityView: ReturnType<typeof drawActivity> | undefined;
+  let readTries: (() => Promise<void>) | undefined;
   let profileRead: ((me: MeResponse) => void) | undefined;
 
   function section(title: string): {
@@ -247,7 +253,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
         Promise.all([
           read(() => client.state()),
           read(() => x.me()),
-          has("keys") || has("security-log")
+          has("keys") || has("security-log") || has("activity")
             ? read(() => client.rights())
             : { ok: true as const, data: [] },
           passkeySupport(),
@@ -366,6 +372,20 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
         logPart.heading,
       );
       top.append(logPart.root);
+      if (has("activity")) {
+        const box = h("div", { class: "cp-stack" });
+        box.dataset["part"] = "tries";
+        logPart.body.before(box);
+        readTries = () => warnOfTries(c, box);
+        void readTries();
+      }
+    } else if (has("activity")) {
+      activityView = drawActivity(c, activityPart.body, activityPart.heading, () => {
+        redrawKeepingFocus(top, lead, () => {
+          activityPart.root.remove();
+        });
+      });
+      top.append(activityPart.root);
     }
     if (keys?.ok === false) {
       account.failed(keys);
@@ -422,6 +442,8 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
         sessionsView?.refresh(),
         keysView?.refresh(),
         logView?.refresh(),
+        activityView?.refresh(),
+        readTries?.(),
       ]);
     },
     refreshLog: async () => {

@@ -390,6 +390,10 @@ describe("mountAccessSettings", () => {
     await choose(region, "Single sign-on only");
     await vi.waitFor(() => {
       expect(readinessOf(region)).toBe("Set up single sign-on first.");
+      // Nothing is wrong in an app that has no provider.
+      expect(
+        region.querySelector("[data-part='readiness'] .cp-notice")?.getAttribute("data-tone"),
+      ).toBe("neutral");
     });
     land?.();
     await choose(region, "For linked accounts");
