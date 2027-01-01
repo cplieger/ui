@@ -9,6 +9,7 @@ import { el } from "@cplieger/reactive/dom";
 import type { Section } from "@cplieger/ui/form";
 import type { FormSection, OwnSection, Part } from "@cplieger/ui/settings";
 
+import { toCopy } from "../copied.ts";
 import type { Door } from "../door.ts";
 import { at } from "../values.ts";
 import { allIn, fieldIn, formIn, signInOf, type SectionsSite } from "./sections.ts";
@@ -16,6 +17,9 @@ import { allIn, fieldIn, formIn, signInOf, type SectionsSite } from "./sections.
 const WORDS = {
   opened: (here: string) => `This page is open at ${here}, and that is not the app's address.`,
   take: "Make it the app's address",
+  back: "Return address, to enter at the login service",
+  noAddress:
+    "The login service needs the address of this app, to send people back. Enter it above first.",
 };
 const CERTIFICATE =
   "Paste it whole, from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.";
@@ -83,11 +87,26 @@ export function signInIn(
   { signal, waits, within }: Open,
 ): Part {
   const waiting = new Map<string, number>();
+  const wayBack = el("div", { className: "cp-stack" });
+  /** What the way back from the login service is, by the address that is stored and
+   *  not by that of this page: the login service compares the whole of it. */
+  let back: unknown;
+  const backTo = (address: unknown): void => {
+    // The same one is read again and again, and somebody may be at its button.
+    if (wayBack.hasChildNodes() && address === back) {
+      return;
+    }
+    back = address;
+    wayBack.replaceChildren(...returnTo(address, site.plan.accounts, signal));
+  };
   /** The field to go to once its form is there. */
   let due: string | undefined;
   box.className = "cp-stack";
   const forms = signInOf(site, door).map((form) => {
     const part = el("section", { className: "cp-stack" }, el("h3", {}, form.label));
+    if (form.name === "provider") {
+      part.append(wayBack);
+    }
     box.append(part);
     /** What stands above the form, where there is something to offer. */
     let above: HTMLElement | undefined;
@@ -96,18 +115,21 @@ export function signInIn(
       ...form,
       texts: { ...form.texts, ...texts },
       ...(words !== undefined && { words }),
-      ...(form.name === "address" &&
-        form.closed === undefined && {
-          onStored: (value) => {
-            above?.remove();
-            above = offerOf(value, here, (make) => {
-              drawn.fill(make);
-            });
-            if (above !== undefined) {
-              part.children[0]?.after(above);
-            }
-          },
-        }),
+      ...(form.name === "address" && {
+        onStored: (value) => {
+          backTo(at(value, "/address"));
+          if (form.closed !== undefined) {
+            return;
+          }
+          above?.remove();
+          above = offerOf(value, here, (make) => {
+            drawn.fill(make);
+          });
+          if (above !== undefined) {
+            part.children[0]?.after(above);
+          }
+        },
+      }),
     };
     const drawn = formIn(
       section,
@@ -155,6 +177,20 @@ export function signInIn(
       }
     },
   };
+}
+
+/** The address to enter at the login service, or why there is none yet. */
+function returnTo(
+  address: unknown,
+  accounts: string | undefined,
+  signal: AbortSignal,
+): readonly HTMLElement[] {
+  if (accounts === undefined) {
+    return [];
+  }
+  return typeof address !== "string" || address === ""
+    ? [el("p", { className: "cp-help" }, WORDS.noAddress)]
+    : [toCopy({ label: WORDS.back, value: `${address}${accounts}/oidc/callback`, signal })];
 }
 
 /** Whether a browser makes passkeys for `origin`: a name with a dot, and no
