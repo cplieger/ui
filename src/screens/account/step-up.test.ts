@@ -552,6 +552,106 @@ describe("stepUp: a write that needs a full sign-in", () => {
     expect(sent()).toBe(2);
   });
 
+  it("takes the password and a code together where nothing else would be enough", async () => {
+    const both = meWith({
+      second_factor_held: true,
+      step_up_with_code: true,
+      totp: { enrolled: true, usable: true, removable: true },
+      passkey_count: 0,
+      oidc_linked: false,
+    });
+    const fake = new Fake()
+      .always("me", ok(both))
+      .answer(
+        "stepUpPassword",
+        refuse(401, "auth_invalid_credentials"),
+        refuse(401, "auth_code_invalid", "code_invalid"),
+      );
+    const { sent, answer } = start(fake, [full]);
+    const d = await dialogOf();
+    expect(described(d)).toEqual([
+      REASON,
+      "Confirm with your password and a code from your authenticator app.",
+    ]);
+    expect([shown(field(d, "password")), shown(field(d, "code"))]).toEqual([true, true]);
+    expect(buttons(d)).toEqual(["Cancel", "Confirm"]);
+    expect(document.activeElement).toBe(field(d, "password"));
+    await userEvent.click(button(d, "Confirm"));
+    expect(errorOf(field(d, "password"))).toBe("Enter your password.");
+    expect(errorOf(field(d, "code"))).toBe("Enter the 6 digits from your authenticator app.");
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "password"))).toBe("The password is wrong.");
+    });
+    await userEvent.fill(field(d, "password"), "copper harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(field(d, "code").getAttribute("aria-invalid")).toBe("true");
+    });
+    await userEvent.fill(field(d, "code"), "654321");
+    await userEvent.click(button(d, "Confirm"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpPassword").at(-1)?.args).toEqual([
+      { password: "copper harbour", code: "654321" },
+    ]);
+    expect(fake.named("stepUpCode")).toHaveLength(0);
+    expect(sent()).toBe(2);
+  });
+
+  it("offers the password alone once the app has turned authenticator apps off", async () => {
+    const only = { passkey_count: 0, oidc_linked: false };
+    const both = meWith({
+      ...only,
+      second_factor_held: true,
+      step_up_with_code: true,
+      totp: { enrolled: true, usable: true, removable: true },
+    });
+    const fake = new Fake()
+      .answer("me", ok(both))
+      .always("me", ok(meWith(only)))
+      .answer("stepUpPassword", refuse(403, "auth_totp_disabled"));
+    const { answer } = start(fake, [full]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect([shown(field(d, "password")), shown(field(d, "code"))]).toEqual([true, false]);
+    });
+    expect(noticeOf(d)).not.toBe("");
+    expect(described(d)).toEqual([REASON]);
+    await userEvent.click(button(d, "Confirm"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpPassword").at(-1)?.args).toEqual([{ password: "lantern harbour" }]);
+  });
+
+  it("asks for no code any more when the ways cannot be read then", async () => {
+    const only = { passkey_count: 0, oidc_linked: false };
+    const both = meWith({
+      ...only,
+      second_factor_held: true,
+      step_up_with_code: true,
+      totp: { enrolled: true, usable: true, removable: true },
+    });
+    const fake = new Fake()
+      .answer("me", ok(both), refuse(503, "accounts_unavailable"))
+      .always("me", ok(meWith(only)))
+      .answer("stepUpPassword", refuse(403, "auth_totp_disabled"));
+    const { answer } = start(fake, [full]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect([shown(field(d, "password")), shown(field(d, "code"))]).toEqual([true, false]);
+    });
+    await userEvent.click(button(d, "Confirm"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+  });
+
   it("keeps the code out after a way fails and the dialog asks again", async () => {
     const fake = new Fake()
       .always("me", ok(withApp))

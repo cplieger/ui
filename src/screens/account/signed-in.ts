@@ -16,6 +16,7 @@ import {
   type OIDCReturn,
   type Settled,
   type StateResponse,
+  type StepUpClient,
 } from "@cplieger/access";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
@@ -39,7 +40,7 @@ import {
   type ScreenOptions,
   type Slot,
 } from "./screen.js";
-import { meOf, stepUp, type StepUpAnswer } from "./step-up.js";
+import { stepUp, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 /** Why a screen ended its session: it expired, its cookie came from two
@@ -123,8 +124,8 @@ export interface SignedInScreen {
   /** Ends the screen when `r` says it cannot go on, for want of HTTPS or of
    *  a session, or since somebody else is signed in; true when it did. */
   readonly over: (r: AuthErr | undefined) => boolean;
-  /** Reads who is signed in. The first one named is the person of this
-   *  screen, and anybody else there ends it. */
+  /** Reads who is signed in. Anybody else than the page was made for ends the
+   *  screen. */
   me(): Promise<Settled<MeResponse>>;
   /** Runs a write through the host's runner under `name`, and asks for no
    *  recent sign-in. */
@@ -194,6 +195,10 @@ export function signedInScreen(
     region.replaceChildren(needsHttps(screen.state?.https_origin, app, w));
   };
   const another = (): void => {
+    // A host that has ended the screen has its region for something else.
+    if (signal.aborted) {
+      return;
+    }
     plainEnd.end();
     region.removeAttribute("aria-busy");
     const notices = slot(h("div"));
@@ -217,25 +222,28 @@ export function signedInScreen(
     }
     return r !== undefined && endsSession(r, leave);
   };
+  /** Whose screen it is. */
   let person: number | undefined;
   const me = async (): Promise<Settled<MeResponse>> => {
-    // Only the first may make the page's writes this person's: a form that
-    // was open before would else be sent for whoever came since.
-    const now = await (person === undefined ? client.me() : meOf(client));
-    if (!now.ok) {
+    const now = await client.me();
+    if (now.ok) {
+      person ??= now.data.user.id;
+    }
+    // A sign-in through this client has the page write for whoever came, so the
+    // screen looks for itself. It ends at once: a read beside this one can fail,
+    // or take its time, while the form of the last person stands there.
+    const isOther = now.ok ? now.data.user.id !== person : now.code === "account_mismatch";
+    if (!isOther) {
       return now;
     }
-    if (now.data === undefined) {
-      return unsent("bad_response");
-    }
-    person ??= now.data.user.id;
-    if (now.data.user.id !== person) {
-      // At once: a read beside this one can fail, or take its time, while the
-      // form of the last person stands there.
-      another();
-      return unsent("account_mismatch");
-    }
-    return { ...now, data: now.data };
+    another();
+    return unsent("account_mismatch");
+  };
+  /** The client of a step-up, which asks this screen who is there. */
+  const asking: StepUpClient = {
+    ...client,
+    request: (method: "GET", path: `/${string}`, o?: object) =>
+      path === `${client.prefix}/me` ? me() : client.request(method, path, o),
   };
   const shared = (r: AuthErr): Said => {
     const seconds = authCode(r) === "rate_limited" ? retryAfter(r) : undefined;
@@ -269,7 +277,7 @@ export function signedInScreen(
       const resume =
         spec.screen === "settings" ? undefined : holding(spec.screen, action, spec.viewer());
       return stepUp(() => attempt(name, work), {
-        client,
+        client: asking,
         reason,
         run,
         ...life,

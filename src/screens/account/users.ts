@@ -648,9 +648,14 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
     const state =
       m?.waiting_approval === true
         ? stateMark("warning", "clock", w["users.waiting"])
-        : u.enabled
-          ? stateMark("success", "circle-check", w["users.enabled"])
-          : stateMark("neutral", "circle-x", w["users.disabled"]);
+        : !u.enabled
+          ? stateMark("neutral", "circle-x", w["users.disabled"])
+          : m?.away !== undefined
+            ? cellStack(
+                stateMark("warning", "circle-dashed", w["users.away"]),
+                w["users.awayLine"](m.away, x.provider),
+              )
+            : stateMark("success", "circle-check", w["users.enabled"]);
     const controls = rowActions({ w, life }, u.username, actions);
     const tr = h("tr");
     tr.dataset["cpUser"] = String(u.id);

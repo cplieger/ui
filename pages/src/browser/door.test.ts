@@ -342,6 +342,7 @@ describe("the calls of access's client", () => {
   // The real client over the real transport: each alone can be right while the two do not fit.
   test("name the account in a write, and begin anew when another one is there", async () => {
     const sent: [address: string, expected: string | null][] = [];
+    let hint = "ada";
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
       const address = `${request.method} ${new URL(request.url).pathname}`;
@@ -354,7 +355,7 @@ describe("the calls of access's client", () => {
       return Promise.resolve(
         new Response(body === undefined ? null : JSON.stringify(body), {
           status: body === undefined ? 204 : 200,
-          headers: { "Content-Type": "application/json", "Account-Hint": '"ada"' },
+          headers: { "Content-Type": "application/json", "Account-Hint": `"${hint}"` },
         }),
       );
     });
@@ -366,6 +367,12 @@ describe("the calls of access's client", () => {
     const behind = { name: "Reel", host, hide: vi.fn(), reload, signal: life.signal };
     const own = doorOf("/api/auth")(behind);
     await own.admit();
+    hint = "bob";
+    own.ask();
+    await until(() => expect(reload).toHaveBeenCalledOnce());
+    expect(host.textContent).toContain("Somebody else is signed in now.");
+    reload.mockClear();
+    hint = "ada";
     expect(await own.signOut()).toBeUndefined();
     expect(sent.filter(([address]) => address.startsWith("POST"))).toEqual([
       ["POST /api/auth/logout", '"ada"'],

@@ -169,6 +169,10 @@ const CONDITIONS = {
   key_file_gone:
     "The key file {path} went away while the app runs. Write it again before the app stops, or stored passwords cannot be read any more.",
   key_file_missing: "The key file {path} is gone, so stored passwords cannot be read.",
+  login_service_not_asked:
+    "The login service does not let this app ask whether people are still there, so a sign-in through it ends after 7 days.",
+  login_service_silent:
+    "The login service has not answered for days whether people are still there. If that goes on, they are signed out. Look whether it runs.",
   second_factor_off:
     "Nobody has to have a second factor, so a password alone gets in. This is for an app that only your home network reaches. Turn the second factor on under Security.",
   second_factor_off_outside:
@@ -187,6 +191,8 @@ const CONDITIONS = {
     "The disk is slow, or something reads without an end: {log_bytes} wait to be put in order.",
   store_saves_failing: "Nothing can be saved. Look at the disk.",
   store_unavailable: "The stored data does not open. The app's log says why.",
+  store_unreadable:
+    "The file {id} cannot be read, so nothing in it can be shown or saved. Bring a backup back.",
   tls_candidate_root_invalid: "The new certificate authority cannot be read.",
   tls_files_expiring: "Your own certificate runs out: {not_after_at}.",
   tls_files_failing:

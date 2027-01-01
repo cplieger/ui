@@ -327,7 +327,9 @@ function guardOf(
         doubts.clear();
         const now = await client.me();
         const known = there?.me ?? (await door)?.person();
-        const isOther = now.ok && known !== undefined && known.user.id !== now.data.user.id;
+        const isOther = now.ok
+          ? known !== undefined && known.user.id !== now.data.user.id
+          : now.code === "account_mismatch";
         if (isOther) {
           reload();
         }

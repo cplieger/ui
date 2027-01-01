@@ -37,7 +37,7 @@ const plan: Plan = {
   },
   words: {
     "conditions.source_down":
-      "{name} does not answer, {tries_count, plural, one {# try} other {# tries}} so far.",
+      "{name} ({id}) does not answer, {tries_count, plural, one {# try} other {# tries}} so far.",
     "conditions.disk_low": "The disk is nearly full: {free_bytes} are left.",
   },
 };
@@ -164,7 +164,7 @@ describe("the sign in the header", () => {
       row.textContent,
     ]);
     expect(rows).toEqual([
-      ["/sources/7", expect.stringContaining("Sonarr does not answer, 3 tries so far.")],
+      ["/sources/7", expect.stringContaining("Sonarr (7) does not answer, 3 tries so far.")],
       ["/settings/general", expect.stringMatching(/The disk is nearly full: 2\.1.GB are left\./u)],
     ]);
     expect(banner.hidden).toBe(false);

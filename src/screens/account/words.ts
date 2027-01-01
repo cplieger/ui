@@ -86,6 +86,17 @@ function logKind(
         : "Browser forgotten";
     case "user_sessions_revoked":
       return "Signed out everywhere else";
+    case "provider_withdrew":
+      switch (e.detail) {
+        case "refused":
+          return `Let in no more by ${sso}`;
+        case "not_admitted":
+          return "Admitted no more by the app's rule for single sign-on";
+        case "unreachable":
+          return `No answer from ${sso} about them for a week`;
+        default:
+          return `Let in no more through ${sso}`;
+      }
     case "password_set":
       return "Password set";
     case "password_changed":
@@ -277,6 +288,9 @@ export const defaultAccountWords = {
   "sso.forLinked": (provider: string): string => `Accounts linked to ${provider} sign in with it.`,
   "sso.ownerSignIn": "Owner sign-in",
   "sso.ownerLine": "For the app's owners.",
+  /** Where only an owner signs in with a password, behind the other ways in. */
+  "signIn.withPassword": "Sign in with a password",
+  "signIn.ownersLine": "For the app's owners, and for a temporary password.",
 
   "pending.code": "Code",
   "pending.codeHelp": "Enter the 6-digit code from your authenticator app.",
@@ -384,6 +398,8 @@ export const defaultAccountWords = {
    *  could confirm otherwise: the dialog offers no code. */
   "stepUp.fullSignIn":
     "A code from your authenticator app is not enough for this. Confirm it is you another way.",
+  /** The same where the password beside the code is enough. */
+  "stepUp.both": "Confirm with your password and a code from your authenticator app.",
   /** `stepUp.fullSignIn`'s case when nothing else on the account can
    *  confirm it is you here. */
   "stepUp.fullSignInNone":
@@ -476,9 +492,25 @@ export const defaultAccountWords = {
   "password.change": "Change password…",
   "password.changeShort": "Change…",
   "password.set": "Set a password…",
+  /** Beside a new password: `keys` for whoever has API keys, `invitations` for
+   *  whoever may invite. */
+  "password.endToo": (keys: boolean, invitations: boolean): string =>
+    keys && invitations
+      ? "End my API keys and open invitations too"
+      : keys
+        ? "End my API keys too"
+        : "End my open invitations too",
+  /** Behind the "i" beside it, when there was a password before. */
+  "password.endWhy": "Somebody who knew the old password can have made some.",
   "password.setShort": "Set…",
+  /** The state of a password that "Only an owner may use a password" keeps
+   *  asleep, and the line under it. */
+  "password.rests": "Not in use",
+  "password.ownersOnly": "Only an owner may use a password here.",
   "password.remove": "Remove password…",
   "password.changeTitle": "Change password",
+  /** While it is asked what a new password would end. */
+  "password.opening": "Opening…",
   "password.setTitle": "Set a password",
   "password.current": "Current password",
   "password.new": "New password",
@@ -858,6 +890,16 @@ export const defaultAccountWords = {
   "users.enabled": "Enabled",
   "users.disabled": "Disabled",
   "users.waiting": "Waiting for approval",
+  /** The login service lets them in no more, for access's reason `why`. */
+  "users.away": "Away",
+  "users.awayLine": (why: string, provider: string): string =>
+    `${
+      why === "not_admitted"
+        ? "The app's rule for single sign-on admits them no more."
+        : why === "unreachable"
+          ? `There has been no answer from ${provider} about them for a week.`
+          : `They are let in no more by ${provider}.`
+    } Their API keys and invitations rest until they sign in with it again.`,
   /** Single sign-on among a person's ways in; `name` is what the provider
    *  calls them, when it says another. */
   "users.provider": (provider: string, name?: string): string =>
@@ -1294,6 +1336,9 @@ export const defaultAccountWords = {
   "invite.broken": "This invite link does not work. Ask whoever sent it for a new one.",
   /** The page was loaded with no token in its address, as by a reload. */
   "invite.noToken": "Open the invite link again.",
+  /** Under the button for a passkey: such an account has nothing else. */
+  "invite.passkeyAlone":
+    "An account with a passkey alone has no recovery code. If you lose the passkey, ask the app's owner.",
   "invite.off": "This invite cannot be accepted here. Ask whoever sent it.",
 
   "registration.title": (app: string): string => `Create your ${app} account`,

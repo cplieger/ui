@@ -78,6 +78,10 @@ export const registerPasskey: typeof real.registerPasskey = (c, proof) =>
   asked(c, (p) => p.register?.(proof));
 export const signUpWithPasskey: typeof real.signUpWithPasskey = (c) =>
   asked(c, (p) => p.signUp?.());
+export const acceptInviteWithPasskey: typeof real.acceptInviteWithPasskey = async () => {
+  await wait(900);
+  return { kind: "signed-in", result: SIGNED_IN };
+};
 export const passkeyProof: typeof real.passkeyProof = async () => {
   await wait(900);
   return { kind: "proof", proof: { ceremony: "c1", assertion: {} as never } };

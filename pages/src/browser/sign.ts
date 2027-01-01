@@ -240,7 +240,10 @@ function conditionOf(one: unknown, { conditions }: Plan, app: App): StatusCondit
   return {
     id: `${code} ${plain(at(one, "/id") ?? "")}`,
     level: at(one, "/level") === "problem" ? "problem" : "warning",
-    title: sentenceOf(app.words[`conditions.${code}`] ?? code, at(one, "/facts")),
+    title: sentenceOf(app.words[`conditions.${code}`] ?? code, {
+      ...(at(one, "/facts") as object | undefined),
+      id: at(one, "/id"),
+    }),
     ...(urgent === true && { urgent }),
     ...(since !== undefined && { since }),
     ...(seen !== undefined && { seen }),

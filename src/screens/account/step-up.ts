@@ -89,7 +89,9 @@ type Offer = readonly StepUpMethod[];
 type Choice = StepUpMethod | "cancel";
 
 /** The order the dialog offers the methods in. */
-const METHODS: Offer = ["password", "totp", "passkey", "oidc"];
+const METHODS: Offer = ["password", "password_and_code", "totp", "passkey", "oidc"];
+/** Those a person confirms with in a field, each in one of the dialog's modes. */
+type Typed = Exclude<StepUpMethod, "passkey" | "oidc">;
 
 /** How long `resume` waits for the return: a provider round trip that
  *  may include signing in there. */
@@ -99,9 +101,9 @@ const HOLD_MS = 600_000;
  *  for the return: no request is sent. */
 const UNHELD = unsent("continuation not held");
 
-/** Who is signed in, read past `me()`: that would note whoever it is by now
- *  as the person this page writes for. */
-export const meOf = (c: StepUpClient): Promise<Settled<MeResponse | undefined>> =>
+/** Who is signed in, read past `me()`: a question of a step-up names nobody for
+ *  a page that has no account yet. */
+const meOf = (c: StepUpClient): Promise<Settled<MeResponse | undefined>> =>
   c.request("GET", `${c.prefix}/me` as `/${string}`, {
     decoder: (body) => {
       const me = parseMeResponse(body);
@@ -142,7 +144,12 @@ function stepUpCalls(
         ? Promise.resolve(UNHELD)
         : reads(() => client.oidcStartStepUp({ redirect }));
     },
-    stepUpPassword: (r) => writes("auth.step_up", () => client.stepUpPassword(r)),
+    stepUpPassword: (r) =>
+      writes("auth.step_up", () =>
+        r.code === undefined
+          ? client.stepUpPassword(r)
+          : using(r.code, () => client.stepUpPassword(r)),
+      ),
     stepUpCode: (code) =>
       writes("auth.step_up_code", () => using(code, () => client.stepUpCode(code))),
     stepUpPasskeyFinish: (ceremony, credential) =>
@@ -276,13 +283,16 @@ async function confirmed<T>(
     }
     const mounted: Readonly<Record<StepUpMethod, boolean>> = {
       password: has("password"),
+      password_and_code: has("password") && has("second-factor"),
       totp: has("second-factor"),
       passkey: has("passkeys") && support.webauthn,
       oidc: has("single-sign-on"),
     };
-    const offer = METHODS.filter((o) => m?.step_up.includes(o) === true && mounted[o]);
-    needsFull =
-      offer.includes("totp") && refusal !== undefined && authReason(refusal) === "full_sign_in";
+    const full = refusal !== undefined && authReason(refusal) === "full_sign_in";
+    const held = (o: StepUpMethod): boolean | undefined =>
+      o === "password_and_code" ? full && m?.step_up_with_code : m?.step_up.includes(o);
+    const offer = METHODS.filter((o) => held(o) === true && mounted[o]);
+    needsFull = offer.includes("totp") && full;
     hidden = offer.includes("passkey") && !passkeysWork("get");
     offered = offer.filter(
       (o) => !dropped.has(o) && !(o === "totp" && needsFull) && !(o === "passkey" && hidden),
@@ -308,6 +318,9 @@ async function confirmed<T>(
       return { kind: "cancelled" };
     }
     d.offer(offer, needsFull);
+    if (dropped.has("password") && !offer.includes("password_and_code")) {
+      d.say({ tone: "neutral", text: w["stepUp.secondFactorHeld"] });
+    }
     return offered.length === 0 ? { kind: "failed", words: none() } : undefined;
   };
 
@@ -320,11 +333,16 @@ async function confirmed<T>(
     return last;
   };
 
-  /** Stops offering `m`, which the server turned away. */
+  /** Stops offering `m`, which the server turned away, and with a code the
+   *  password beside it. */
   const drop = (d: Dialog, m: StepUpMethod): void => {
     dropped.add(m);
-    offered = offered.filter((o) => o !== m);
-    d.offer(offered, needsFull);
+    if (m === "totp") {
+      dropped.add("password_and_code");
+    }
+    offered = offered.filter((o) => !dropped.has(o));
+    // Without another way, "another way" would be a dead end.
+    d.offer(offered, needsFull && offered.length > 0);
   };
 
   const prompt = async (methods: MethodsView): Promise<Choice> => {
@@ -404,8 +422,13 @@ async function confirmed<T>(
         }
         return undefined;
       case "auth_totp_disabled":
+        // The password counts alone from now on.
+        if (offered.includes("password_and_code")) {
+          offered = [...offered, "password"];
+        }
         drop(d, "totp");
-        break;
+        refused(d, error);
+        return "stale";
       case "auth_passkeys_unavailable":
         drop(d, "passkey");
         break;
@@ -420,7 +443,6 @@ async function confirmed<T>(
         }
         drop(d, "oidc");
         drop(d, "password");
-        d.say({ tone: "neutral", text: w["stepUp.secondFactorHeld"] });
         return "stale";
       case "auth_required":
       case "auth_session_expired":
@@ -500,11 +522,12 @@ async function confirmed<T>(
     const fullLine = h("p", {}, w["stepUp.fullSignIn"]);
     fullLine.id = `${sentence.id}-full`;
     sentence.after(fullLine);
-    const describe = (full: boolean): void => {
+    const describe = (full: boolean, isBoth: boolean): void => {
+      fullLine.textContent = w[isBoth ? "stepUp.both" : "stepUp.fullSignIn"];
       setAttr(fullLine, "hidden", full ? null : "");
       toggleId(dialog, "aria-describedby", fullLine.id, full);
     };
-    describe(firstFull);
+    describe(firstFull, first.includes("password_and_code"));
     const password = passwordField(
       { label: w["stepUp.password"], name: "password", autocomplete: "current-password" },
       w["password.show"],
@@ -534,16 +557,14 @@ async function confirmed<T>(
     forgetting(dialog, until.signal);
     footer.append(submit);
     let offer: Offer = first;
-    let mode: "password" | "totp" | undefined;
+    let mode: Typed | undefined;
     const draw = (focus: boolean): void => {
-      const fields = offer.filter(
-        (m): m is "password" | "totp" => m === "password" || m === "totp",
-      );
+      const fields = offer.filter((m): m is Typed => m !== "passkey" && m !== "oidc");
       if (mode === undefined || !fields.includes(mode)) {
         mode = fields[0];
       }
-      setAttr(password.root, "hidden", mode !== "password" ? "" : null);
-      setAttr(code.root, "hidden", mode !== "totp" ? "" : null);
+      setAttr(password.root, "hidden", mode === undefined || mode === "totp" ? "" : null);
+      setAttr(code.root, "hidden", mode === undefined || mode === "password" ? "" : null);
       setAttr(submit, "hidden", mode === undefined ? "" : null);
       const others: HTMLElement[] = [];
       if (mode === "password" && offer.includes("totp")) {
@@ -569,7 +590,7 @@ async function confirmed<T>(
         lead.dataset["variant"] = "primary";
       }
       if (focus) {
-        (mode === "password" ? password.input : mode === "totp" ? code.input : lead)?.focus();
+        (mode === undefined ? lead : mode === "totp" ? code.input : password.input)?.focus();
       }
     };
     const swap = (to: "password" | "totp"): void => {
@@ -623,26 +644,25 @@ async function confirmed<T>(
         if (dismissed()) {
           return;
         }
-        if (mode === "password") {
-          const value = password.input.value;
-          if (value === "") {
-            showError(password.input, w["stepUp.passwordEmpty"]);
-            password.input.focus();
-            return;
-          }
-          if (press(confirmSubmit, "password")) {
-            taken = { ...taken, password: value };
-          }
-        } else if (mode === "totp") {
-          const value = code.input.value;
-          if (sixDigits(value) === undefined) {
-            showError(code.input, w["stepUp.codeFormat"]);
-            code.input.focus();
-            return;
-          }
-          if (press(confirmSubmit, "totp")) {
-            taken = { ...taken, code: value };
-          }
+        if (mode === undefined) {
+          return;
+        }
+        const typed = { password: password.input.value, code: code.input.value };
+        const wrong = [
+          ...(mode !== "totp" && typed.password === ""
+            ? [[password.input, w["stepUp.passwordEmpty"]] as const]
+            : []),
+          ...(mode !== "password" && sixDigits(typed.code) === undefined
+            ? [[code.input, w["stepUp.codeFormat"]] as const]
+            : []),
+        ];
+        for (const [input, text] of wrong) {
+          showError(input, text);
+        }
+        if (wrong[0] !== undefined) {
+          wrong[0][0].focus();
+        } else if (press(confirmSubmit, mode)) {
+          taken = typed;
         }
       },
       until,
@@ -773,7 +793,7 @@ async function confirmed<T>(
         const before = mode;
         const lost = methods.contains(document.activeElement);
         offer = next;
-        describe(full);
+        describe(full, offer.includes("password_and_code"));
         draw(false);
         if (mode !== before || (lost && !methods.contains(document.activeElement))) {
           draw(true);

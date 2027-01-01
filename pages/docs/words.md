@@ -89,7 +89,7 @@ Such a sentence has no names to fill in.
 
 ## Problems and warnings
 
-Each [condition that your server names](app.md#what-is-wrong-in-the-app) has the sentence `conditions.<code>`. A name in braces is a fact of the condition:
+Each [condition that your server names](app.md#what-is-wrong-in-the-app) has the sentence `conditions.<code>`. A name in braces is a fact of the condition, and `{id}` is its `id`, such as the name of a file:
 
 ```json
 "conditions": {
