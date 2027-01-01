@@ -9,7 +9,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Before and now.** `outcome`, `ask`, `thread`, the header status, `list`, `parts` and every `{ text, href }` wrote an address into a link as it came. Now they ask [`gate`](content/link.md) first. What it refuses is no link: the words stand there alone, and in the header status what is only a link is left out.
 - **Why.** An address from another server can hold code, such as `javascript:`, and each app had to think of the check.
 - **Search for.** In what you give these parts: an `href`, and what `go` of a list answers. In your own code: a `gate` in front of them.
-- **Write instead.** An address on your own pages starts at the root, such as `/settings`, or is a query or a fragment. One with a `.` or `..` segment, such as `../settings`, is refused, as is any address with a backslash or with a user name before the host. Your own check can go.
+- **Write instead.** An address on your own pages starts at the root, such as `/settings`, or is a query or a fragment. One with a `.` or `..` segment, such as `../settings`, is refused, as is any address with a backslash or with a user name before the host. A `gate` of your own in front of them can go.
 - **Left alone.** It works, but for the addresses just named.
 - **Apps affected.** None that we know.
 - **Check.** Press a link in a list of yours. It leads where it did.
