@@ -87,6 +87,7 @@ export function drawSessions(
       // A session can be ended all the same.
       if ("ok" in got.browsers) {
         ctx.unread(got.browsers, notices, () => {
+          notices.clear();
           void refresh();
         });
       }
