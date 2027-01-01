@@ -14,7 +14,7 @@ import { mayWith, type Door } from "../door.ts";
 import { sentenceOf } from "../facts.ts";
 import { waitIn } from "../gate.ts";
 import { at } from "../values.ts";
-import { allIn, formOf, type SectionsSite } from "./sections.ts";
+import { allIn, everySection, formOf, type SectionsSite } from "./sections.ts";
 
 const WORDS = {
   about: "The app does this without asking, and nobody can take it back.",
@@ -92,7 +92,7 @@ export function confirmIn(
   box.append(said, host);
   const { plan } = site;
   /** A yes counts as a save of every section, so it asks for the right of each. */
-  let may = ["confirm", ...(plan.sections ?? []).map(({ name }) => `${name}.save`)].every((call) =>
+  let may = ["confirm", ...everySection(site).map(({ name }) => `${name}.save`)].every((call) =>
     mayWith(door, plan.calls[`settings.${call}`]?.access?.right),
   );
   let turn = 0;
@@ -245,13 +245,13 @@ async function linesOf(
   state: unknown,
   signal: AbortSignal,
 ): Promise<readonly Line[] | undefined> {
-  const { sections = [], data } = site.plan;
+  const { signin = [], data } = site.plan;
   const kept = data?.backups?.kept;
-  const every = [...sections, ...(kept === undefined ? [] : [kept])];
+  const own = everySection(site);
   const listed = (at(state, "/sections") ?? []) as readonly Listed[];
   const all = await Promise.all(
     listed.map(async ({ name, title = name, invalid = false, effects = [], deletes }) => {
-      const plan = every.find((one) => one.name === name);
+      const plan = own.find((one) => one.name === name);
       if (effects.length === 0) {
         return [];
       }
@@ -264,7 +264,8 @@ async function linesOf(
         stored = at(answer.data, "/value");
       }
       const form = plan && formOf(plan, site, door);
-      const page = `/settings/${plan === kept ? "data" : segmentOf(name)}`;
+      const isSecured = plan !== undefined && signin.includes(plan);
+      const page = `/settings/${plan === kept ? "data" : isSecured ? "security" : segmentOf(name)}`;
       const notesOf = (effect: string, field?: string): readonly string[] => [
         ...(invalid ? [WORDS.invalid] : []),
         ...(effect === "deletes" ? (deletes ?? []) : [])

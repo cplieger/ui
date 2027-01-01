@@ -39,6 +39,19 @@ const ERRORS = {
   address_shuts_this_page:
     "The app would no longer answer to the address of this page. Keep that one, or remove it from another one.",
   auth_unavailable: "Nobody can sign in right now. Try again.",
+  certificate_bad_path: "Enter the full path, which begins with a slash and has no .. in it.",
+  certificate_expired: "It has run out. Let the program that renews it run, and save again.",
+  certificate_half: "Enter both files, the certificate and its key, or none.",
+  certificate_link_broken:
+    "It is a link to a file that the app cannot find. Mount the whole folder, for certbot /etc/letsencrypt.",
+  certificate_malformed: "This is no certificate in PEM form, or no key without a password.",
+  certificate_mismatch:
+    "The key does not belong to this certificate. For certbot these are fullchain.pem and privkey.pem.",
+  certificate_missing: "There is no such file. Look whether its folder is mounted into the app.",
+  certificate_no_host_name: "This certificate names no address, so no browser takes it.",
+  certificate_not_yet_valid: "It is not valid yet. Look whether the clock of the server is right.",
+  certificate_unreadable:
+    "The app cannot read it. Look whether it may, and whether the share it is on answers.",
   bad_body: "The server could not read this. Reload the page.",
   bad_header: "The server could not read this. Reload the page.",
   bad_query: "This search cannot be read. Change it and try again.",
@@ -80,11 +93,23 @@ const ERRORS = {
   person_required: "Only a person can do this. A key is not enough.",
   precondition_failed: "Somebody else was faster. Look at it again.",
   rate_limited: "That was too much at once. Try again in a moment.",
+  reach_addresses_unread:
+    "The app cannot read the addresses of its server at the moment. Try again. Without the new proxy, everything else here can be saved now.",
+  reach_certificate_needs_number:
+    "Open the app by its number at home, and change the certificate there. A browser that knows this name does not take the app's own.",
+  reach_gateway_trusted:
+    "This is an address of the server itself or of its gateway. Trust it only when the proxy runs on the server and not in a container. Whoever comes through it can claim any address, and whoever opens the app from it without the proxy is refused. In some Docker setups that is everybody: then nobody gets in while the proxy is down, and only a command on the server helps.",
+  reach_network_trusted:
+    "This is a whole network, and every device in it can claim any address. Enter the address of the proxy alone if it keeps one.",
+  reach_shuts_this_page:
+    "The app would refuse the page you are on now. If you came through a proxy, keep it here, and let it send X-Forwarded-Proto. If you came without one, your own address is among these: enter the address of the proxy alone. Or open the app by its number at home, from a device that is not among them, and change it there.",
   right_missing: "You may not do this.",
   save_deletes: "A day from now this deletes what is older. Until then you can set it back.",
   save_deletes_count:
     "A day from now this deletes {count} of them, the oldest from {oldest_at}. Until then you can set it back.",
   sealing_key_unavailable: "The server cannot read its own key. Its log says why.",
+  secret_without_key:
+    "The app runs without a key it can use, so it keeps no password. Put its key file right and start it again, or begin with a new key when the file is lost for good. What brings no new password can be saved now.",
   secret_in_the_open: "Leave this out. It is a secret, and here it would be stored in the open.",
   settings_file_breaks_rule: "Something in this file breaks a rule of the app.",
   settings_file_foreign: "This is no file of settings that this app has written.",
@@ -112,6 +137,27 @@ const TITLES = {
   settings: "Settings",
   account: "Account and security",
 };
+
+/** The way into the app: under access's `signin.reach`, or `settings.reach` in an
+ *  app without accounts. */
+const REACH = {
+  "pages.of.reach": "Proxies, certificate and monitoring",
+  "fields.of.reach.save.trusted_proxies": "Trusted proxies",
+  "help.of.reach.save.trusted_proxies":
+    "A reverse proxy in front of the app, such as Caddy: its address, 172.20.0.5, or in Docker the network it shares with the app, 172.20.0.0/16. The app then takes from it who each visitor is. If two proxies run on the same machine, let them reach each other by 127.0.0.1 or by their container names. Otherwise this app takes all their visitors for one.",
+  "fields.of.reach.save.certificate_path": "Certificate file",
+  "help.of.reach.save.certificate_path":
+    "A certificate that another program renews, such as certbot: the path of fullchain.pem, as the app sees it. The app takes the new file by itself. Without one it has a certificate of its own.",
+  "fields.of.reach.save.key_path": "Key file",
+  "help.of.reach.save.key_path": "The key of that certificate, such as privkey.pem.",
+  "fields.of.reach.save.monitoring_names": "Names for monitoring",
+  "help.of.reach.save.monitoring_names":
+    "The names by which a program such as Prometheus calls the app. A number needs none.",
+};
+const reachOf = (of: "signin" | "settings"): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(REACH).map(([key, words]) => [key.replace(".of.", `.${of}.`), words]),
+  );
 
 /** Settings that have the same name in every app that has them. */
 const SETTINGS = {
@@ -221,7 +267,7 @@ export const OF_BACKUPS = Object.keys(CONDITIONS).filter((code) => code.startsWi
 
 export const SHARED_WORDS: ReadonlyMap<string, string> = new Map([
   ...Object.entries(ERRORS).map(([code, words]) => [`errors.${code}`, words] as const),
-  ...Object.entries(SETTINGS),
+  ...Object.entries({ ...SETTINGS, ...reachOf("signin"), ...reachOf("settings") }),
   ...Object.entries(CONDITIONS).map(([code, words]) => [`conditions.${code}`, words] as const),
   ...Object.entries(TITLES).map(([page, words]) => [`pages.${page}.title`, words] as const),
 ]);

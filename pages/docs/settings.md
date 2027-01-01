@@ -30,7 +30,7 @@ A section needs no page. When your API has the calls of [storewire's `settingsap
 - `fields` has to name every field. The checker says which one is missing.
 - A section that the person may not read is not there. The server names the others in `settings.sections`.
 - A person who may read a section but not save it sees it closed, with a sentence that says so.
-- The section `backups` stands under [Data](#data), with the backups themselves.
+- The section `backups` stands under [Data](#data), with the backups themselves, and `reach`, in an app without accounts, under [Security](#the-sign-in).
 - A section has a button "Test" where your API has `settings.<name>.test`: a call that takes the same body as the save and saves nothing. It tries what stands in the form, with the stored secret where none is typed. What it refuses stands at its field, by the path the save would give it, such as `value.address`.
 - A way to a section is `{ "page": "settings", "with": { "section": { "is": "mail" }, "item": { "is": "port" } } }`. `item` is a field in it, and can be left out.
 
@@ -114,7 +114,9 @@ Where your API has the calls of [access's `accesswire/signin`](https://github.co
 - Somebody who opens the app by another address than its own is offered "Make it the app's address". It fills in the form, and the old address stays one of the other names. A number at home, `http` and a name without a dot are offered nothing, since no passkey works there.
 - A new address begins among the other names, since the app answers to no name it does not know. The page says so where somebody types it at the wrong place.
 - A save says first how many passkeys stop working, and how many people have no way in after it. When the page has not said that yet, the first press shows it and the second one saves.
-- A section of your own whose calls begin with `signin.`, such as `signin.proxies.save`, stands below these three. Its words are yours: `pages.signin.proxies` and `fields.signin.proxies.save.<name>`.
+- The section `reach` of [storewire's `reachapi`](https://github.com/cplieger/go/blob/dev/storewire/docs/reach.md) stands below the address: the proxies your app trusts, a certificate that another program renews, and the names for monitoring. Its calls are `signin.reach.get` and `.save`, since it lies beside the accounts. In an app without accounts it is the section `settings.reach`, and stands there alone.
+- A [condition](app.md#what-is-wrong-in-the-app) about a proxy, a certificate file, an address or the second factor leads to its field there by itself.
+- A section of your own whose calls begin with `signin.`, such as `signin.guests.save`, stands below these. Its words are yours: `pages.signin.guests` and `fields.signin.guests.save.<name>`.
 
 ## The first start
 

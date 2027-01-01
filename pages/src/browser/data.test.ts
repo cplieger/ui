@@ -196,6 +196,31 @@ describe("data", () => {
     expect(shown().textContent).toContain("Mail server, Password");
   });
 
+  test("names a change of the way into the app, whose form stands under Security", async () => {
+    const label = field("reach", "trusted_proxies");
+    answers["GET /api/settings/changes"] = {
+      items: [change(4, { section: "reach", fields: ["trusted_proxies"] })],
+      total: 1,
+    };
+    open("/settings/data", {
+      plan: {
+        ...plan,
+        signin: [
+          {
+            name: "reach",
+            label: "pages.settings.reach",
+            fields: [{ name: "trusted_proxies", label, kind: "tokens" }],
+          },
+        ],
+        words: { ...plan.words, "pages.settings.reach": "The way in", [label]: "Trusted proxies" },
+      },
+    });
+    await until(() => {
+      expect(shown().textContent).toContain("Trusted proxies");
+      expect(shown().textContent).toContain("The way in");
+    });
+  });
+
   test("leads to the hour, from the backups and from an address", async () => {
     open("/settings/data?item=hour");
     await until(() => {

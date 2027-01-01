@@ -279,6 +279,62 @@ describe("what the app does by itself", () => {
     expect(people?.textContent).not.toContain("deletes");
   });
 
+  test("leads to the proxies where they stand, under Security", async () => {
+    const box = document.createElement("div");
+    host.append(box);
+    const name = "trusted_proxies";
+    const secured = {
+      ...plan,
+      sections: [],
+      signin: [
+        {
+          name: "reach",
+          label: "pages.settings.reach",
+          fields: [{ name, label: label("reach", name), kind: "tokens" }],
+        },
+      ],
+      calls: {
+        ...plan.calls,
+        "settings.reach.save": {
+          run: "x",
+          reads: false,
+          access: { class: "scoped", right: "owner" },
+        },
+      },
+      words: { ...plan.words, [label("reach", name)]: "Trusted proxies" },
+    } as Plan;
+    const answers: Readonly<Record<string, unknown>> = {
+      "settings.sections": {
+        sections: [{ name: "reach", effects: [{ effect: "trusts", fields: [name] }] }],
+        confirmed: false,
+        waits: ["trusts"],
+        tag: "t1",
+      },
+      "settings.reach.get": { value: { [name]: ["172.20.0.5"] }, tag: "1", secrets: {} },
+    };
+    const site = {
+      plan: secured,
+      words: secured.words,
+      account: () => undefined,
+      send: (call: string) => Promise.resolve({ ok: true, data: answers[call] }),
+    } as unknown as Parameters<typeof confirmIn>[0]["site"];
+    const door = {
+      person: () => ({ owner: false, user: { rights: [{ name: "view", counts: true }] } }),
+    } as unknown as Parameters<typeof confirmIn>[0]["door"];
+    confirmIn({ site, door, settled: () => undefined }, box, {
+      signal: life.signal,
+    } as Parameters<typeof confirmIn>[2]);
+    await until(() => {
+      expect(box.querySelector("strong")?.textContent).toBe("172.20.0.5");
+    });
+    expect(box.querySelector("a")?.getAttribute("href")).toBe(
+      "/settings/security?item=trusted_proxies",
+    );
+    // Only an owner saves them, so only an owner says yes to them.
+    expect(box.querySelector("button")).toBeNull();
+    expect(box.textContent).toContain("Ask the owner of the app to look at it.");
+  });
+
   test("names every effect that waits, also one it has no field for", async () => {
     state = {
       ...state,

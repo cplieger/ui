@@ -88,6 +88,16 @@ export async function lacking(
     }));
 }
 
+/** The settings the app keeps, wherever the form of each stands: its own sections,
+ *  the way into an app without accounts, and when it makes a backup. */
+export const everySection = ({
+  plan: { sections = [], signin = [], data },
+}: SectionsSite): readonly SectionPlan[] => [
+  ...sections,
+  ...signin.filter(({ of }) => of === undefined),
+  ...(data?.backups?.kept === undefined ? [] : [data.backups.kept]),
+];
+
 /** The sections the person may read, or `undefined` where the server does not
  *  say it: then each says itself what comes of reading it. */
 export async function readable(
@@ -114,10 +124,12 @@ export const sectionsOf = (
     )
     .map((one) => formOf(one, site, door));
 
-/** The settings of the sign-in that the person may read, a form for each. */
+/** What stands first under "Security", a form for each that the person may read. */
 export const signInOf = (site: SectionsSite, door: Door | undefined): readonly FormSection[] =>
   (site.plan.signin ?? [])
-    .filter(({ name }) => mayWith(door, site.plan.calls[`signin.${name}.get`]?.access?.right))
+    .filter(({ name, of = "settings" as const }) =>
+      mayWith(door, site.plan.calls[`${of}.${name}.get`]?.access?.right),
+    )
     .map((one) => formOf(one, site, door));
 
 /** A person did not say again who they are, so nothing was sent. */

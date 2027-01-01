@@ -7,7 +7,7 @@
 import type { Plan } from "../plan.ts";
 import type { Schema } from "./api.ts";
 import type { AppFile } from "./format.ts";
-import { goOf } from "./go.ts";
+import { goOf, isSection } from "./go.ts";
 import { type App, nowhere, trim, useRead } from "./scope.ts";
 import type { Say } from "./shape.ts";
 import { OF_BACKUPS } from "./shared-words.ts";
@@ -87,21 +87,62 @@ export function signOf(
   };
 }
 
+/** The field under "Security" where each of these is put right, by the section
+ *  that has it. */
+const UNDER_SECURITY = [
+  {
+    name: "reach",
+    fields: {
+      trusted_proxies_refused: "trusted_proxies",
+      trusted_proxies_unverifiable: "trusted_proxies",
+      proxy_not_named: "trusted_proxies",
+      tls_files_expiring: "certificate_path",
+      tls_files_failing: "certificate_path",
+    },
+  },
+  {
+    name: "address",
+    fields: {
+      host_list_empty: "address",
+      host_list_refused: "aliases",
+      host_setting_refused: "aliases",
+    },
+  },
+  {
+    name: "factors",
+    fields: { second_factor_off: "second_factor", second_factor_off_outside: "second_factor" },
+  },
+] as const;
+
 /** `ways`, and those to ui's own sections for the conditions of the shared
  *  libraries, unless the app says another. */
 function withDefaults(
   ways: Plan["conditions"],
-  { api: { calls } }: App,
+  app: App,
   said: readonly string[] | undefined,
 ): Plan["conditions"] {
-  const to = (section: string) =>
-    ({ page: "settings", with: { section: { from: "is", value: section } } }) as const;
+  const { calls } = app.api;
+  const to = (section: string, item?: string) =>
+    ({
+      page: "settings",
+      with: {
+        section: { from: "is", value: section },
+        ...(item !== undefined && { item: { from: "is" as const, value: item } }),
+      },
+    }) as const;
   const all: Plan["conditions"] = {
     ...(calls.has("backups.state") &&
       Object.fromEntries(OF_BACKUPS.map((code) => [code, { go: to("data") }]))),
     ...(calls.has("settings.confirm") && {
       settings_unconfirmed: { go: to("by_itself"), urgent: true },
     }),
+    ...Object.fromEntries(
+      UNDER_SECURITY.filter(
+        ({ name }) => isSection(name, app, "signin") || (name === "reach" && isSection(name, app)),
+      )
+        .flatMap(({ fields }) => Object.entries(fields))
+        .map(([code, item]) => [code, { go: to("security", item) }]),
+    ),
   };
   const known = Object.entries(all).filter(([code]) => said?.includes(code) !== false);
   return {
