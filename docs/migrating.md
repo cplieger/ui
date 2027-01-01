@@ -4,6 +4,19 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The account screens show known browsers and a person's own activity
+
+`@cplieger/ui/account` has two new parts, `"browsers"` and `"activity"`, and an admin can give a temporary password in the users list.
+
+- **Before and now.** "Account and security" listed the sessions. Now the browsers the account knows, and on which nobody is signed in any more, stand below them with "Forget". Whoever may not read the security log has "What happened on your account" at the end. "Temporary password…" in the row of a person took a command on the server before.
+- **Why.** The security standard of access asks for both lists on everybody's own page.
+- **Search for.** `parts:` of `mountSecurity`, `mountUsers` and the other account screens, and faked clients in tests.
+- **Write instead.** An app that names its `parts` adds `"browsers"` and `"activity"`. Mount `authBrowsers`, `authBrowserForget`, `authBrowsersForgetOthers`, `authActivity` and `authAdminTemporaryPassword` on the server. A faked client needs `browsers()` and `activity()`.
+- **Left alone.** Where the server answers `not_found` for the two lists, the page is as before. "Temporary password…" shows with the part `"temporary-password"`, so an app without that route gets a refusal at the press: mount it.
+- **Apps affected.** Every app that mounts "Account and security" or the users list.
+- **Check.** Sign in on a second browser, sign out there, and look at your account: the browser reads "Signed out".
+- **Page templates.** None.
+
 ## The account screens follow `@cplieger/access` 1.0.0-dev.107
 
 `@cplieger/ui/account` needs `@cplieger/access` 1.0.0-dev.107 or later, on the server and in the page. Take both and this version of ui in one release: an older server gives an answer that the page cannot read. access's own [upgrade notes](https://github.com/cplieger/access/blob/dev/docs/migrating.md) say what your server changes. Its accounts start empty with this step.
