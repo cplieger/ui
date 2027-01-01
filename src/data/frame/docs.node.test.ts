@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { describeRead } from "./describe.js";
 import { applyEvent, type SeriesFrame } from "./frame.js";
@@ -67,6 +67,9 @@ describe("frame.md's live-update example", () => {
 });
 
 describe("frame.md's count tile example", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   const tile = () => ({
     value: { hidden: false },
     number: { textContent: "" },
@@ -83,6 +86,8 @@ describe("frame.md's count tile example", () => {
     });
 
   it("clears the partial line once the read is complete, and says each change after the first fill once", async () => {
+    // The line has the year of a moment in another one.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-20T09:00:00Z") });
     said.length = 0;
     const parts = tile();
     const asOf = "2026-11-18T14:05:00Z";
