@@ -239,17 +239,15 @@ export function section<V extends object>(host: HTMLElement, options: SectionOpt
         if (!result.ok && result.failure === "cancelled" && !result.mayHaveRun) {
           return undefined;
         }
-        return tested(Promise.resolve(result), {
-          at: MEMBERS,
-          texts,
-          words,
-          answer: (data): Thing => {
-            const wrong = wrongIn(data);
-            return wrong === ""
-              ? words.works
-              : [{ icon: "triangle-alert", tone: "warning" }, wrong];
-          },
-        });
+        const wrong = result.ok ? wrongIn(result.data) : "";
+        return wrong === ""
+          ? tested(Promise.resolve(result), {
+              at: MEMBERS,
+              texts,
+              words,
+              answer: (): Thing => words.works,
+            })
+          : { failed: true, answer: [{ icon: "triangle-alert", tone: "warning" }, wrong] };
       }));
   const reload = async (): Promise<void> => {
     turn += 1;

@@ -281,7 +281,9 @@ describe("a section of the settings", () => {
     });
     expect(beside().textContent.slice(4).trim()).toBe(says);
     await vi.waitFor(() => {
-      expect(host.querySelector(".cp-notice")).toBeNull();
+      // The tick of a press that has done what it should.
+      const has = beside().querySelector('[data-async-status="success"]') !== null;
+      expect(has).toBe(says === "It works.");
     });
     const sign = beside().querySelector('[data-cp-icon="triangle-alert"]');
     expect(sign !== null).toBe(says !== "It works.");

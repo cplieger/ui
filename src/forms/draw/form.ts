@@ -120,7 +120,12 @@ export type SaveAnswer =
 
 /** What came of a test. */
 export type Tested<A = unknown> =
-  { readonly answer: A } | { readonly refused: readonly FieldRefusal[] };
+  | {
+      readonly answer: A;
+      /** What it tried out did not work, and the answer says what helps. */
+      readonly failed?: true;
+    }
+  | { readonly refused: readonly FieldRefusal[] };
 /** Tries out what stands in the form and changes nothing. `signal` ends when
  *  one of the values is another. Nothing comes of one that the person has called
  *  off. */
@@ -1000,7 +1005,9 @@ export function form(host: HTMLElement, options: FormOptions): Form {
   // ---- tests and steps
 
   /** Asks `test` about all up to the open step. What it refuses is shown. */
-  const tryOut = async <A>(test: Test<A>): Promise<{ readonly answer: A } | undefined> => {
+  const tryOut = async <A>(
+    test: Test<A>,
+  ): Promise<{ readonly answer: A; readonly failed?: true } | undefined> => {
     const one = { of: shownOf(now), ends: new AbortController() };
     trying = one;
     const asked = now;
@@ -1052,7 +1059,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
     listing = false;
     announce(textOf(found.answer, " "), "polite", { from: host });
     redraw();
-    return true;
+    return found.failed !== true;
   };
   const toStep = (i: number | undefined): void => {
     reopened = i;
