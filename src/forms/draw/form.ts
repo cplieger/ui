@@ -2034,7 +2034,7 @@ export function form(host: HTMLElement, options: FormOptions): Form {
       const control = spot === undefined ? null : controlOf(spot);
       (control ?? host.querySelector("form"))?.focus({ preventScroll: true });
       if (control === null) {
-        waits = back ?? undefined;
+        waits = back;
       }
     }
   };
