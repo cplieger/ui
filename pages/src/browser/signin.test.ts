@@ -58,7 +58,7 @@ const plan: Plan = {
   },
 };
 const endpointOf = (call: string): Program["endpoints"][string] => {
-  const method = /check|test$/u.test(call) ? "POST" : call.endsWith("save") ? "PUT" : "GET";
+  const method = /\.(?:check|test)$/u.test(call) ? "POST" : call.endsWith("save") ? "PUT" : "GET";
   const path = `/api/${call.replace(/\.(?:get|save)(?=$|\.)/u, "").replaceAll(".", "/")}`;
   return {
     request: ({ body, ifMatch }) => ({
