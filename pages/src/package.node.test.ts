@@ -86,7 +86,8 @@ describe("the published package", () => {
     async () => {
       writeFileSync(
         join(root, "vite.config.js"),
-        'import { pages } from "@cplieger/pages/vite";\nexport default { plugins: [pages()], logLevel: "warn" };\n',
+        // On a busy machine the bundler would say on stderr how long a plugin took.
+        'import { pages } from "@cplieger/pages/vite";\nexport default { plugins: [pages()], logLevel: "warn", build: { rolldownOptions: { checks: { bundlerTimings: false } } } };\n',
       );
       const { stderr } = await node(join(MODULES, "vite", "bin", "vite.js"), "build");
       expect(stderr).toBe("");

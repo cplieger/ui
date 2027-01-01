@@ -3,13 +3,11 @@
   // A suppression added here that stops matching fails the gate instead of going stale.
   "treatConfigHintsAsErrors": true,
   // The gallery builds from main.ts and frame.ts through esbuild, its build
-  // puts wire/access.ts in the access package's place, and the fl6 test page
-  // loads its script by URL; knip follows none of them.
+  // puts wire/access.ts in the access package's place; knip follows neither.
   "entry": [
     "gallery/main.ts",
     "gallery/frame.ts",
     "gallery/wire/access.ts",
-    "src/testing/test-helpers/fl6-page.ts",
     // The command and the doors of the package in pages/.
     "pages/src/check/cli.ts",
     "pages/src/check/check.ts",

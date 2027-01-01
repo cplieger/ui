@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The test helpers for a page in several tabs are gone
+
+- **Before and now.** `@cplieger/ui/testing` had `openTabs`, `settle`, `heldRead`, `missFrame`, `expectRowsEqualFreshRead` and `recordFeed`. Now it has the checks of the design language alone.
+- **Why.** They were made for the feed of `@cplieger/sse/feed`, which is gone. `@cplieger/httpwire/lists` took its place and tests its shared worker itself.
+- **Search for.** The six names, and every import from `@cplieger/ui/testing` in tests and their helpers. The types of the six are gone too, such as `Tab`, `OpenTabs` and `FeedFrame`.
+- **Write instead.** Nothing.
+- **Left alone.** TypeScript names the missing export.
+- **Apps affected.** None that we know.
+- **Check.** None.
+- **Page templates.** None.
+
 ## An address that is not for the web makes no link
 
 - **Before and now.** `outcome`, `ask`, `thread`, the header status, `list`, `parts` and every `{ text, href }` wrote an address into a link as it came. Now they ask [`gate`](content/link.md) first. What it refuses is no link: the words stand there alone, and in the header status what is only a link is left out.

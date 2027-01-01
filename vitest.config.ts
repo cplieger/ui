@@ -8,7 +8,6 @@ import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig, type Plugin } from "vitest/config";
 import { BaseSequencer, type BrowserCommand, type TestSpecification } from "vitest/node";
 
-import { fl6Server } from "./src/testing/test-helpers/fl6-server.js";
 import { SilenceProbe } from "./src/testing/test-helpers/silence-probe.js";
 
 /** `at`, in the test frame's coordinates, in the page's. */
@@ -251,11 +250,9 @@ export default defineConfig({
     sequence: { sequencer: EngineSequencer },
     projects: [
       {
-        plugins: [fl6Server(), submitProbe()],
+        plugins: [submitProbe()],
         // pages/ names ui by the doors of its package.
         resolve: { tsconfigPaths: true },
-        // openTabs registers its service worker on the whole origin.
-        server: { headers: { "Service-Worker-Allowed": "/" } },
         test: {
           ...strict,
           name: "elements",
