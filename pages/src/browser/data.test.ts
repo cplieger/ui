@@ -62,20 +62,29 @@ const plan: Plan = {
     "backups.notes": "small notes",
   },
 };
+const FILE_CALLS = ["settings.import", "settings.import.check"];
 const endpoints: Program["endpoints"] = Object.fromEntries(
-  Object.keys(plan.calls).map((call) => {
-    const save = call.endsWith(".save");
-    const path = `/api/${call.replace(/\.(?:get|save)$/u, "").replace(".", "/")}`;
-    const method = save ? "PUT" : "GET";
+  [...Object.keys(plan.calls), ...FILE_CALLS].map((call) => {
+    const isFile = call.startsWith("settings.import");
+    const path = `/api/${call.replace(/\.(?:get|save)$/u, "").replaceAll(".", "/")}`;
+    const method = isFile ? "POST" : call.endsWith(".save") ? "PUT" : "GET";
     return [
       call,
       {
-        request: ({ cursor, body, ifMatch }) => ({
-          ...{ method, wire: "1.0", operation: call, route: `${method} ${path}`, codes: [] },
+        request: ({ cursor, body, ifMatch, tag }) => ({
+          ...{ method, wire: "1.0", operation: call, route: `${method} ${path}` },
+          codes: isFile ? ["stale_version", "settings_file_newer", "invalid_body"] : [],
           ...{ noEffect: [], preLookup: [], answers: { 200: { body: "json" } } },
-          path: cursor === undefined ? path : `${path}?cursor=${String(cursor)}`,
+          path:
+            cursor !== undefined
+              ? `${path}?cursor=${String(cursor)}`
+              : tag !== undefined
+                ? `${path}?tag=${String(tag)}`
+                : path,
           ...(ifMatch !== undefined && { headers: { "If-Match": String(ifMatch) } }),
-          ...(body !== undefined && { body: { kind: "json", value: body } }),
+          ...(body instanceof Blob
+            ? { body: { kind: "bytes", value: body, type: "application/json" } }
+            : body !== undefined && { body: { kind: "json", value: body } }),
         }),
         decode: (value: unknown) => value,
       } satisfies Program["endpoints"][string],
@@ -96,16 +105,20 @@ const run = {
   ...{ why: "nightly", by: "", version: "1.4.0", counts: { notes: 214 }, files: [] },
 };
 let answers: Record<string, unknown>;
+/** The code of a refusal, by what was asked. */
+let refusals: Record<string, string>;
 let asked: string[];
 const fetchFn: typeof fetch = async (input, init) => {
   const request = new Request(input, init);
   const { pathname, search } = new URL(request.url);
   const line = `${request.method} ${pathname}${search}`;
   asked.push(line);
-  const body = answers[line];
+  const refused = refusals[line];
+  const body = refused === undefined ? answers[line] : undefined;
+  const code = refused ?? "not_found";
   return Promise.resolve(
-    new Response(JSON.stringify(body ?? { code: "not_found", message: "", request_id: "1" }), {
-      status: body === undefined ? 404 : 200,
+    new Response(JSON.stringify(body ?? { code, message: "", remediation: "", request_id: "1" }), {
+      status: body === undefined ? (refused === undefined ? 404 : 422) : 200,
       headers: { "Content-Type": "application/json", "Wire-Version": "1.0" },
     }),
   );
@@ -119,6 +132,7 @@ beforeEach(() => {
   document.body.append(host);
   life = new AbortController();
   asked = [];
+  refusals = {};
   answers = {
     "GET /api/settings/sections": {
       sections: [{ name: "mail", secret_missing: true }, { name: "backups" }],
@@ -325,5 +339,136 @@ describe("data", () => {
       expect(host.querySelector(".cp-settings-nav a")).not.toBeNull();
     });
     expect(host.querySelector('.cp-settings-nav a[href="/settings/data"]')).toBeNull();
+  });
+});
+
+describe("a file of settings", () => {
+  const filed: Plan = {
+    ...plan,
+    data: { ...plan.data, file: true },
+    calls: {
+      ...plan.calls,
+      ...Object.fromEntries(
+        FILE_CALLS.map((name) => [name, { run: name, reads: false, body: true, ...access }]),
+      ),
+    },
+    words: {
+      ...plan.words,
+      "errors.right_missing": "You may not do this.",
+      "errors.range": "This does not fit.",
+      "errors.save_deletes": "A day from now this deletes what is older.",
+      "errors.settings_file_newer": "This file is of a newer version of the app.",
+    },
+  };
+  const checked = (more: object = {}): object => ({
+    ...{ changed: { mail: ["host"], backups: ["hour"] }, sections: ["mail", "backups"] },
+    ...{ after: { mail: { host: "post" }, backups: { hour: 4 } }, unknown: {} },
+    ...{ tables: [], warnings: [], fields: {}, kept: [], absent: [], secrets_missing: [] },
+    ...{ tag: "t1" },
+    ...more,
+  });
+  const CHECK = "POST /api/settings/import/check";
+  const button = (name: string): HTMLButtonElement | undefined =>
+    [...shown().querySelectorAll("button")].find((one) => one.textContent === name);
+  /** Opens "Data" and chooses a file there. */
+  const choose = async (): Promise<void> => {
+    open("/settings/data", { plan: filed });
+    await until(() => {
+      expect(button("Choose a file")).toBeDefined();
+    });
+    const field = shown().querySelector<HTMLInputElement>("input[type=file]")!;
+    const files = new DataTransfer();
+    files.items.add(new File(['{"settings":{}}'], "settings.json"));
+    field.files = files.files;
+    field.dispatchEvent(new Event("change"));
+  };
+  const text = (): string => shown().textContent;
+
+  test("says what it changes, in the words of the forms, before anything is saved", async () => {
+    answers[CHECK] = checked({
+      tables: [{ name: "notes", removed: 3, added: 4 }],
+      warnings: [{ code: "save_deletes", field: "backups.hour" }],
+      secrets_missing: ["mail.password"],
+      kept: ["address"],
+      unknown: { mail: 2 },
+    });
+    await choose();
+    await until(() => {
+      expect(text()).toContain("This file changes 3 things:");
+    });
+    expect(text()).toContain("Mail serverMailNow: mxThen: post");
+    expect(text()).toContain("HourWhen, and how many are keptNow: 2Then: 4");
+    expect(text()).toContain("small notes3 go, 4 come");
+    expect(text()).toContain("When, and how many are kept, Hour: A day from now this deletes");
+    expect(text()).toContain("Type these in again afterwards: Mail, Password.");
+    expect(text()).toContain("stay as they are: address.");
+    expect(text()).toContain("does not know 2 values in it");
+    expect(document.activeElement?.textContent).toBe("This file changes 3 things:");
+    expect(asked.filter((line) => line.startsWith("POST"))).toEqual([CHECK]);
+    button("Leave it as it is")?.click();
+    await until(() => {
+      expect(text()).not.toContain("This file changes");
+    });
+    expect(document.activeElement).toBe(button("Choose a file"));
+  });
+
+  test("brings in just what was shown, and says what has to be typed in again", async () => {
+    answers[CHECK] = checked();
+    answers["POST /api/settings/import?tag=t1"] = checked();
+    await choose();
+    await until(() => {
+      expect(button("Change all 2")).toBeDefined();
+    });
+    button("Change all 2")?.click();
+    await until(() => {
+      expect(text()).toContain("The settings of the file are here now.");
+      expect(shown().querySelector('a[href="/settings/mail"]')?.textContent).toBe("Mail");
+    });
+    expect(button("Change all 2")).toBeUndefined();
+  });
+
+  test("asks once more where somebody has saved meanwhile", async () => {
+    answers[CHECK] = checked();
+    refusals["POST /api/settings/import?tag=t1"] = "stale_version";
+    await choose();
+    await until(() => {
+      expect(button("Change all 2")).toBeDefined();
+    });
+    answers[CHECK] = checked({ changed: { mail: ["host"] }, tag: "t2" });
+    button("Change all 2")?.click();
+    await until(() => {
+      expect(text()).toContain("Somebody has saved settings meanwhile.");
+      expect(button("Change it")).toBeDefined();
+    });
+  });
+
+  test.each([
+    ["a file of a newer version", "settings_file_newer", "This file is of a newer version"],
+    ["one that is no file of settings", "invalid_body", "This is no file of settings."],
+  ])("says why %s is not taken", async (_, code, words) => {
+    refusals[CHECK] = code;
+    await choose();
+    await until(() => {
+      expect(text()).toContain(words);
+    });
+    expect(button("Choose a file")).toBeDefined();
+  });
+
+  test("names what in it does not fit, and offers nothing then", async () => {
+    answers[CHECK] = checked({ fields: { "backups.hour": { code: "range" } } });
+    await choose();
+    await until(() => {
+      expect(text()).toContain("When, and how many are kept, Hour: This does not fit.");
+    });
+    expect(text()).toContain("This file cannot be brought in.");
+    expect(button("Change all 2")).toBeUndefined();
+  });
+
+  test("says when it changes nothing", async () => {
+    answers[CHECK] = checked({ changed: {} });
+    await choose();
+    await until(() => {
+      expect(text()).toContain("This file changes nothing here.");
+    });
   });
 });

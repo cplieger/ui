@@ -237,6 +237,9 @@ export interface DataPlan {
     /** Their hour, and how many are kept. */
     readonly kept?: SectionPlan;
   };
+  /** A file of settings can be brought in, by `settings.import`, after
+   *  `settings.import.check` has said what it changes. */
+  readonly file?: true;
   /** The API says who has changed which settings, by `settings.changes`. */
   readonly changes?: true;
 }

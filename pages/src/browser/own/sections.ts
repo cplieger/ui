@@ -4,10 +4,17 @@
  * @module
  */
 
-import { section, type Field, type SectionCalls } from "@cplieger/ui/form";
+import {
+  section,
+  valueText,
+  type Field,
+  type SectionCalls,
+  type Value,
+  type Values,
+} from "@cplieger/ui/form";
 import type { FormSection, OwnSection } from "@cplieger/ui/settings";
 
-import type { DataPlan, Plan, SectionPlan } from "../../plan.ts";
+import type { DataPlan, FormPart, Plan, SectionPlan } from "../../plan.ts";
 import { segmentOf } from "../address.ts";
 import type { Answer } from "../calls.ts";
 import type { ReadChoices } from "../choices.ts";
@@ -44,15 +51,16 @@ const statesIn = (answer: Answer | undefined): readonly unknown[] | undefined =>
 
 /** What the person may see under "Data". */
 export const seesData = (
-  { backups, changes }: DataPlan,
+  { backups, changes, file }: DataPlan,
   { plan: { calls } }: SectionsSite,
   door: Door | undefined,
-): Readonly<Record<"backups" | "kept" | "changes", boolean>> => {
+): Readonly<Record<"backups" | "kept" | "file" | "changes", boolean>> => {
   const may = (call: string): boolean => mayWith(door, calls[call]?.access?.right);
   const sees = backups?.can.see !== undefined && mayWith(door, backups.can.see.right);
   return {
     backups: sees,
     kept: sees && may("settings.backups.get"),
+    file: file === true && may("settings.import"),
     changes: changes === true && may("settings.changes"),
   };
 };
@@ -97,6 +105,45 @@ export const everySection = ({
   ...signin.filter(({ of }) => of === undefined),
   ...(data?.backups?.kept === undefined ? [] : [data.backups.kept]),
 ];
+
+/** The labels of the fields of each section, by their names. */
+export function labelsOf(
+  site: SectionsSite,
+): ReadonlyMap<string, { readonly label: string; readonly fields: ReadonlyMap<string, string> }> {
+  const { words } = site;
+  const inside = (parts: readonly FormPart[]): readonly (readonly [string, string])[] =>
+    parts.flatMap((part) =>
+      "group" in part ? inside(part.fields) : [[part.name, words[part.label] ?? part.name]],
+    );
+  return new Map(
+    everySection(site).map((one) => [
+      one.name,
+      { label: words[one.label] ?? one.name, fields: new Map(inside(one.fields)) },
+    ]),
+  );
+}
+
+/** Whether `path` names the field, all it lies in, or something in it. */
+export const isOf = (field: string, path: string): boolean =>
+  path === field || field.startsWith(`${path}.`) || path.startsWith(`${field}.`);
+
+/** What a field holds, in the words of its form; of a list each entry, since
+ *  "3 of them" does not say which. */
+export const valuesOf = (field: Field, value: unknown): readonly string[] => {
+  if (value === undefined) {
+    return ["Not known"];
+  }
+  if (field.kind !== "rows") {
+    return [valueText(field, value as Value)];
+  }
+  const entries = (value as readonly Values[]).map((entry) =>
+    field.fields
+      .map((one) => (entry[one.name] === undefined ? "" : valueText(one, entry[one.name])))
+      .filter((text) => text !== "")
+      .join(", "),
+  );
+  return entries.length === 0 ? ["Empty"] : entries;
+};
 
 /** The sections the person may read, or `undefined` where the server does not
  *  say it: then each says itself what comes of reading it. */
@@ -214,7 +261,7 @@ export function formOf(
 
 /** `answer` of a check, with a sentence for each warning that says how much it is
  *  about: "212 runs, the oldest from 3 March". */
-function withNumbers(answer: Answer, words: Plan["words"]): Answer {
+export function withNumbers(answer: Answer, words: Plan["words"]): Answer {
   const warnings = answer.ok ? at(answer.data, "/warnings") : undefined;
   if (!answer.ok || !Array.isArray(warnings)) {
     return answer;

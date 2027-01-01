@@ -1,6 +1,7 @@
 /**
  * data.ts — "Data" in the settings: the backups of the app, when they are made
- * and how many are kept, and who has changed which settings.
+ * and how many are kept, a file of settings that is brought in, and who has changed
+ * which settings.
  * @module
  */
 
@@ -9,15 +10,16 @@ import { mountBackups } from "@cplieger/ui/backups";
 import { list, type Shown } from "@cplieger/ui/list";
 import type { OwnSection, Part } from "@cplieger/ui/settings";
 
-import type { DataPlan, FormPart } from "../../plan.ts";
+import type { DataPlan } from "../../plan.ts";
 import { mayWith, type Door } from "../door.ts";
 import { at } from "../values.ts";
+import { bringIn } from "./bring-in.ts";
 import {
-  everySection,
   fieldIn,
   formIn,
   formOf,
   hasSecrets,
+  labelsOf,
   lacking,
   namesIn,
   seesData,
@@ -87,6 +89,9 @@ export function dataIn(
       });
     }
   }
+  if (sees.file) {
+    bringIn({ site, door, settled }, box, signal);
+  }
   const changes = sees.changes ? changesIn(site, box, signal) : undefined;
   return {
     point: (item) => {
@@ -108,23 +113,6 @@ interface Change {
   readonly by: string;
   readonly section: string;
   readonly fields: readonly string[] | null;
-}
-
-/** The labels of the fields of each section, by their names. */
-function labelsOf(
-  site: SectionsSite,
-): ReadonlyMap<string, { readonly label: string; readonly fields: ReadonlyMap<string, string> }> {
-  const { words } = site;
-  const inside = (parts: readonly FormPart[]): readonly (readonly [string, string])[] =>
-    parts.flatMap((part) =>
-      "group" in part ? inside(part.fields) : [[part.name, words[part.label] ?? part.name]],
-    );
-  return new Map(
-    everySection(site).map((one) => [
-      one.name,
-      { label: words[one.label] ?? one.name, fields: new Map(inside(one.fields)) },
-    ]),
-  );
 }
 
 /** Draws who has changed what, the newest first. Answers what reads it anew. */

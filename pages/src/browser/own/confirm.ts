@@ -6,7 +6,6 @@
  */
 
 import { el } from "@cplieger/reactive/dom";
-import { valueText, type Field, type Value, type Values } from "@cplieger/ui/form";
 import type { OwnSection, Part } from "@cplieger/ui/settings";
 
 import { segmentOf } from "../address.ts";
@@ -14,7 +13,7 @@ import { mayWith, type Door } from "../door.ts";
 import { sentenceOf } from "../facts.ts";
 import { waitIn } from "../gate.ts";
 import { at } from "../values.ts";
-import { allIn, everySection, formOf, type SectionsSite } from "./sections.ts";
+import { allIn, everySection, formOf, isOf, valuesOf, type SectionsSite } from "./sections.ts";
 
 const WORDS = {
   about: "The app does this without asking, and nobody can take it back.",
@@ -27,7 +26,6 @@ const WORDS = {
   /** Of a section without a form here, whose fields have only their names. */
   hidden: "Its value is not shown here.",
   whole: "All of it",
-  none: "Empty",
   right: "These are right",
   owner: "Ask the owner of the app to look at it.",
   thanks: "From now on the app goes by these settings.",
@@ -36,7 +34,6 @@ const WORDS = {
   failed: "This cannot be read right now.",
   again: "Try again",
   change: "Change",
-  unset: "Not known",
 };
 /** The effects of storewire's `settingsapi`, with what the app leaves alone. */
 const EFFECTS: Readonly<Record<string, { readonly title: string; readonly waits: string }>> = {
@@ -317,28 +314,6 @@ async function linesOf(
   );
   return all.includes(undefined) ? undefined : all.flatMap((lines) => lines ?? []);
 }
-
-/** Whether `path` names the field, all it lies in, or something in it. */
-const isOf = (field: string, path: string): boolean =>
-  path === field || field.startsWith(`${path}.`) || path.startsWith(`${field}.`);
-
-/** What a field holds, in the words of its form; of a list each entry, since
- *  "3 of them" does not say which. */
-const valuesOf = (field: Field, value: unknown): readonly string[] => {
-  if (value === undefined) {
-    return [WORDS.unset];
-  }
-  if (field.kind !== "rows") {
-    return [valueText(field, value as Value)];
-  }
-  const entries = (value as readonly Values[]).map((entry) =>
-    field.fields
-      .map((one) => (entry[one.name] === undefined ? "" : valueText(one, entry[one.name])))
-      .filter((text) => text !== "")
-      .join(", "),
-  );
-  return entries.length === 0 ? [WORDS.none] : entries;
-};
 
 const panelOf = (lines: readonly Line[]): HTMLElement =>
   el(

@@ -144,7 +144,7 @@ function settingsIn(
           {
             name: "data",
             label: "Data",
-            terms: ["Backups", "Changes to the settings"],
+            terms: ["Backups", "Bring in settings", "Changes to the settings"],
             open: later(own.data, ({ dataIn }, box, at) =>
               dataIn({ site: site.sections, plan: data, door, settled }, box, at),
             ),

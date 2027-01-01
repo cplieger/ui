@@ -1,12 +1,13 @@
 /**
  * data.ts — what the settings have under "Data": the backups of the app, over
- * the calls of storewire's `backupapi`, and who has changed which settings.
+ * the calls of storewire's `backupapi`, a file of settings that is brought in, and
+ * who has changed which settings.
  * @module
  */
 
 import type { DataPlan } from "../plan.ts";
 import { isSection } from "./go.ts";
-import { type App, trim, useRead } from "./scope.ts";
+import { type App, trim, useCall, useRead } from "./scope.ts";
 import { sectionOf } from "./settings.ts";
 import type { Say } from "./shape.ts";
 
@@ -16,6 +17,9 @@ const KEPT = ["hour", "nightly", "by_hand", "by_key"];
 /** What the page of the backups calls once something can come back. */
 const RESTORES = ["replaced", "folders", "back", "withdraw", "move", "runs.delete"];
 
+/** The calls that bring in a file of settings, and say before what it changes. */
+const BROUGHT = ["settings.import", "settings.import.check"];
+
 /** `pathOf` gives the path of a call. */
 export function dataOf(
   app: App,
@@ -24,8 +28,14 @@ export function dataOf(
 ): DataPlan | undefined {
   const path = pathOf("backups.state")?.replace(/\/state$/u, "");
   const hasChanges = app.api.calls.has("settings.changes");
-  if (path === undefined && !hasChanges) {
+  const isBrought = BROUGHT.every((call) => app.api.calls.has(call));
+  if (path === undefined && !hasChanges && !isBrought) {
     return undefined;
+  }
+  if (isBrought) {
+    for (const call of BROUGHT) {
+      useCall(app, call, "/settings", say);
+    }
   }
   if (hasChanges) {
     useRead(app, "settings.changes", "/settings", say);
@@ -66,6 +76,7 @@ export function dataOf(
               kept: sectionOf("backups", { fields: KEPT }, app, say),
             }),
           },
+    file: isBrought ? true : undefined,
     changes: hasChanges ? true : undefined,
   });
 }

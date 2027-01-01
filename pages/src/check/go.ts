@@ -48,7 +48,7 @@ export const sectionsIn = (app: App, of: "settings" | "signin" = "settings"): re
     .filter((name) => (of === "signin" || !ELSEWHERE.has(name)) && isSection(name, app, of));
 
 const hasData = ({ api: { calls } }: App): boolean =>
-  calls.has("backups.state") || calls.has("settings.changes");
+  ["backups.state", "settings.changes", "settings.import.check"].some((call) => calls.has(call));
 
 /** The sections of the settings by their part of the address. */
 const sectionsOf = (app: App): readonly string[] => [
