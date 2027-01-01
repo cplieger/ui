@@ -738,7 +738,7 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
       (!u.oidc_linked || m?.password === true || (m?.passkey_count ?? 0) > 0);
     // Nobody helps somebody who may do more.
     const isAbove = u.owner || u.rights.some((r) => !may(me, r.name));
-    if (touch && !isAbove && isOfUse && has("temporary-password")) {
+    if (touch && !isAbove && isOfUse && has("admin-temporary-password")) {
       actions.push({
         text: w["users.temporary"],
         key: `user-temporary-${id}`,
@@ -801,12 +801,9 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
     const box = h("input", { class: "cp-checkbox" });
     box.type = "checkbox";
     box.checked = true;
-    // Where nobody can tell, the box stands there.
-    if (!keysKnown || keys.some((one) => one.user_id === u.id)) {
-      const choice = h("label", { class: "cp-list-row" });
-      choice.append(box, h("span", {}, w["users.temporaryKeys"]));
-      d.stack.append(choice);
-    }
+    const choice = h("label", { class: "cp-list-row" });
+    choice.append(box, h("span", {}, w["users.temporaryKeys"]));
+    d.stack.append(choice);
     d.cancel.focus();
     d.form.addEventListener("submit", () => {
       if (d.held()) {
@@ -1222,7 +1219,9 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
       me,
       {
         title: w["users.addTitle"],
-        ...(has("temporary-password") ? { sentence: w["users.addSentence"](has("invites")) } : {}),
+        ...(has("temporary-password")
+          ? { sentence: w["users.addSentence"](has("invites"), has("admin-temporary-password")) }
+          : {}),
         submit: w["users.addSubmit"],
         busy: w["users.addBusy"],
       },

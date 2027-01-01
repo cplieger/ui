@@ -1037,9 +1037,9 @@ export const defaultAccountWords = {
   "users.add": "Add user…",
   "users.addTitle": "Add a user",
   /** `invites`: the app takes invites, the way a person sets their own
-   *  password. */
-  "users.addSentence": (invites: boolean): string =>
-    `The account has no way to sign in until you give it a temporary password, in its row.${invites ? " To let the person choose their own password, invite them instead." : ""}`,
+   *  password. `here`: an admin gives a temporary password in the list. */
+  "users.addSentence": (invites: boolean, here: boolean): string =>
+    `The account has no way to sign in until ${here ? "you give it a temporary password, in its row" : "the owner issues it a temporary password on the server"}.${invites ? " To let the person choose their own password, invite them instead." : ""}`,
   "users.addSubmit": "Add user",
   "users.addBusy": "Adding…",
   "users.added": (name: string): string => `${name} is added.`,
@@ -1054,12 +1054,12 @@ export const defaultAccountWords = {
   "users.temporaryTitle": (name: string): string => `Give ${name} a temporary password?`,
   "users.temporarySentence":
     "Their password stops working now, and they are signed out everywhere. A passkey or an authenticator app they have stays, and is asked for at the sign-in.",
-  "users.temporaryKeys": "End their API keys too",
+  "users.temporaryKeys": "End their API keys and open invitations too",
   "users.temporaryAnswer": "Make one",
   "users.temporaryBusy": "Making…",
   "users.temporaryShown": (name: string): string => `Temporary password for ${name}`,
   "users.temporaryLine": (until: string): string =>
-    `Hand it over in person or by phone. It works once, until ${until}, and its holder chooses a password of their own with it.`,
+    `Hand it over in person or by phone. It works once, until ${until}, and they set up a sign-in of their own with it.`,
   "users.temporaryMade": (name: string): string => `${name} has a temporary password.`,
   /** `auth_last_method` on an unlink. */
   "users.lastMethod":

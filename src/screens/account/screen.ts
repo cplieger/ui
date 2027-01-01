@@ -38,7 +38,8 @@ export type AccountPart =
   | "key-pause"
   | "security-log"
   | "invites"
-  | "admin-keys";
+  | "admin-keys"
+  | "admin-temporary-password";
 
 export interface ScreenOptions {
   /** Any word on the screen, the words for each answer's code included. */

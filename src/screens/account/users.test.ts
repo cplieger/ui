@@ -335,17 +335,15 @@ describe("mountUsers", () => {
   });
 
   it("gives somebody a temporary password, says what it ends, and shows it once", async () => {
-    const fake = people(ME, ALICE_USER).always(
-      "adminKeys",
-      ok([{ ...BACKUP, user_id: ALICE_USER.id }]),
-    );
+    const given = { temporary_password: "ABCD-EFGH-JKLM-NPQR", expires_at: "2099-01-01T18:00:00Z" };
+    const fake = people(ME, ALICE_USER).always("adminTemporaryPassword", ok(given));
     const { region, ran } = mount(fake);
     for (const isKept of [false, true]) {
       await press(await rowOf(region, "alice"), "Temporary password…");
       const d = await dialogOf("Give alice a temporary password?");
       expect(d.textContent).toContain("Their password stops working now");
       const box = d.querySelector<HTMLInputElement>("input[type=checkbox]")!;
-      expect(box.labels?.[0]?.textContent).toBe("End their API keys too");
+      expect(box.labels?.[0]?.textContent).toBe("End their API keys and open invitations too");
       expect(box.checked).toBe(true);
       if (isKept) {
         await userEvent.click(box);
@@ -353,11 +351,13 @@ describe("mountUsers", () => {
       await userEvent.click(button(d, "Make one"));
       const shown = await dialogOf("Temporary password for alice");
       expect(shown.textContent).toContain("Hand it over in person or by phone. It works once");
+      expect(shown.querySelector("code")?.textContent).toBe(given.temporary_password);
       await userEvent.click(button(shown, "Copy"));
       await userEvent.click(button(shown, "Done"));
       await vi.waitFor(() => {
         expect(noticeOf(region)).toBe("alice has a temporary password.");
       });
+      expect(document.body.textContent).not.toContain(given.temporary_password);
     }
     expect(fake.named("adminTemporaryPassword").map(({ args }) => args)).toEqual([
       [ALICE_USER.id, {}],
@@ -954,12 +954,12 @@ describe("mountUsers", () => {
 
   it.each([
     [
-      ["password", "temporary-password", "invites"],
+      ["password", "temporary-password", "admin-temporary-password", "invites"],
       "The account has no way to sign in until you give it a temporary password, in its row. To let the person choose their own password, invite them instead.",
     ],
     [
       ["password", "temporary-password"],
-      "The account has no way to sign in until you give it a temporary password, in its row.",
+      "The account has no way to sign in until the owner issues it a temporary password on the server.",
     ],
   ] as const)(
     "adds a user by name and permissions alone, and issues nothing (parts %j)",
