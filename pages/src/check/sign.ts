@@ -42,9 +42,10 @@ export function signOf(
   const under = (part: string): readonly string[] => app.words.under(part);
   const need = (part: string, codes: readonly string[]): void => {
     for (const code of codes) {
-      const key = `${part}.${code}`;
-      // Any name can stand in it: the API does not say which facts there are.
-      app.words.need(key, `/${part}`, say, app.words.namesOf(key));
+      for (const key of [`${part}.${code}`, ...app.words.reasonsOf(`${part}.${code}`)]) {
+        // Any name can stand in it: the API does not say which facts there are.
+        app.words.need(key, `/${part}`, say, app.words.namesOf(key));
+      }
     }
   };
   /** A condition can wait as well, and has one sentence for both. */

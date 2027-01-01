@@ -122,7 +122,7 @@ The sentence of each stands in the [words file](words.md#problems-and-warnings),
 | `urgent` | with `true` it stands above every page as well, and names the sign | `false` |
 
 - Problems come before warnings, and the oldest first in each.
-- The package has the sentences for conditions that shared libraries raise: `backup_late`, `backup_failed`, `backup_folder_gone`, `backup_old_stay`, `key_file_missing`, `key_file_foreign` and `data_reach_wide`.
+- The package has the sentences for conditions that shared libraries raise: `backup_late`, `backup_failed`, `backup_folder_gone`, `backup_old_stay`, `key_file_missing`, `key_file_foreign` and `data_reach_wide`. `key_file_unusable` and `tls_files_failing` have [one for each reason](words.md#problems-and-warnings).
 - The sign says "Looking…" until the server has answered this call for the first time, and "All good" only when the answer has no condition in it. When the server refuses the call, the sign says "Connected", and its panel offers "Retry". An app without this call always has "Connected".
 - When no answer comes, the sign says "Reconnecting…", and "Offline" after ten seconds. What it said before stays in the panel with its time. This call alone decides it: when another one gets no answer, this one is sent to find out. An app without it asks for its version instead.
 - An answer that comes from a proxy whose app is away counts as none.

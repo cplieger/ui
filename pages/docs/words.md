@@ -100,6 +100,20 @@ Each [condition that your server names](app.md#what-is-wrong-in-the-app) has the
 
 A fact is written by the end of its name: `_bytes` as a size, `_ms` as a length of time, `_ratio` as a percentage and `_at` as a moment. Every other number is written for the reader, and it can choose between forms. Where the server leaves a fact out, a dash stands in its place.
 
+A condition with the fact `reason` can have a sentence for each, where each asks for another step. The first one stands for every reason that has none:
+
+```json
+"conditions": {
+  "source_refused": {
+    "": "{name} refuses this app.",
+    "wrong_key": "{name} does not know the API key. Enter the right one.",
+    "too_old": "{name} is too old for this app. Update it."
+  }
+}
+```
+
+The package has such sentences for some codes of its own. With your own first sentence for one of these codes, only your own reasons are used.
+
 ## Words that come with the package
 
 The package has sentences for error codes that are the same in every API built with [httpwire](https://github.com/cplieger/go/tree/main/httpwire), such as `not_found`, `rate_limited`, `store_full` and `stale_version`. It also has the titles of the settings and the account, and the words of [settings that every app calls the same](settings.md#their-words). Leave these out of your file. If you want other words for one, put it there under the same key, and yours is used. For a code that has no sentence yet, the checker says so.

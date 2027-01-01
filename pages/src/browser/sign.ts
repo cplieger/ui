@@ -10,7 +10,7 @@ import { createHeaderStatus, type StatusCondition } from "@cplieger/ui/header-st
 
 import type { Plan } from "../plan.ts";
 import { hasReached } from "./calls.ts";
-import { sentenceOf } from "./facts.ts";
+import { sentenceOf, wordOf } from "./facts.ts";
 import type { Live } from "./live.ts";
 import type { Send } from "./send.ts";
 import type { App } from "./shown.ts";
@@ -232,6 +232,7 @@ export function signOf(options: SignOptions): Sign {
 function conditionOf(one: unknown, { conditions }: Plan, app: App): StatusCondition {
   const code = plain(at(one, "/code"));
   const { go, urgent } = conditions[code] ?? {};
+  const facts = at(one, "/facts");
   const [since, seen] = ["/since", "/seen"].map((path) => {
     const moment = Date.parse(plain(at(one, path) ?? ""));
     return Number.isNaN(moment) ? undefined : moment;
@@ -240,8 +241,8 @@ function conditionOf(one: unknown, { conditions }: Plan, app: App): StatusCondit
   return {
     id: `${code} ${plain(at(one, "/id") ?? "")}`,
     level: at(one, "/level") === "problem" ? "problem" : "warning",
-    title: sentenceOf(app.words[`conditions.${code}`] ?? code, {
-      ...(at(one, "/facts") as object | undefined),
+    title: sentenceOf(wordOf(app.words, `conditions.${code}`, facts) ?? code, {
+      ...(facts as object | undefined),
       id: at(one, "/id"),
     }),
     ...(urgent === true && { urgent }),

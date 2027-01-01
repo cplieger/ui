@@ -6,7 +6,7 @@
 import { bytes, date, duration, number, percent } from "@cplieger/ui/format";
 import { textOf, type Thing } from "@cplieger/ui/list";
 
-import { isMissing, plain } from "./values.ts";
+import { at, isMissing, plain } from "./values.ts";
 import { say } from "./words.ts";
 
 /** What stands in place of a fact that the server has left out. */
@@ -24,6 +24,16 @@ export function sentenceOf(sentence: string, facts: unknown): string {
       MISSING,
     ),
   );
+}
+
+/** The word `key` for what has these facts: the one for its `reason`, where the
+ *  app has one, such as `conditions.key_file_unusable.damaged`. */
+export function wordOf(
+  words: Readonly<Record<string, string>>,
+  key: string,
+  facts: unknown,
+): string | undefined {
+  return words[`${key}.${plain(at(facts, "/reason") ?? "")}`] ?? words[key];
 }
 
 /** A fact as a person reads it: its name ends with what it is. */

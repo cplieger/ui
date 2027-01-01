@@ -77,6 +77,51 @@ describe("the conditions of an app", () => {
     expect(plan?.words["conditions.source_down"]).toBe("{name} does not answer.");
   });
 
+  /** The keys of the plan's sentences for `code`, without what they have in common. */
+  const reasonsIn = (words: object, code: string): readonly string[] =>
+    Object.keys(words).flatMap((key) => {
+      const [, one, reason = ""] = key.split(".");
+      return one === code ? [reason] : [];
+    });
+
+  it("can have a sentence for each reason", () => {
+    const { faults, plan } = checked(
+      "machines",
+      saying(["disk_low", "source_down"], ({ words }) => {
+        words.conditions.source_down = {
+          "": "{name} does not answer.",
+          timeout: "{name} is too slow.",
+        };
+      }),
+    );
+    expect(faults.filter((one) => one.note !== true)).toEqual([]);
+    expect(plan?.words["conditions.source_down.timeout"]).toBe("{name} is too slow.");
+  });
+
+  it("have the package's sentences for each reason, unless the app has its own for the code", () => {
+    const codes = ["disk_low", "source_down", "tls_files_failing", "key_file_unusable"];
+    // The lists of go/httpserver's CertFilesReason and go/health's KeyFileUnusable,
+    // whose "other" is the first sentence.
+    const certificate =
+      "bad_path expired half link_broken malformed mismatch missing no_host_name not_yet_valid unreadable";
+    const { words = {} } = checked("machines", saying(codes)).plan ?? {};
+    expect(reasonsIn(words, "tls_files_failing")).toEqual(["", ...certificate.split(" ")]);
+    expect(reasonsIn(words, "key_file_unusable")).toEqual([
+      "",
+      "damaged",
+      "no_access",
+      "wrong_owner",
+    ]);
+    const own = checked(
+      "machines",
+      saying(codes, (app) => {
+        app.words.conditions.key_file_unusable = { "": "It is no good.", damaged: "It is broken." };
+      }),
+    );
+    expect(own.faults.filter((one) => one.note !== true)).toEqual([]);
+    expect(reasonsIn(own.plan?.words ?? {}, "key_file_unusable")).toEqual(["", "damaged"]);
+  });
+
   it("are not there where the API has no such call, or one that says something else", () => {
     expect(checked("machines").plan?.status).toBeUndefined();
     const { plan } = checked("machines", (app) => {
@@ -117,6 +162,18 @@ describe("the conditions of an app", () => {
       ["disk_low"],
       () => undefined,
       'words/en.json /conditions/source_down: nobody uses the word "conditions.source_down"',
+    ],
+    [
+      "a reason of a condition that is not there",
+      ["disk_low", "source_down"],
+      ({ words }) => (words.conditions["disk_lost.quota"] = "The quota is used up."),
+      'words/en.json /conditions/disk_lost.quota: nobody uses the word "conditions.disk_lost.quota"',
+    ],
+    [
+      "a reason without a name",
+      ["disk_low", "source_down"],
+      ({ words }) => (words.conditions["disk_low."] = "The quota is used up."),
+      'words/en.json /conditions/disk_low.: nobody uses the word "conditions.disk_low."',
     ],
     [
       "a way with a field that a condition has not",

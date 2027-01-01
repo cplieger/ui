@@ -39,6 +39,7 @@ const plan: Plan = {
     "conditions.source_down":
       "{name} ({id}) does not answer, {tries_count, plural, one {# try} other {# tries}} so far.",
     "conditions.disk_low": "The disk is nearly full: {free_bytes} are left.",
+    "conditions.disk_low.quota": "The quota is nearly used up: {free_bytes} are left.",
   },
 };
 const down = {
@@ -170,6 +171,14 @@ describe("the sign in the header", () => {
     expect(banner.hidden).toBe(false);
     expect(banner.textContent).toContain("The disk is nearly full");
     expect(banner.textContent).not.toContain("Sonarr");
+  });
+
+  test("says why, where the app has a sentence for the reason", async () => {
+    const facts = { ...low.facts, reason: "quota" };
+    const { panel } = sign(() => done({ conditions: [{ ...low, facts }] }));
+    await vi.waitFor(() => {
+      expect(panel.textContent).toMatch(/The quota is nearly used up: 2(?:\.\d+)?.GB are left\./u);
+    });
   });
 
   test("shows a condition that came later than the page by its code", async () => {

@@ -374,11 +374,13 @@ describe("what waits for the person", () => {
       ...plan.words,
       "pages.needs.title": "What waits for you",
       "conditions.key_refused": "{name} refuses the API key.",
+      "conditions.key_refused.ended": "The API key for {name} has run out.",
       "needs.review": "Your review is asked for.",
     },
   };
   let sent: Request[];
   let isRefused = false;
+  let more: readonly ReturnType<typeof need>[] = [];
   /** The readings of what waits, and whether nobody asked for them. */
   const readings = (): readonly boolean[] =>
     sent
@@ -395,6 +397,7 @@ describe("what waits for the person", () => {
     const items = [
       need("key_refused", "7", { name: "Sonarr" }),
       need("review", "12", undefined, "decide"),
+      ...more,
     ];
     const data =
       request.method === "GET"
@@ -408,15 +411,16 @@ describe("what waits for the person", () => {
   };
   const meWho = (...rights: string[]): MeResponse =>
     meWith({}, { user: { ...MIKA, rights: rights.map((name) => ({ name, counts: true })) } });
-  const opened = (address: string, rights: string[], more: Partial<Program> = {}): void => {
+  const opened = (address: string, rights: string[], program: Partial<Program> = {}): void => {
     sent = [];
     isRefused = false;
+    more = [];
     open(address, {
       plan: waiting,
       own: { ...own, needs: () => import("./own/needs.ts") },
       door: doorOf(meWho(...rights)),
       fetchFn,
-      ...more,
+      ...program,
     });
   };
   const entry = (): Element | null => host.querySelector('.cp-nav a[href="/needs"]');
@@ -437,6 +441,15 @@ describe("what waits for the person", () => {
     expect(rows()[0]).toContain("Sonarr refuses the API key.");
     expect(rows()[1]).toContain("Your review is asked for.");
     expect(host.querySelector('main .cp-list a[href="/settings/general"]')).not.toBeNull();
+  });
+
+  test("says why, where the app has a sentence for the reason", async () => {
+    opened("/needs", []);
+    more = [need("key_refused", "8", { name: "Radarr", reason: "ended" })];
+    await until(() => expect(host.querySelectorAll("main .cp-list > li")).toHaveLength(3));
+    const text = host.querySelector("main .cp-list")?.textContent;
+    expect(text).toContain("Sonarr refuses the API key.");
+    expect(text).toContain("The API key for Radarr has run out.");
   });
 
   test("can be muted only by whoever has the right for it", async () => {
