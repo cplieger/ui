@@ -56,6 +56,7 @@ export const accountActions = [
   "auth.admin_user_create",
   "auth.admin_user_update",
   "auth.admin_user_delete",
+  "auth.admin_temporary_password",
   "auth.admin_owner",
   "auth.admin_unlink_oidc",
   "auth.admin_invite",

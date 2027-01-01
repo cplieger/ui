@@ -916,7 +916,7 @@ export const defaultAccountWords = {
         : [
             `${many ? "Their" : "Its"} ${invites === 1 ? "unused invite stops" : `${String(invites)} unused invites stop`} working too.`,
           ]),
-      `People ${many ? "they" : "it"} added or changed stay, with any password an API key set: disable them in the users list, or have the owner issue a temporary password on the server.`,
+      `People ${many ? "they" : "it"} added or changed stay, with any password an API key set: disable them in the users list, or give them a temporary password there.`,
     ].join(" ");
   },
   "users.title": "Users",
@@ -1038,17 +1038,28 @@ export const defaultAccountWords = {
   /** `invites`: the app takes invites, the way a person sets their own
    *  password. */
   "users.addSentence": (invites: boolean): string =>
-    `The account has no way to sign in until the owner issues it a temporary password on the server.${invites ? " To let the person choose their own password, invite them instead." : ""}`,
+    `The account has no way to sign in until you give it a temporary password, in its row.${invites ? " To let the person choose their own password, invite them instead." : ""}`,
   "users.addSubmit": "Add user",
   "users.addBusy": "Adding…",
   "users.added": (name: string): string => `${name} is added.`,
-  /** Under the users table: a temporary password, a second factor's reset
-   *  and a new single sign-on link are the owner's, on the server's admin
-   *  socket. `owner`: the viewer is an owner. */
+  /** Under the users table: a second factor's reset and a new single sign-on
+   *  link are the owner's, on the server's admin socket. `owner`: the viewer is
+   *  an owner. */
   "users.onServer": (owner: boolean): string =>
     owner
-      ? "To issue a temporary password, reset a second factor or replace a single sign-on link, use the app's admin socket on the server."
-      : "To issue a temporary password, reset a second factor or replace a single sign-on link, ask the owner to reset the account on the server.",
+      ? "To help an owner who cannot sign in, reset a second factor or replace a single sign-on link, use the app's admin socket on the server."
+      : "To reset a second factor or replace a single sign-on link, ask the owner to reset the account on the server.",
+  "users.temporary": "Temporary password…",
+  "users.temporaryTitle": (name: string): string => `Give ${name} a temporary password?`,
+  "users.temporarySentence":
+    "Their password stops working now, and they are signed out everywhere. A passkey or an authenticator app they have stays, and is asked for at the sign-in.",
+  "users.temporaryKeys": "End their API keys too",
+  "users.temporaryAnswer": "Make one",
+  "users.temporaryBusy": "Making…",
+  "users.temporaryShown": (name: string): string => `Temporary password for ${name}`,
+  "users.temporaryLine": (until: string): string =>
+    `Hand it over in person or by phone. It works once, until ${until}, and its holder chooses a password of their own with it.`,
+  "users.temporaryMade": (name: string): string => `${name} has a temporary password.`,
   /** `auth_last_method` on an unlink. */
   "users.lastMethod":
     "This account would have no way to sign in. The owner replaces its link on the server.",

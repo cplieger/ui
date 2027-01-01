@@ -55,7 +55,7 @@ import { givesAny, rightChips, rightLabel, rightsField, type RightsField } from 
 import type { AccountAction } from "./run.js";
 import { cycle, latest, question, read, slot, failedRead } from "./screen.js";
 import { showSecret } from "./shown.js";
-import { signedInScreen, type SignedInOptions } from "./signed-in.js";
+import { may, signedInScreen, type SignedInOptions } from "./signed-in.js";
 import type { StepUpAnswer } from "./step-up.js";
 
 export interface UsersOptions extends SignedInOptions {
@@ -730,6 +730,24 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
         });
       }
     }
+    const m = u.methods;
+    // access refuses one that its holder could do nothing with.
+    const isOfUse =
+      u.enabled &&
+      m?.local_methods_dormant !== true &&
+      (!u.oidc_linked || m?.password === true || (m?.passkey_count ?? 0) > 0);
+    // Nobody helps somebody who may do more.
+    const isAbove = u.owner || u.rights.some((r) => !may(me, r.name));
+    if (touch && !isAbove && isOfUse && has("temporary-password")) {
+      actions.push({
+        text: w["users.temporary"],
+        key: `user-temporary-${id}`,
+        asks: true,
+        run: (opener) => {
+          giveTemporary(u, opener);
+        },
+      });
+    }
     if (touch && has("single-sign-on") && u.oidc_linked) {
       actions.push({
         text: w["users.unlink"],
@@ -762,6 +780,63 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
       });
     }
     return actions;
+  }
+
+  /** Gives `u` a temporary password, after saying what it ends, and shows it
+   *  once. */
+  function giveTemporary(u: UserView, opener: HTMLElement): void {
+    notices.clear();
+    const key = `user-temporary-${String(u.id)}`;
+    const d = formDialog({
+      words: w,
+      title: w["users.temporaryTitle"](u.username),
+      sentence: w["users.temporarySentence"],
+      submit: w["users.temporaryAnswer"],
+      busy: w["users.temporaryBusy"],
+      done: false,
+      opener,
+      ...life,
+    });
+    d.submit.dataset["tone"] = "danger";
+    const box = h("input", { class: "cp-checkbox" });
+    box.type = "checkbox";
+    box.checked = true;
+    // Where nobody can tell, the box stands there.
+    if (!keysKnown || keys.some((one) => one.user_id === u.id)) {
+      const choice = h("label", { class: "cp-list-row" });
+      choice.append(box, h("span", {}, w["users.temporaryKeys"]));
+      d.stack.append(choice);
+    }
+    d.cancel.focus();
+    d.form.addEventListener("submit", () => {
+      if (d.held()) {
+        return;
+      }
+      const kept = box.checked ? {} : { keep_keys: true };
+      void sendForm(
+        d,
+        "auth.admin_temporary_password",
+        key,
+        () => client.adminTemporaryPassword(u.id, kept),
+        undefined,
+        () => false,
+      ).then(async (made) => {
+        if (made === undefined) {
+          return;
+        }
+        await showSecret(
+          {
+            title: w["users.temporaryShown"](u.username),
+            line: w["users.temporaryLine"](clockAt(made.expires_at)),
+            label: w["signIn.temporaryLabel"],
+            secret: made.temporary_password,
+          },
+          w,
+        );
+        notices.show("success", w["users.temporaryMade"](u.username));
+        await refresh(key);
+      });
+    });
   }
 
   /** What an unlinked person can do next, as the server's last-method
