@@ -291,15 +291,17 @@ const CONDITIONS = {
   backup_old_stay: "An old backup could not be removed, so the folder keeps growing.",
   data_reach_wide: "Others on the server can reach the app's data.",
   key_file_foreign:
-    "The key file {path} is of another installation, so stored passwords cannot be read. Stop the app, put the right file back and start it again.",
+    "The key file {path} is of another installation, so stored passwords cannot be read. Stop the app, keep a copy of this file, put the right one in its place and start the app again.",
   key_file_gone:
     "The key file {path} went away while the app runs. Write it again before the app stops, or stored passwords cannot be read any more.",
   key_file_missing:
     "The key file {path} is gone, so stored passwords cannot be read. Stop the app, put the file back and start it again.",
+  key_file_older:
+    "The key file {path} is one from before, and the stored passwords need that of {later_key_at}. Stop the app, keep a copy of this file, put the later one in its place and start the app again. If that one is lost for good, a command on the server lets the app go on with this one.",
   key_file_unusable:
     "The key file {path} cannot be used, so stored passwords cannot be read. The app's log says why.",
   "key_file_unusable.damaged":
-    "The key file {path} holds no key, so stored passwords cannot be read. Stop the app, put the right file back and start it again.",
+    "The key file {path} is damaged, so stored passwords cannot be read. Stop the app, keep a copy of this file, put the right one in its place and start the app again.",
   "key_file_unusable.no_access":
     "The app may not read the key file {path} or not write in its folder, so stored passwords cannot be read. Look at the permissions of both, and start the app again.",
   "key_file_unusable.wrong_owner":
@@ -363,27 +365,27 @@ const CONDITIONS = {
   tls_candidate_root_invalid: "The new certificate authority cannot be read.",
   tls_files_expiring: "Your own certificate runs out: {not_after_at}.",
   tls_files_failing:
-    "Your own certificate cannot be used ({reason}). The last good one counts until it runs out.",
+    "Your own certificate cannot be used ({reason}). The last good one counts until it runs out or the app restarts.",
   "tls_files_failing.bad_path":
-    "The paths of your own certificate and of its key have to be full ones, without “..” in them. The last good certificate counts until it runs out.",
+    "The paths of your own certificate and of its key have to be full ones, without “..” in them. Until then, browsers get the app's own certificate and may warn. If one lets you in no more, open the app by its number at home.",
   "tls_files_failing.expired":
-    "The certificate in your file has run out. Put a renewed one there. The last good one counts until it runs out.",
+    "The certificate in your file has run out. Put a renewed one there. Until then, browsers get the app's own certificate and may warn. If one lets you in no more, open the app by its number at home.",
   "tls_files_failing.half":
-    "Your own certificate needs two files, and only one of them is entered. The last good one counts until it runs out.",
+    "Your own certificate needs two files, and only one of them is entered. Until then, browsers get the app's own certificate and may warn. If one lets you in no more, open the app by its number at home.",
   "tls_files_failing.link_broken":
-    "The file of your own certificate or of its key is a link that leads nowhere. With certbot in Docker, the app needs its whole folder, not “live” alone. The last good certificate counts until it runs out.",
+    "The file of your own certificate or of its key is a link that leads nowhere. With certbot in Docker, the app needs its whole folder, not “live” alone. The last good certificate counts until it runs out or the app restarts.",
   "tls_files_failing.malformed":
-    "The file of your own certificate or of its key is damaged, or is no PEM file. A key with a password does not work. The last good certificate counts until it runs out.",
+    "The file of your own certificate or of its key is damaged, or is no PEM file. A key with a password does not work. The last good certificate counts until it runs out or the app restarts.",
   "tls_files_failing.mismatch":
-    "Your own certificate and its key do not belong together. The last good certificate counts until it runs out.",
+    "Your own certificate and its key do not belong together. With certbot, they are fullchain.pem and privkey.pem. The last good certificate counts until it runs out or the app restarts.",
   "tls_files_failing.missing":
-    "The file of your own certificate or of its key is not there. The last good certificate counts until it runs out.",
+    "The file of your own certificate or of its key is not there. In Docker, look whether its folder is mounted into the app. The last good certificate counts until it runs out or the app restarts.",
   "tls_files_failing.no_host_name":
-    "The certificate in your file is for no name, such as notes.example.org, so no browser takes it. The last good one counts until it runs out.",
+    "The certificate in your file is for no name, such as notes.example.org, so no browser takes it. The last good one counts until it runs out or the app restarts.",
   "tls_files_failing.not_yet_valid":
-    "The certificate in your file does not count yet. Look whether the clock of the server is right. The last good one counts until it runs out.",
+    "The certificate in your file does not count yet. Look whether the clock of the server is right. The last good one counts until it runs out or the app restarts.",
   "tls_files_failing.unreadable":
-    "The app cannot read the file of your own certificate or of its key. Look at the permissions of both, and whether the folder answers when it is on another machine. The last good certificate counts until it runs out.",
+    "The app cannot read the file of your own certificate or of its key. Look at the permissions of both, and whether the folder answers when it is on another machine. The last good certificate counts until it runs out or the app restarts.",
   tls_leaf_file_unwritten: "The certificate could not be written to its file.",
   tls_reissue_failed: "A new certificate could not be made. The old one is still used.",
   tls_root_expiring:
