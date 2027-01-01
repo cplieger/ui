@@ -17,6 +17,7 @@ import {
 } from "@cplieger/access";
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
+import { notice } from "../../feedback/notice/notice.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
 import { h } from "../../core/tree/tree.js";
@@ -112,7 +113,10 @@ function setupScreen(
       }
       x.holdable = [];
       shown = setupForm(state, webauthn);
-      x.body.replaceChildren(shown.form);
+      x.body.replaceChildren(
+        ...(state.restored ? [notice("neutral", w["setup.restored"])] : []),
+        shown.form,
+      );
       if (said !== undefined) {
         x.say(said);
       }

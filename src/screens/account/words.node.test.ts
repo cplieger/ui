@@ -37,6 +37,8 @@ const OWN: ReadonlySet<string> = new Set([
   "rights",
   "security",
   "sessions",
+  "browsers",
+  "activity",
   "settings",
   "setup",
   "shown",

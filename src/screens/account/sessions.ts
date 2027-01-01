@@ -1,12 +1,13 @@
 /**
  * sessions.ts — Account and security's Sessions: a `.cp-table` of the
  * person's signed-in devices, this one first, each with Rename… and Sign
- * out, and "Sign out everywhere else…" naming the count, as
+ * out, then the browsers the account knows and nobody is signed in on, each
+ * with Forget, and a button for all others of both, as
  * docs/guide/screens.md "Account and security" says.
  * @module
  */
 
-import { authCode, type SessionView } from "@cplieger/access";
+import { authCode, type BrowserView, type SessionView } from "@cplieger/access";
 import { parseInstant } from "@cplieger/httpwire";
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
@@ -17,9 +18,9 @@ import { lost } from "./answer.js";
 import { deviceName } from "./device.js";
 import { readInstant } from "./instant.js";
 import { actionButton, cell, cellStack, table, time } from "./dom.js";
-import { screenPart } from "./part.js";
+import { screenPart, type Got } from "./part.js";
 import { named } from "./rename.js";
-import { cycle, question, read, slot } from "./screen.js";
+import { cycle, failedRead, question, read, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
 import type { StepUpAnswer } from "./step-up.js";
 import { isTag } from "../../core/realm/realm.js";
@@ -27,6 +28,12 @@ import { isTag } from "../../core/realm/realm.js";
 export interface SessionsSection {
   /** Reads the sessions again and redraws them. */
   refresh(focus?: string): Promise<void>;
+}
+
+interface Places {
+  readonly sessions: readonly SessionView[];
+  /** Empty where the app has no list of them. */
+  readonly browsers: readonly BrowserView[];
 }
 
 /** Fills `body` with the sessions, read from the client. */
@@ -42,8 +49,9 @@ export function drawSessions(
   content.dataset["part"] = "sessions";
   body.replaceChildren(notices.root, content);
   let list: readonly SessionView[] = [];
-  /** The sessions being signed out, and those that are: a row stands until
-   *  the list is read again. */
+  let browsers: readonly BrowserView[] = [];
+  /** The sessions and browsers that are going, and those that have gone: a
+   *  row stands until the list is read again. */
   const leaving = new Set<string>();
   // A page Back brings back asks the server again, which says how it stands.
   addEventListener(
@@ -53,17 +61,28 @@ export function drawSessions(
     },
     ctx.life,
   );
-  const part = screenPart<readonly SessionView[]>({
+  const known = async (): Promise<Got<readonly BrowserView[]>> => {
+    const none = { ok: true, data: [] } as const;
+    const got = has("browsers") ? await read(() => client.browsers()) : none;
+    return !got.ok && authCode(got) === "not_found" ? none : got;
+  };
+  const part = screenPart<Places>({
     content,
     heading,
     notices,
     signal: ctx.signal,
-    read: () => read(() => client.sessions()),
+    read: async () => {
+      const [sessions, all] = await Promise.all([read(() => client.sessions()), known()]);
+      return sessions.ok && all.ok
+        ? { ok: true, data: { sessions: sessions.data, browsers: all.data } }
+        : failedRead(sessions, all);
+    },
     refused: (r, again) => {
       ctx.unread(r, notices, again);
     },
     draw: (got) => {
-      list = order(got);
+      list = order(got.sessions);
+      browsers = got.browsers;
       draw();
     },
   });
@@ -115,6 +134,18 @@ export function drawSessions(
           revoke(s, name, opener);
         },
       });
+      const browser = browsers.find((one) => one.id === s.browser_id);
+      if (browser !== undefined) {
+        actions.push({
+          text: w["browsers.signOutForget"],
+          key: `browser-forget-${s.id}`,
+          label: w["browsers.signOutForgetLabel"](name),
+          danger: true,
+          run: (opener) => {
+            forget(browser, name, opener);
+          },
+        });
+      }
       const controls = rowActions(ctx, name, actions);
       const at =
         s.auth_time === undefined ? w["sessions.signedInUnknown"] : ago(s.auth_time, ctx.life);
@@ -144,30 +175,73 @@ export function drawSessions(
       );
       t.body.append(tr);
     }
-    const parts: Node[] = [t.root];
-    const others = list.filter((s) => !s.current).length;
-    if (others > 0) {
-      const all = actionButton(w["sessions.others"], { icon: "log-out" });
-      all.dataset["cpAction"] = "sessions-others";
-      all.toggleAttribute("data-cp-asks", true);
-      const confirm = enhanceConfirm(all, {
-        busy: w["sessions.othersBusy"],
-        done: false,
-        ...ctx.life,
-      });
-      all.addEventListener(
-        "click",
-        () => {
-          signOutOthers(others, all, confirm);
-        },
-        ctx.life,
+    const out = browsers
+      .filter((one) => !one.signed_in)
+      .toSorted((a, b) => parseInstant(b.last_used) - parseInstant(a.last_used));
+    for (const one of out) {
+      const name = deviceName(one, w);
+      const first = cell(line(w["browsers.first"], ago(one.first_used, ctx.life)));
+      first.dataset["priority"] = "low";
+      const address = cell();
+      address.dataset["priority"] = "low";
+      if (one.last_ip !== undefined) {
+        address.append(h("span", { class: "cp-mono" }, one.last_ip));
+      }
+      const method = cell();
+      method.dataset["priority"] = "mid";
+      const tr = h("tr");
+      tr.append(
+        rowHead(cellStack(h("span", {}, name), w["browsers.signedOut"])),
+        method,
+        first,
+        cell(ago(one.last_used, ctx.life)),
+        address,
+        rowActions(ctx, name, [
+          {
+            text: w["browsers.forget"],
+            key: `browser-forget-${one.id}`,
+            label: w["browsers.forgetLabel"](name),
+            run: (opener) => {
+              forget(one, name, opener);
+            },
+          },
+        ]),
       );
-      const bar = h("div", { class: "cp-cluster" });
-      bar.append(all);
-      parts.push(bar);
+      t.body.append(tr);
     }
-    content.replaceChildren(...parts);
+    const others = list.filter((s) => !s.current).length;
+    const strangers = browsers.filter((one) => !one.current).length;
+    const bar = h("div", { class: "cp-cluster" });
+    if (others > 0) {
+      bar.append(everyOther("sessions", others));
+    }
+    if (strangers > 0) {
+      bar.append(everyOther("browsers", strangers));
+    }
+    content.replaceChildren(t.root, ...(bar.childElementCount > 0 ? [bar] : []));
   };
+
+  /** The button that ends all others, of the sessions or of the browsers. */
+  function everyOther(what: keyof Places, count: number): HTMLElement {
+    const all = actionButton(w[`${what}.others`], {
+      ...(what === "sessions" && { icon: "log-out" }),
+    });
+    all.dataset["cpAction"] = `${what}-others`;
+    all.toggleAttribute("data-cp-asks", true);
+    const confirm = enhanceConfirm(all, {
+      busy: w[`${what}.othersBusy`],
+      done: false,
+      ...ctx.life,
+    });
+    all.addEventListener(
+      "click",
+      () => {
+        endOthers(what, count, all, confirm);
+      },
+      ctx.life,
+    );
+    return all;
+  }
 
   function rename(s: SessionView, node: HTMLElement, opener: HTMLElement): void {
     notices.clear();
@@ -241,11 +315,48 @@ export function drawSessions(
     void run();
   }
 
-  function signOutOthers(count: number, opener: HTMLElement, confirm: Confirm): void {
+  /** Ends the sessions on `one` too. */
+  function forget(one: BrowserView, name: string, opener: HTMLElement): void {
+    const run = async (): Promise<void> => {
+      if (leaving.has(one.id)) {
+        return;
+      }
+      leaving.add(one.id);
+      notices.clear();
+      const a = await ctx.write(
+        "auth.browser_forget",
+        w["security.recent"],
+        () => client.forgetBrowser(one.id),
+        `browser-forget-${one.id}`,
+      );
+      if (a.kind === "done" && a.result.ok) {
+        if (one.current) {
+          ctx.leave("signed-out");
+          return;
+        }
+        notices.show("success", w["browsers.forgotten"](name));
+        void refresh();
+        return;
+      }
+      leaving.delete(one.id);
+      settle(a, run);
+      if (opener.isConnected) {
+        opener.focus();
+      }
+    };
+    void run();
+  }
+
+  function endOthers(
+    what: keyof Places,
+    count: number,
+    opener: HTMLElement,
+    confirm: Confirm,
+  ): void {
     notices.clear();
-    void question(w["sessions.othersSentence"], {
-      title: w["sessions.othersQuestion"],
-      answer: w["sessions.othersAnswer"](count),
+    void question(w[`${what}.othersSentence`], {
+      title: w[`${what}.othersQuestion`],
+      answer: w[`${what}.othersAnswer`](count),
       cancel: w["security.cancel"],
       danger: true,
     }).then(async (yes) => {
@@ -257,19 +368,26 @@ export function drawSessions(
         const got = await cycle(
           confirm,
           () =>
-            ctx.write(
-              "auth.sessions_revoke_others",
-              w["security.recent"],
-              () => client.revokeOtherSessions(),
-              "sessions-others",
-            ),
+            what === "sessions"
+              ? ctx.write(
+                  "auth.sessions_revoke_others",
+                  w["security.recent"],
+                  () => client.revokeOtherSessions(),
+                  "sessions-others",
+                )
+              : ctx.write(
+                  "auth.browsers_forget_others",
+                  w["security.recent"],
+                  () => client.forgetOtherBrowsers(),
+                  "browsers-others",
+                ),
           (a) => a.kind === "done" && a.result.ok,
         );
         if (got === undefined) {
           return;
         }
         if (settle(got.answer, run)) {
-          notices.show("success", w["sessions.othersDone"]);
+          notices.show("success", w[`${what}.othersDone`]);
           await refresh();
           heading.focus();
         }

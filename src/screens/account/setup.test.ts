@@ -120,6 +120,14 @@ const COMMAND = "docker exec release-tracker release-tracker admin setup-token";
 const withToken = { token: { command: COMMAND } };
 
 describe("mountSetup: the form", () => {
+  it("says that a backup is back and whose things are whose then", async () => {
+    const fake = new Fake().answer("state", ok({ ...SETUP, restored: true }));
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(region.textContent).toContain("Set up your sign-in again, with the address you had");
+    });
+  });
+
   it("never submits a form natively once its signal aborts", async () => {
     const { region } = mount(undefined, withToken);
     await drawn(region);

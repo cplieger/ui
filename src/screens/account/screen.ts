@@ -30,6 +30,8 @@ export type AccountPart =
   | "profile"
   | "sessions"
   | "session-rename"
+  | "browsers"
+  | "activity"
   | "keys"
   | "key-rotate"
   | "key-rights"

@@ -67,7 +67,7 @@ function logKind(
   const sso = how("oidc");
   switch (e.kind) {
     case "signed_in":
-      return `Signed in${by}`;
+      return `Signed in${by}${e.new_browser === true ? ", in a new browser" : ""}`;
     case "stepped_up":
       return `Confirmed a recent sign-in${by}`;
     case "session_revoked": {
@@ -240,7 +240,7 @@ export const defaultAccountWords = {
   "trusted.label": "This is a trusted device",
   /** The app's two times: on a trusted device, and on any other. */
   "trusted.help": (trusted: string, other: string): string =>
-    `You stay signed in for ${trusted} after your last use. Without it: ${other}, and it ends when the browser closes.`,
+    `You stay signed in for ${trusted} after your last use. Without it: ${other}, and it ends when the browser closes. A page you have open in front of you is a use.`,
 
   "signIn.title": "Sign in",
   "signIn.password": "Password",
@@ -341,6 +341,9 @@ export const defaultAccountWords = {
   "auth_password_rejected.is_temporary_password":
     "This is the temporary password you were given. Choose your own.",
 
+  /** The accounts came from a backup, and nobody has set the app up since. */
+  "setup.restored":
+    "The backup is back. Set up your sign-in again, with the address you had: what belongs to it is yours then.",
   "setup.title": (app: string): string => `Set up ${app}`,
   "setup.token": "Setup token",
   "setup.tokenShow": "Show setup token",
@@ -727,6 +730,40 @@ export const defaultAccountWords = {
     n === 1 ? "Sign out 1 other session" : `Sign out ${String(n)} other sessions`,
   "sessions.othersBusy": "Signing out…",
   "sessions.othersDone": "Every other session is signed out.",
+  /** A browser the account knows and nobody is signed in on. */
+  "browsers.signedOut": "Signed out",
+  /** Before when a person first signed in on it. */
+  "browsers.first": "First used",
+  "browsers.forget": "Forget",
+  "browsers.forgetLabel": (name: string): string => `Forget ${name}`,
+  "browsers.signOutForget": "Sign out and forget",
+  "browsers.signOutForgetLabel": (name: string): string => `Sign out ${name} and forget it`,
+  "browsers.forgotten": (name: string): string =>
+    `${name} is forgotten. A sign-in there counts as one in a new browser.`,
+  "browsers.others": "Forget all others…",
+  "browsers.othersQuestion": "Forget every other browser?",
+  "browsers.othersSentence":
+    "They are signed out, and a sign-in there counts as one in a new browser. This one stays.",
+  "browsers.othersAnswer": (n: number): string =>
+    n === 1 ? "Forget 1 browser" : `Forget ${String(n)} browsers`,
+  "browsers.othersBusy": "Forgetting…",
+  "browsers.othersDone": "Every other browser is forgotten.",
+  "activity.title": "What happened on your account",
+  "activity.none": "Nothing yet.",
+  "activity.what": "What",
+  "activity.where": "Where",
+  "activity.when": "When",
+  "activity.more": "Show more",
+  "activity.moreBusy": "Reading…",
+  /** Who did it, where it was not the person themself in a browser. */
+  "activity.key": "With one of your API keys",
+  "activity.admin": "By an admin",
+  "activity.server": "With a command on the server",
+  /** Tries that failed in a row in browsers the account does not know. */
+  "activity.failed": (n: number, method: string): string => {
+    const what = method === "password" ? "passwords" : method === "passkey" ? "passkeys" : "codes";
+    return `At least ${String(n)} wrong ${what} in a row, from browsers you have not signed in on. If it was not you, nobody came in. A longer password or a passkey keeps it so.`;
+  },
 
   /** The column, on the people, the invites and the keys. */
   "rights.title": "Permissions",

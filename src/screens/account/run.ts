@@ -44,6 +44,8 @@ export const accountActions = [
   "auth.session_rename",
   "auth.session_revoke",
   "auth.sessions_revoke_others",
+  "auth.browser_forget",
+  "auth.browsers_forget_others",
   "auth.api_key_create",
   "auth.api_key_rename",
   "auth.api_key_revoke",

@@ -31,7 +31,7 @@ In order, the panel holds:
 4. An `<hr>`, then "Sign in with a passkey" with `key-round` when somebody in the app has one, and "Continue with" and the app's provider label when single sign-on is on, a button that asks the server for the provider's address, reads "Opening…" while it waits, then goes there.
 5. The recovery hint.
 
-**This is a trusted device** is a checkbox, off at first, in an app that offers it. It stands once, below the fields and above the first button, whichever way the person then signs in, and under single sign-on only above the provider's button. Its line gives the app's two times: "You stay signed in for 7 days after your last use. Without it: 30 minutes, and it ends when the browser closes." It keeps its state after a wrong password and through every further step. Setup, an invite and a registration hold the same box, since each signs the person in.
+**This is a trusted device** is a checkbox, off at first, in an app that offers it. It stands once, below the fields and above the first button, whichever way the person then signs in, and under single sign-on only above the provider's button. Its line gives the app's two times: "You stay signed in for 7 days after your last use. Without it: 30 minutes, and it ends when the browser closes. A page you have open in front of you is a use." The client of access reports such a page by itself. It keeps its state after a wrong password and through every further step. Setup, an invite and a registration hold the same box, since each signs the person in.
 
 When `passkeySupport()` reports `conditional`, the address field's `autocomplete` is `"username webauthn"` and the page starts `signInWithPasskey` with `mediation: "conditional"` on load, so the browser's autofill offers the passkeys. Abort it before the passkey button's own request or a password submit.
 
@@ -149,6 +149,8 @@ While `GET /api/auth/state` says `setup_required`, every address opens the setup
 4. "This is a trusted device", in an app that offers it.
 5. The primary "Create account".
 
+In an app whose accounts came back from a backup (`restored`), a line above the form says so: "The backup is back. Set up your sign-in again, with the address you had: what belongs to it is yours then."
+
 After a password setup the app may offer a passkey: "Add a passkey to sign in without typing your password. You can also add one later.", with "Add a passkey" and "Skip". Then the app opens on its own [first run](layouts.md#first-run) states. Where the app requires a second factor, the answer is a pending sign-in whose next step is enrolment: the account exists, and the token is spent, only once the person sets one up. The screen continues into the sign-in's own setup step, and its recovery code, in the same panel.
 
 | Answer | Words |
@@ -238,6 +240,8 @@ Where the app manages sign-in through single sign-on for this person (`MeRespons
 
 **Sessions.** This device first, marked "This device", then the others by last activity. One signed in with the box checked is marked "Trusted device". Its columns are the label or else the browser, such as "Firefox on Linux", the sign-in method, the sign-in time and the last activity, each as a `<time>`, and the address. A session whose identity provider stated no sign-in time reads "Unknown" there. Row actions are "Rename…" and "Sign out". The section's action is "Sign out everywhere else…", and its confirmation names the count, such as "Sign out 3 other sessions".
 
+**The browsers the account knows,** in an app whose server lists them (`authBrowsers`), stand in the same table, below the sessions: those on which nobody is signed in any more, with "Signed out", when they were first and last used, and "Forget". A session on a known browser has "Sign out and forget" beside "Sign out". A sign-in on a forgotten browser counts as one in a new browser, where wrong passwords of strangers count too. "Forget all others…" does it for every other browser after a question that names the count. An old laptop that somebody has given away is the one to forget.
+
 **API keys.** Each key's label, its two ends in `.cp-mono` (`rt_exa…nce`), what it may do as chips, expiry, last use and state. A key another key made reads "Made with ci" under its label, and a key with no label reads "Unnamed API key".
 
 - "Create API key…" asks for a label of at most 128 characters once access maps it, marked "(Required)" in its label, what the key may do, and an expiry of 30, 90 or 365 days or "Never", 90 by default. "What this API key may do" has one checkbox for each permission the app names, with its sentence, and none is checked at first. The form asks for at least one, and a permission the person lacks is disabled with "You can give only permissions you have yourself." A permission that is as good as the whole app says so under it. A permission a key has and its person does not reads "Has no effect: the user does not have it." in the list. `auth_key_label_taken` says "You already have an API key named Agent." on the label. The key shows once.
@@ -248,6 +252,8 @@ Where the app manages sign-in through single sign-on for this person (`MeRespons
 - "Revoke…" asks first and says what stops, as in "Revoke backup script? Anything using it stops working at once, both its current and its previous secret." A key that minted others counts them: "Revoke ci and the API key made with it?"
 
 A person who may not make keys here sees the app's own line and link in place of "Create API key…". Somebody without the permission to make API keys sees the ones they have all the same, since these go on working, with "Rename…", "Pause" and "Revoke…" alone.
+
+**What happened on your account** stands last for whoever may not read the security log of the app (`authActivity`): the newest 20 entries, with the browser and the address, or "By an admin", "With a command on the server" and "With one of your API keys", and "Show more". A sign-in says when the browser was new. From five wrong tries in a row in browsers the account does not know, a warning above says how many there were. The log of the app shows an owner and an admin the same and more, so they do not have this list.
 
 ## Secrets shown once
 
