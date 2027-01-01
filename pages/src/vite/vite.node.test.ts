@@ -264,11 +264,14 @@ describe("a built app", () => {
 
   it("has the notices of its packages, and those that stand beside a font or an icon", () => {
     const notices = read(folder, "licenses/THIRD_PARTY_NOTICES.txt");
+    const { version } = JSON.parse(
+      readFileSync(join(REPOSITORY, PACKAGES.reactive, "package.json"), "utf8"),
+    ) as { version: string };
     for (const title of [
       "@cplieger/pages 0.0.0: LICENSE",
       "@cplieger/ui 0.0.0: fonts/LICENSE-atkinson-hyperlegible-next",
       "@cplieger/ui 0.0.0: icons/LICENSE-lucide",
-      "@cplieger/reactive 3.0.0-dev.21: NOTICE",
+      `@cplieger/reactive ${version}: NOTICE`,
     ]) {
       expect(notices).toContain(`${title}\n=====`);
     }

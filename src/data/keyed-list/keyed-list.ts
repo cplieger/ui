@@ -1234,7 +1234,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     throw error;
   }
   writeCount(false);
-  said = counter?.textContent ?? undefined;
+  said = counter?.textContent;
 
   if (sizes !== undefined && signal?.aborted !== true) {
     const listen = until(signal);
