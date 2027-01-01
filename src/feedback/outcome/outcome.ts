@@ -12,6 +12,7 @@ import { parseInstant } from "@cplieger/httpwire";
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { date } from "../../core/format/format.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
+import { safeHref } from "../../core/href/href.js";
 import { instances, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { safely } from "../../core/safely/safely.js";
 import { setAttr } from "../../core/tree/tree.js";
@@ -369,14 +370,15 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
       () => words.said?.(result) ?? result.words,
       () => result.words,
     );
-    if (result.href === undefined) {
+    const href = safeHref(result.href);
+    if (href === undefined) {
       show("done", result.words, offer, said);
       return;
     }
     const own = owned();
     const left = link;
     link = document.createElement("a");
-    link.href = result.href;
+    link.href = href;
     link.append(glyph(toneGlyph("success")), result.words);
     // First in the cell, so the words read before an Undo made later.
     outcome.prepend(link);

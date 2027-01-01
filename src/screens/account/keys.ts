@@ -22,6 +22,7 @@ import { enhanceRowDetail } from "../../data/table/table.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { toggleId } from "../../core/aria-list/aria-list.js";
+import { safeHref } from "../../core/href/href.js";
 import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
 import { generic, genericSignedIn, lost, noRight, rightGone } from "./answer.js";
@@ -322,9 +323,8 @@ export function drawKeys(
     }
     if (ctx.keysElsewhere !== undefined) {
       const p = h("p", { class: "cp-help" });
-      const a = h("a", {}, ctx.keysElsewhere.words);
-      a.href = ctx.keysElsewhere.href;
-      p.append(a);
+      const { words, href } = ctx.keysElsewhere;
+      p.append(h("a", { href: safeHref(href) }, words));
       return [p];
     }
     const b = plainButton(w["keys.create"], "plus");

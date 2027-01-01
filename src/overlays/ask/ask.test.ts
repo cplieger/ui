@@ -147,6 +147,17 @@ describe("ask", () => {
     await expect(reply).resolves.toBe(false);
   });
 
+  it("shows the words of a link alone when its address is none to follow", async () => {
+    const reply = ask("Their unused invites stop working too.", {
+      title: "Revoke ci?",
+      link: { text: "Show the people ci reached", href: "javascript:alert(1)" },
+    });
+    expect(open().textContent).toContain("Show the people ci reached");
+    expect(open().querySelector("a")).toBeNull();
+    await userEvent.click(button("Cancel"));
+    await expect(reply).resolves.toBe(false);
+  });
+
   it("asks for a value, answering on Enter with what was typed, and null when declined", async () => {
     const name = ask("Rename the passkey", { input: { initialValue: "Laptop", maxLength: 64 } });
     expect(open().getAttribute("role")).toBeNull();

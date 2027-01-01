@@ -414,15 +414,15 @@ describe("the login service", () => {
       client: { rights: () => Promise.resolve(isRead ? { ok: true, data: all } : { ok: false }) },
     } as unknown as Door;
     const send = async (call: string, args: { readonly body?: { readonly value: unknown } }) => {
-      const [, name = "", act] = call.split(".");
-      if (act === "save") {
+      const [, name = "", act, look] = call.split(".");
+      if (act === "save" && look === undefined) {
         saved.push(args.body?.value);
         stored[name] = args.body?.value as Record<string, unknown>;
       }
       return Promise.resolve({
         ok: true as const,
         status: 200,
-        data: { value: stored[name], tag: "1", secrets: {} },
+        data: look === "check" ? { fields: {} } : { value: stored[name], tag: "1", secrets: {} },
         headers: new Headers(),
       });
     };
