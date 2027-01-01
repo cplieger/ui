@@ -86,6 +86,8 @@ const ERRORS = {
   invalid_body: "Something here is not right yet.",
   invalid_path: "This address leads nowhere.",
   loopback_only: "This works only on the server itself.",
+  mail_needs_address:
+    "The app sends mails once it has an address. Until then only the test goes out.",
   mail_password_missing: "Enter the password that belongs to the user name.",
   mail_password_needs_encryption:
     "The name and the password would cross the network in the open. Choose an encryption, or leave the name empty.",
@@ -252,7 +254,7 @@ const SETTINGS = {
   "pages.signin.mail": "Mail server",
   "fields.signin.mail.save.enabled": "The app sends mail",
   "help.signin.mail.save.enabled":
-    "People get their invitation by mail then, confirm their address, and get back in by themselves when they forgot their password. The links in the mails need the app's address, which stands above. Without one, none goes out.",
+    "People get their invitation by mail then, confirm their address, and get back in by themselves when they forgot their password. The app needs an address for it, which stands above. Until then only the test goes out.",
   "fields.signin.mail.save.host": "Server",
   "help.signin.mail.save.host": "Such as smtp.example.org.",
   "fields.signin.mail.save.encryption": "Encryption",
