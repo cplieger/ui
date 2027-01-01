@@ -227,6 +227,38 @@ describe("a number", () => {
     expect(error()).toBeUndefined();
   });
 
+  it("has its thousands apart where it counts something, but not while somebody is in it", async () => {
+    const field = { name: "a", label: "A", kind: "number", unit: "lines", max: 1_000_000 } as const;
+    const save = one(field, { a: 100_000 });
+    expect(control().value).toBe("100,000");
+    host.querySelector<HTMLButtonElement>(".cp-stepper button")?.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(control());
+    expect(control().value).toBe("100000");
+    // Whoever comes by keyboard has all of it marked, and types over it.
+    await userEvent.keyboard("250000");
+    expect(control().value).toBe("250000");
+    await userEvent.keyboard("{ArrowUp}");
+    expect(control().value).toBe("250001");
+    await userEvent.tab();
+    expect(control().value).toBe("250,001");
+    expect((await save())?.values).toEqual({ a: 250_001 });
+    control().focus();
+    await userEvent.keyboard("{End}00");
+    control().blur();
+    await new Promise((done) => setTimeout(done));
+    expect(error()).toBe("Enter 1,000,000 or less.");
+  });
+
+  it("writes one that is a name as it is typed", async () => {
+    one({ name: "port", label: "Port", kind: "number", max: 65_535 }, { port: 18_451 });
+    expect(control().value).toBe("18451");
+    type("70000");
+    control().blur();
+    await new Promise((done) => setTimeout(done));
+    expect(error()).toBe("Enter 65535 or less.");
+  });
+
   it("takes a zero for a number and not for nothing", async () => {
     const save = one({ name: "a", label: "A", kind: "number", needed: true }, { a: 3 });
     type("0");

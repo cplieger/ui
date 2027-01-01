@@ -1410,6 +1410,14 @@ export function form(host: HTMLElement, options: FormOptions): Form {
             put: (value, was) => {
               put(stand, value, was);
             },
+            write: (text) => {
+              if (text === undefined) {
+                typed.delete(stand);
+              } else {
+                typed.set(stand, text);
+              }
+              redraw();
+            },
             typing: () => {
               if (wrong.get(stand)?.own === true) {
                 judge(spot);

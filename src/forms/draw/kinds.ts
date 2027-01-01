@@ -8,7 +8,7 @@
 import { isImeKey } from "../../core/ime/ime.js";
 import { h, type Kid } from "../../core/draw/draw.js";
 import { announce } from "../../feedback/announce/announce.js";
-import { bytes } from "../../core/format/format.js";
+import { bytes, number as inWords } from "../../core/format/format.js";
 import { isFile } from "../../core/realm/realm.js";
 import { enhanceFiles } from "../file/file.js";
 import { pieceOf } from "../form/pieces.js";
@@ -49,6 +49,9 @@ interface FieldEnv {
   readonly typed?: string | undefined;
   /** What a person has made of it. */
   readonly put: (value: Value, typed?: string) => void;
+  /** Writes the same value as `typed` while somebody is in the field, and as it
+   *  would be written again without. */
+  readonly write: (typed?: string) => void;
   /** To call when what `pending` answers may have changed. */
   readonly typing: () => void;
   /** It is saved as soon as it is changed. */
@@ -112,6 +115,11 @@ const limits = (
   }
   return min === undefined ? words.atMost(say(max ?? 0)) : words.atLeast(say(min));
 };
+
+/** `n` as it is read: a count of something, "100,000 lines", with the thousands
+ *  apart, and a number that is a name, such as a port, as it is typed. */
+const counted = ({ unit }: FieldOf<"number">, n: number): string =>
+  unit === undefined ? String(n) : inWords(n, { maximumFractionDigits: 20 });
 
 /** The ids of what describes a control: its own before its field's. */
 const described = (props: FieldEnv["props"], own: string | undefined): string | undefined => {
@@ -691,19 +699,22 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
   },
 
   number: {
-    draw: (field, { id, value, typed, put, props, words }) => {
+    draw: (field, { id, value, typed, put, write, props, words }) => {
       const { step = 1, min, max, unit } = field;
       const read = (text: string): void => {
         const n = numberIn(text);
         put(text.trim() === "" ? undefined : Number.isNaN(n) ? text : n, text);
       };
-      const go = (by: number): void => {
+      const go = (by: number, isIn = false): void => {
         // From nothing it begins at the least there can be.
         const from = typeof value === "number" ? value + by : (min ?? 0);
         const places = Math.max(
           ...[step, from - by].map((n) => String(n).split(".")[1]?.length ?? 0),
         );
-        put(Number(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from)).toFixed(places)));
+        const to = Number(
+          Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from)).toFixed(places),
+        );
+        put(to, isIn ? String(to) : undefined);
       };
       const button = (by: number, name: string, glyph: Kid): Kid =>
         h(
@@ -738,8 +749,24 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
             type: "text",
             inputmode: Number.isInteger(step) && (min ?? 0) >= 0 ? "numeric" : "decimal",
             autocomplete: "off",
-            value: typed ?? textIn(value),
+            value: typed ?? (typeof value === "number" ? counted(field, value) : textIn(value)),
             on: {
+              // Nobody types around a separator: "100,0000" would read as 100.
+              focus: (event) => {
+                const input = inputOf(event);
+                if (typeof value === "number" && input.value === counted(field, value)) {
+                  const isAll = input.selectionStart === 0 && input.selectionEnd !== 0;
+                  write(String(value));
+                  if (isAll) {
+                    input.select();
+                  }
+                }
+              },
+              blur: () => {
+                if (typeof value === "number") {
+                  write();
+                }
+              },
               input: (event) => {
                 read(inputOf(event).value);
               },
@@ -747,7 +774,7 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
                 const by = { ArrowUp: step, ArrowDown: -step }[(event as KeyboardEvent).key];
                 if (by !== undefined) {
                   event.preventDefault();
-                  go((event as KeyboardEvent).shiftKey ? by * 10 : by);
+                  go((event as KeyboardEvent).shiftKey ? by * 10 : by, true);
                 }
               },
             },
@@ -758,8 +785,13 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
       );
     },
     wrong: (field, value, words) =>
-      typeof value !== "number" ? words.noNumber : limits(value, field, (n) => String(n), words),
-    say: ({ unit }, value) => (unit === undefined ? textIn(value) : `${textIn(value)} ${unit}`),
+      typeof value !== "number"
+        ? words.noNumber
+        : limits(value, field, (n) => counted(field, n), words),
+    say: (field, value) =>
+      typeof value !== "number" || field.unit === undefined
+        ? textIn(value)
+        : `${counted(field, value)} ${field.unit}`,
   },
 
   amount: {
