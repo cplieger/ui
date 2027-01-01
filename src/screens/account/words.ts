@@ -762,7 +762,7 @@ export const defaultAccountWords = {
   /** Tries that failed in a row in browsers the account does not know. */
   "activity.failed": (n: number, method: string): string => {
     const what = method === "password" ? "passwords" : method === "passkey" ? "passkeys" : "codes";
-    return `At least ${String(n)} wrong ${what} in a row, from browsers you have not signed in on. If it was not you, nobody came in. A longer password or a passkey keeps it so.`;
+    return `At least ${String(n)} wrong ${what} in a row, from browsers you have not signed in on. None of them got in. If it was not you, take a long password or a passkey.`;
   },
 
   /** The column, on the people, the invites and the keys. */
