@@ -94,15 +94,15 @@ const ERRORS = {
   precondition_failed: "Somebody else was faster. Look at it again.",
   rate_limited: "That was too much at once. Try again in a moment.",
   reach_addresses_unread:
-    "The app cannot read the addresses of its server at the moment. Try again.",
+    "The app cannot read the addresses of its server at the moment. Try again. Without the new proxy, everything else here can be saved now.",
   reach_certificate_needs_number:
     "Open the app by its number at home, and change the certificate there. A browser that knows this name does not take the app's own.",
   reach_gateway_trusted:
-    "This is an address of the server itself or of its gateway. Trust it only when the proxy runs on the server and not in a container. Whoever comes through it can claim any address, and whoever opens the app from it without the proxy is refused.",
+    "This is an address of the server itself or of its gateway. Trust it only when the proxy runs on the server and not in a container. Whoever comes through it can claim any address, and whoever opens the app from it without the proxy is refused. In some Docker setups that is everybody: then nobody gets in while the proxy is down, and only a command on the server helps.",
   reach_network_trusted:
     "This is a whole network, and every device in it can claim any address. Enter the address of the proxy alone if it keeps one.",
   reach_shuts_this_page:
-    "The app would refuse the page you are on now. Keep the proxy that you came through, and let it send X-Forwarded-Proto. Or open the app by its number at home, from a device that is no proxy, and change it there.",
+    "The app would refuse the page you are on now. If you came through a proxy, keep it here, and let it send X-Forwarded-Proto. If you came without one, your own address is among these: enter the address of the proxy alone. Or open the app by its number at home, from a device that is not among them, and change it there.",
   right_missing: "You may not do this.",
   save_deletes: "A day from now this deletes what is older. Until then you can set it back.",
   save_deletes_count:
@@ -138,7 +138,6 @@ const TITLES = {
   account: "Account and security",
 };
 
-/** Settings that have the same name in every app that has them. */
 /** The way into the app: under access's `signin.reach`, or `settings.reach` in an
  *  app without accounts. */
 const REACH = {
@@ -160,6 +159,7 @@ const reachOf = (of: "signin" | "settings"): Readonly<Record<string, string>> =>
     Object.entries(REACH).map(([key, words]) => [key.replace(".of.", `.${of}.`), words]),
   );
 
+/** Settings that have the same name in every app that has them. */
 const SETTINGS = {
   "pages.settings.general": "General",
   "fields.settings.general.save.time_zone": "Time zone",

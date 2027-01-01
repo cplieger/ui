@@ -116,7 +116,7 @@ Where your API has the calls of [access's `accesswire/signin`](https://github.co
 - A save says first how many passkeys stop working, and how many people have no way in after it. When the page has not said that yet, the first press shows it and the second one saves.
 - The section `reach` of [storewire's `reachapi`](https://github.com/cplieger/go/blob/dev/storewire/docs/reach.md) stands below the address: the proxies your app trusts, a certificate that another program renews, and the names for monitoring. Its calls are `signin.reach.get` and `.save`, since it lies beside the accounts. In an app without accounts it is the section `settings.reach`, and stands there alone.
 - A [condition](app.md#what-is-wrong-in-the-app) about a proxy, a certificate file, an address or the second factor leads to its field there by itself.
-- A section of your own whose calls begin with `signin.`, such as `signin.proxies.save`, stands below these three. Its words are yours: `pages.signin.proxies` and `fields.signin.proxies.save.<name>`.
+- A section of your own whose calls begin with `signin.`, such as `signin.guests.save`, stands below these. Its words are yours: `pages.signin.guests` and `fields.signin.guests.save.<name>`.
 
 ## The first start
 

@@ -88,6 +88,16 @@ export async function lacking(
     }));
 }
 
+/** The settings the app keeps, wherever the form of each stands: its own sections,
+ *  the way into an app without accounts, and when it makes a backup. */
+export const everySection = ({
+  plan: { sections = [], signin = [], data },
+}: SectionsSite): readonly SectionPlan[] => [
+  ...sections,
+  ...signin.filter(({ of }) => of === undefined),
+  ...(data?.backups?.kept === undefined ? [] : [data.backups.kept]),
+];
+
 /** The sections the person may read, or `undefined` where the server does not
  *  say it: then each says itself what comes of reading it. */
 export async function readable(

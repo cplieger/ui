@@ -13,6 +13,7 @@ import type { DataPlan, FormPart } from "../../plan.ts";
 import { mayWith, type Door } from "../door.ts";
 import { at } from "../values.ts";
 import {
+  everySection,
   fieldIn,
   formIn,
   formOf,
@@ -86,7 +87,7 @@ export function dataIn(
       });
     }
   }
-  const changes = sees.changes ? changesIn(site, plan, box, signal) : undefined;
+  const changes = sees.changes ? changesIn(site, box, signal) : undefined;
   return {
     point: (item) => {
       due = kept && fieldIn(kept, item);
@@ -111,15 +112,15 @@ interface Change {
 
 /** The labels of the fields of each section, by their names. */
 function labelsOf(
-  { plan: { sections = [] }, words }: SectionsSite,
-  { backups }: DataPlan,
+  site: SectionsSite,
 ): ReadonlyMap<string, { readonly label: string; readonly fields: ReadonlyMap<string, string> }> {
+  const { words } = site;
   const inside = (parts: readonly FormPart[]): readonly (readonly [string, string])[] =>
     parts.flatMap((part) =>
       "group" in part ? inside(part.fields) : [[part.name, words[part.label] ?? part.name]],
     );
   return new Map(
-    [...sections, ...(backups?.kept === undefined ? [] : [backups.kept])].map((one) => [
+    everySection(site).map((one) => [
       one.name,
       { label: words[one.label] ?? one.name, fields: new Map(inside(one.fields)) },
     ]),
@@ -127,13 +128,8 @@ function labelsOf(
 }
 
 /** Draws who has changed what, the newest first. Answers what reads it anew. */
-function changesIn(
-  site: SectionsSite,
-  plan: DataPlan,
-  box: HTMLElement,
-  signal: AbortSignal,
-): () => void {
-  const labels = labelsOf(site, plan);
+function changesIn(site: SectionsSite, box: HTMLElement, signal: AbortSignal): () => void {
+  const labels = labelsOf(site);
   const host = el("div");
   box.append(el("h3", {}, WORDS.changes), host);
   /** Those that are read, the newest first. */

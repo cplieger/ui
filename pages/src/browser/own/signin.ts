@@ -22,7 +22,7 @@ const PATTERNS: Readonly<Record<string, string>> = {
   address:
     "Write it like https://notes.example.org, with nothing behind it. A number is only possible among the other names.",
   reach:
-    "Write an address such as 172.20.0.5, a network such as 172.20.0.0/16, or for monitoring a name such as prometheus.",
+    "For a proxy, write an address such as 172.20.0.5 or a network such as 172.20.0.0/16, but none that holds everybody. For monitoring, write the name by which it calls the app, such as notes.",
 };
 
 interface SignInSite {

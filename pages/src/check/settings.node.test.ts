@@ -225,6 +225,51 @@ describe("the app's own settings", () => {
     },
   );
 
+  it("have a way from each condition to the field that puts it right, where that field is", () => {
+    const itemsOf = (change: (app: Sample) => void): Readonly<Record<string, unknown>> => {
+      const { plan } = checked("machines", (app) => {
+        for (const [name, value] of Object.entries({
+          reach: { trusted_proxies: TEXT, certificate_path: TEXT, key_path: TEXT },
+          address: { address: TEXT, aliases: TEXT },
+          factors: { second_factor: { type: "boolean" } },
+        })) {
+          withSection(app, name, { of: "signin", value });
+        }
+        app.words.conditions = {};
+        change(app);
+      });
+      return Object.fromEntries(
+        Object.entries(plan?.conditions ?? {}).flatMap(([code, { go }]) => {
+          const { section, item } = (go?.with ?? {}) as Record<string, { value?: unknown }>;
+          return section?.value === "security" ? [[code, item?.value]] : [];
+        }),
+      );
+    };
+    const reach = {
+      trusted_proxies_refused: "trusted_proxies",
+      trusted_proxies_unverifiable: "trusted_proxies",
+      proxy_not_named: "trusted_proxies",
+      tls_files_expiring: "certificate_path",
+      tls_files_failing: "certificate_path",
+    };
+    const factors = {
+      second_factor_off: "second_factor",
+      second_factor_off_outside: "second_factor",
+    };
+    const address = {
+      host_list_empty: "address",
+      host_list_refused: "aliases",
+      host_setting_refused: "aliases",
+    };
+    expect(itemsOf(() => undefined)).toEqual({ ...reach, ...address, ...factors });
+    // Nobody can read this one, so it has no form.
+    expect(
+      itemsOf((app) => {
+        delete app.api.paths["/api/signin/address"].get;
+      }),
+    ).toEqual({ ...reach, ...factors });
+  });
+
   it("that ui draws elsewhere are named by no app", () => {
     const { says } = settingsOf((app) => {
       withSection(app, "reach", { value: { trusted_proxies: { type: "array", items: TEXT } } });
