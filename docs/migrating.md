@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A new API key can view at first, and one press gives it everything
+
+- **Before and now.** In "Create an API key" nothing was ticked. Now the permission `view` is ticked when the app names it and the person has it. "All of these" above the permissions ticks every box that can be changed, also in "Permissions…" of a key. It shows when there are at least two. A key can end in 1 or 7 days too.
+- **Why.** Most keys only read. A key that sets up the whole app took one press for each permission.
+- **Search for.** Browser tests of your own that tick "View" in this form, or that take its first checkbox, which is now "All of these". In your own words: `keys.days`.
+- **Write instead.** Leave the press on "View" out, since it now takes the tick away. Find a permission by its label. `keys.days` is called with 1 too, and `rights.every` is the new word for "All of these".
+- **Left alone.** The form works. A test that ticks "View" makes a key without it, or reads "Choose at least one.". An app with words of its own reads "In 1 days" and "All of these".
+- **Apps affected.** Every app whose "Account and security" makes API keys.
+- **Check.** In an app with the permission `view`, press "Create API key…" as its owner: "View" is ticked.
+- **Page templates.** None.
+
 ## The account screens show known browsers and a person's own activity
 
 `@cplieger/ui/account` has three new parts: `"browsers"`, `"activity"` and `"admin-temporary-password"`, with which an admin gives a temporary password in the users list.
