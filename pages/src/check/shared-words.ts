@@ -92,6 +92,10 @@ const ERRORS = {
   outcome_unknown: "Nobody knows whether this was done. Look before you try again.",
   person_required: "Only a person can do this. A key is not enough.",
   precondition_failed: "Somebody else was faster. Look at it again.",
+  provider_needs_address:
+    "Single sign-on needs the app's address, since the login service sends people back to it.",
+  provider_new_return_address:
+    "Enter the new address at the login service too. It sends people back only to one it knows, so nobody can sign in through it until then.",
   rate_limited: "That was too much at once. Try again in a moment.",
   reach_addresses_unread:
     "The app cannot read the addresses of its server at the moment. Try again. Without the new proxy, everything else here can be saved now.",
@@ -190,6 +194,9 @@ const SETTINGS = {
   "fields.signin.factors.save.owner_passwords_only": "Only an owner may use a password",
   "help.signin.factors.save.owner_passwords_only":
     "Everybody else signs in with a passkey or single sign-on, which a false page cannot steal. Both need the app to have an address.",
+  "fields.signin.factors.save.refuse_breached": "Refuse passwords from known data leaks",
+  "help.signin.factors.save.refuse_breached":
+    "Each new password is looked up at haveibeenpwned.com. That service gets five characters of its hash and never the password. While it does not answer, the password is taken.",
   "pages.signin.stay": "How long somebody stays signed in",
   "fields.signin.stay.save.trusted_days": "Days on a trusted device",
   "help.signin.stay.save.trusted_days":
@@ -211,18 +218,19 @@ const CONDITIONS = {
   backup_old_stay: "An old backup could not be removed, so the folder keeps growing.",
   data_reach_wide: "Others on the server can reach the app's data.",
   key_file_foreign:
-    "The key file {path} is of another installation, so stored passwords cannot be read.",
+    "The key file {path} is of another installation, so stored passwords cannot be read. Stop the app, put the right file back and start it again.",
   key_file_gone:
     "The key file {path} went away while the app runs. Write it again before the app stops, or stored passwords cannot be read any more.",
-  key_file_missing: "The key file {path} is gone, so stored passwords cannot be read.",
+  key_file_missing:
+    "The key file {path} is gone, so stored passwords cannot be read. Stop the app, put the file back and start it again.",
   key_file_unusable:
     "The key file {path} cannot be used, so stored passwords cannot be read. The app's log says why.",
   "key_file_unusable.damaged":
-    "The key file {path} holds no key, so stored passwords cannot be read. Put the right file back, such as from a backup of yours.",
+    "The key file {path} holds no key, so stored passwords cannot be read. Stop the app, put the right file back and start it again.",
   "key_file_unusable.no_access":
-    "The app may not read the key file {path} or not write in its folder, so stored passwords cannot be read. Look at the permissions of both.",
+    "The app may not read the key file {path} or not write in its folder, so stored passwords cannot be read. Look at the permissions of both, and start the app again.",
   "key_file_unusable.wrong_owner":
-    "The key file {path} or its folder belongs to another user of the server, so stored passwords cannot be read. Give the folder, with all in it, to the user under which the app runs.",
+    "The key file {path} or its folder belongs to another user of the server, so stored passwords cannot be read. Give the folder, with all in it, to the user under which the app runs, and start the app again.",
   login_service_not_asked:
     "The login service does not let this app ask whether people are still there, so a sign-in through it ends after 7 days.",
   login_service_silent:
