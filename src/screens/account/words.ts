@@ -776,6 +776,8 @@ export const defaultAccountWords = {
   /** The legend of the boxes in a person's or an invite's form. */
   "rights.person": "What this person may do",
   "rights.key": "What this API key may do",
+  /** The box over an API key's permissions that ticks them all. */
+  "rights.every": "All of these",
   /** Under a permission its holder can do everything the app can with. */
   "rights.warning": "Whoever has this can in effect do everything this app can.",
   /** Under a box the viewer may not change. */
@@ -810,7 +812,7 @@ export const defaultAccountWords = {
   "keys.createTitle": "Create an API key",
   "keys.labelHelp": "Name what will use it, such as backup script.",
   "keys.expiresIn": "Expires",
-  "keys.days": (n: number): string => `In ${String(n)} days`,
+  "keys.days": (n: number): string => (n === 1 ? "In 1 day" : `In ${String(n)} days`),
   "keys.createSubmit": "Create API key",
   "keys.createBusy": "Creating…",
   "keys.created": (label: string): string => `${label} is ready to use.`,

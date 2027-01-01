@@ -7,6 +7,7 @@
 import type { MeResponse, Right, RightView } from "@cplieger/access";
 
 import { h } from "../../core/tree/tree.js";
+import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { accountId, cellStack, stateMark } from "./dom.js";
 import { may } from "./signed-in.js";
@@ -67,7 +68,7 @@ export interface RightsField {
  * they have themselves, and only an owner gives or takes `users` of a
  * person: any other box says why it does not change. A key has at most what
  * is `within` the one that made it, and loses what it has `idle`, without
- * effect.
+ * effect; one box over its others ticks them all, until `signal` aborts.
  */
 export function rightsField(
   me: MeResponse,
@@ -78,11 +79,17 @@ export function rightsField(
   {
     within,
     idle = [],
-  }: { readonly within?: readonly string[]; readonly idle?: readonly string[] } = {},
+    signal,
+  }: {
+    readonly within?: readonly string[];
+    readonly idle?: readonly string[];
+    readonly signal?: AbortSignal;
+  } = {},
 ): RightsField | undefined {
   const root = h("div", { class: "cp-field" });
   const set = h("fieldset", { class: "cp-choices" });
-  set.append(h("legend", { class: "cp-label" }, w[`rights.${who}`]));
+  const legend = h("legend", { class: "cp-label" }, w[`rights.${who}`]);
+  set.append(legend);
   const name = accountId("right");
   const boxes = rights.map((r) => {
     const box = h("input", { class: "cp-checkbox" });
@@ -117,6 +124,14 @@ export function rightsField(
   const first = boxes.find((b) => !b.disabled) ?? boxes[0];
   if (first === undefined) {
     return undefined;
+  }
+  if (who === "key" && boxes.filter((b) => !b.disabled).length > 1) {
+    const all = h("input", { class: "cp-checkbox" });
+    all.type = "checkbox";
+    const row = h("label", { class: "cp-list-row" });
+    row.append(all, h("span", {}, w["rights.every"]));
+    legend.after(row);
+    enhanceSelectAll(all, () => boxes, signal === undefined ? {} : { signal });
   }
   set.addEventListener("change", () => {
     clearError(first);

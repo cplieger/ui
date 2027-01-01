@@ -78,21 +78,22 @@ const moreOf = (row: HTMLTableRowElement): HTMLButtonElement =>
 /** Longer than a redraw waits to look again whether the table is left alone. */
 const waited = (): Promise<void> => new Promise((done) => setTimeout(done, 300));
 
-/** Opens Create API key…, ticks `right` in it and answers its dialog. */
-async function openCreate(
-  region: HTMLElement,
-  right: string | null = "View",
-): Promise<HTMLDialogElement> {
+/** Opens Create API key… and answers its dialog. */
+async function openCreate(region: HTMLElement): Promise<HTMLDialogElement> {
   await vi.waitFor(() => {
     expect(region.querySelector("[data-cp-action='key-create']")).not.toBeNull();
   });
   await userEvent.click(region.querySelector("[data-cp-action='key-create']") as HTMLElement);
-  const d = await dialogOf("Create an API key");
-  if (right !== null) {
-    await tick(d, right);
-  }
-  return d;
+  return dialogOf("Create an API key");
 }
+
+/** The boxes of the permissions, without the one that stands for all. */
+const rightBoxes = (d: HTMLElement): HTMLInputElement[] => [
+  ...d.querySelectorAll<HTMLInputElement>(".cp-choices input[name]"),
+];
+
+const allBox = (d: HTMLElement): HTMLInputElement =>
+  d.querySelector<HTMLInputElement>(".cp-choices input:not([name])") as HTMLInputElement;
 
 describe("mountSecurity: API keys", () => {
   it("takes what needs the permission away once it is gone, and keeps the keys and why", async () => {
@@ -342,7 +343,7 @@ describe("mountSecurity: a key's permissions, and a pause", () => {
     const { region } = mount(fake, { parts });
     await press(await keyRow(region, "ci"), "Permissions…");
     const d = await dialogOf("Permissions of ci");
-    const boxes = [...d.querySelectorAll<HTMLInputElement>(".cp-choices input")];
+    const boxes = rightBoxes(d);
     expect(boxes.filter((b) => b.checked).map((b) => b.value)).toEqual(["view", "delete"]);
     // What it has without effect cannot be sent, so it goes, and the box says so.
     const users = boxes.find((b) => b.value === "users");
@@ -387,7 +388,7 @@ describe("mountSecurity: a key's permissions, and a pause", () => {
     await tick(d, "View");
     await tick(d, "Delete releases");
     await userEvent.click(button(d, "Save permissions"));
-    const first = d.querySelector<HTMLInputElement>(".cp-choices input") as HTMLInputElement;
+    const first = rightBoxes(d)[0] as HTMLInputElement;
     expect(errorOf(first)).toBe("Choose at least one.");
     expect(fake.named("setKeyRights")).toHaveLength(0);
     await tick(d, "View");
@@ -452,14 +453,15 @@ describe("mountSecurity: Create API key", () => {
   it("refuses an empty label, and nothing ticked, before sending", async () => {
     const fake = new Fake();
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
-    const d = await openCreate(region, null);
+    const d = await openCreate(region);
     const label = field(d, "label");
     expect(document.activeElement).toBe(label);
     await userEvent.click(button(d, "Create API key"));
     expect(errorOf(label)).toBe("Give it a name.");
     await userEvent.fill(label, "backup script");
+    await tick(d, "View");
     await userEvent.click(button(d, "Create API key"));
-    const first = d.querySelector<HTMLInputElement>(".cp-choices input") as HTMLInputElement;
+    const first = rightBoxes(d)[0] as HTMLInputElement;
     expect(errorOf(first)).toBe("Choose at least one.");
     expect(document.activeElement).toBe(first);
     await tick(d, "View");
@@ -504,7 +506,7 @@ describe("mountSecurity: Create API key", () => {
       .answer("keys", ok([]), ok([stored]))
       .answer("createKey", ok({ key: "rt_example_new_secret", details: stored }));
     const { region, ran } = mount(fake, { parts: [...KEY_PARTS] });
-    const d = await openCreate(region, null);
+    const d = await openCreate(region);
     expect(d.querySelector("legend")?.textContent).toBe("What this API key may do");
     expect([...d.querySelectorAll(".cp-choices small")].map((s) => s.textContent)).toEqual([
       "See the releases.",
@@ -522,7 +524,7 @@ describe("mountSecurity: Create API key", () => {
     // A secret that fits its box is no stop, from the first layout (enhanceCopy).
     await expect.poll(() => shown.querySelector("code")?.hasAttribute("tabindex")).toBe(false);
     expect(fake.named("createKey")[0]?.args).toEqual([
-      { label: "  ci ", rights: ["delete", "users"], expires_in_days: 90 },
+      { label: "  ci ", rights: ["view", "delete", "users"], expires_in_days: 90 },
     ]);
     expect(ran).toEqual(["auth.api_key_create"]);
     await userEvent.click(button(shown, "Done"));
@@ -548,7 +550,7 @@ describe("mountSecurity: Create API key", () => {
   it("makes a key with no boxes in an app that names no permission", async () => {
     const fake = new Fake().always("rights", ok([]));
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
-    const d = await openCreate(region, null);
+    const d = await openCreate(region);
     expect(d.querySelector(".cp-choices")).toBeNull();
     await userEvent.fill(field(d, "label"), "agent");
     await userEvent.click(button(d, "Create API key"));
@@ -560,9 +562,125 @@ describe("mountSecurity: Create API key", () => {
     await dialogOf("New API key for agent");
   });
 
+  it('opens with "View" alone ticked, and ends the key in 90 days unless told otherwise', async () => {
+    const { region } = mount(new Fake(), { parts: [...KEY_PARTS] });
+    const d = await openCreate(region);
+    expect(
+      rightBoxes(d)
+        .filter((b) => b.checked)
+        .map((b) => b.value),
+    ).toEqual(["view"]);
+    const end = d.querySelector("select") as HTMLSelectElement;
+    expect([...end.options].map((o) => [o.value, o.text])).toEqual([
+      ["1", "In 1 day"],
+      ["7", "In 7 days"],
+      ["30", "In 30 days"],
+      ["90", "In 90 days"],
+      ["365", "In 365 days"],
+      ["0", "Never"],
+    ]);
+    expect(end.selectedOptions[0]?.text).toBe("In 90 days");
+  });
+
+  it('ticks nothing at first for a person without "View"', async () => {
+    const fake = new Fake().always(
+      "me",
+      ok(meWith({}, { user: { ...MIKA, rights: counting("delete", "api_keys") } })),
+    );
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const d = await openCreate(region);
+    expect(rightBoxes(d).filter((b) => b.checked)).toEqual([]);
+  });
+
+  it("offers what its person may give by the newest reading of the account", async () => {
+    const less = { ...MIKA, rights: counting("delete", "api_keys") };
+    const fake = new Fake().answer("me", ok(meWith())).always("me", ok(meWith({}, { user: less })));
+    const { region, screen } = mount(fake, { parts: [...KEY_PARTS] });
+    await openCreate(region).then((d) => userEvent.click(button(d, "Cancel")));
+    await screen.refresh();
+    const d = await openCreate(region);
+    expect(
+      rightBoxes(d)
+        .filter((b) => !b.disabled)
+        .map((b) => [b.value, b.checked]),
+    ).toEqual([
+      ["delete", false],
+      ["api_keys", false],
+    ]);
+  });
+
+  it('gives all its person may give with one press of "All of these"', async () => {
+    const fake = new Fake().always(
+      "me",
+      ok(meWith({}, { user: { ...MIKA, rights: counting("view", "delete", "api_keys") } })),
+    );
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const d = await openCreate(region);
+    const all = allBox(d);
+    expect(all.closest("label")?.textContent).toBe("All of these");
+    expect([all.checked, all.indeterminate]).toEqual([false, true]);
+    await userEvent.click(all);
+    expect([all.checked, all.indeterminate]).toEqual([true, false]);
+    await userEvent.fill(field(d, "label"), "agent");
+    await userEvent.click(button(d, "Create API key"));
+    await vi.waitFor(() => {
+      expect(fake.named("createKey")[0]?.args).toEqual([
+        { label: "agent", rights: ["view", "delete", "api_keys"], expires_in_days: 90 },
+      ]);
+    });
+  });
+
+  it('takes the error away once "All of these" ticks what was missing', async () => {
+    const { region } = mount(new Fake(), { parts: [...KEY_PARTS] });
+    const d = await openCreate(region);
+    await userEvent.fill(field(d, "label"), "agent");
+    await tick(d, "View");
+    await userEvent.click(button(d, "Create API key"));
+    const first = rightBoxes(d)[0] as HTMLInputElement;
+    expect(errorOf(first)).toBe("Choose at least one.");
+    await tick(d, "All of these");
+    expect(first.hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it.each(["Create API key…", "Permissions…"])(
+    "lets go of its boxes once %s closes",
+    async (way) => {
+      const fake = new Fake().always("keys", ok([CI]));
+      const { region } = mount(fake, { parts: [...KEY_PARTS, "key-rights"] });
+      const row = await keyRow(region, "ci");
+      if (way === "Permissions…") {
+        await press(row, way);
+      }
+      const d = await (way === "Permissions…" ? dialogOf("Permissions of ci") : openCreate(region));
+      const all = allBox(d);
+      const last = rightBoxes(d).at(-1) as HTMLInputElement;
+      expect(last.checked).toBe(false);
+      await userEvent.click(button(d, "Cancel"));
+      await vi.waitFor(() => {
+        expect(d.isConnected).toBe(false);
+      });
+      document.body.append(all, last);
+      await userEvent.click(all);
+      expect([all.checked, last.checked]).toEqual([true, false]);
+      all.remove();
+      last.remove();
+    },
+  );
+
+  it('has no "All of these" over one permission alone', async () => {
+    const fake = new Fake().always(
+      "me",
+      ok(meWith({}, { user: { ...MIKA, rights: counting("api_keys") } })),
+    );
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const d = await openCreate(region);
+    expect(d.textContent).toContain("Create API keys.");
+    expect(d.querySelector(".cp-choices")?.textContent).not.toContain("All of these");
+  });
+
   it("warns under the permission that is as good as the whole machine", async () => {
     const { region } = mount(new Fake(), { parts: [...KEY_PARTS] });
-    const d = await openCreate(region, null);
+    const d = await openCreate(region);
     const warned = [...d.querySelectorAll("label.cp-list-row")].filter(
       (c) => c.querySelector("[data-tone='warning']") !== null,
     );
@@ -578,8 +696,8 @@ describe("mountSecurity: Create API key", () => {
       ok(meWith({}, { user: { ...MIKA, rights: counting("view", "api_keys") } })),
     );
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
-    const d = await openCreate(region, null);
-    const boxes = [...d.querySelectorAll<HTMLInputElement>(".cp-choices input")];
+    const d = await openCreate(region);
+    const boxes = rightBoxes(d);
     expect(boxes.filter((b) => !b.disabled).map((b) => b.value)).toEqual(["view", "api_keys"]);
     expect(boxes[1]?.closest("label")?.textContent).toContain(
       "You can give only permissions you have yourself.",
@@ -643,7 +761,7 @@ describe("mountSecurity: Create API key", () => {
     });
     await userEvent.fill(label, "Agent 2");
     await userEvent.click(button(d, "Create API key"));
-    const first = d.querySelector<HTMLInputElement>(".cp-choices input") as HTMLInputElement;
+    const first = rightBoxes(d)[0] as HTMLInputElement;
     await vi.waitFor(() => {
       expect(errorOf(first)).toBe(
         "This app no longer has one of these. Reload the page, then choose again.",
