@@ -868,7 +868,11 @@ export function drawKeys(
     const yes = await question(
       admin === undefined
         ? w["keys.revokeSentence"]
-        : w["keys.revokeAnySentence"](minted, invitesOf(k.id).length),
+        : w["keys.revokeAnySentence"](
+            minted,
+            invitesOf(k.id).length,
+            has("admin-temporary-password"),
+          ),
       {
         title: w["keys.revokeQuestion"](name, minted),
         answer: w["keys.revokeAnswer"],

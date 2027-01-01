@@ -266,7 +266,7 @@ export function mountAccessSettings(
       if (mode === current) {
         readiness.root.removeAttribute("aria-busy");
         if (standing !== undefined) {
-          readiness.show("danger", standing);
+          readiness.show("neutral", standing);
         }
         return;
       }
@@ -291,7 +291,12 @@ export function mountAccessSettings(
       }
       const refusal = r.data.refusal;
       if (refusal !== undefined) {
-        readiness.show("danger", blocker(refusal, w, owner) ?? w["generic.server"]);
+        // An app without a provider lacks nothing.
+        const isBare = refusal.code === "auth_oidc_unavailable";
+        readiness.show(
+          isBare ? "neutral" : "danger",
+          blocker(refusal, w, owner) ?? w["generic.server"],
+        );
         return;
       }
       const said = outcome(mode, r.data);
@@ -317,7 +322,7 @@ export function mountAccessSettings(
       if (refusal?.code === "auth_oidc_unavailable") {
         standing = blocker(refusal, w, owner);
         if (chosen === current && standing !== undefined) {
-          readiness.show("danger", standing);
+          readiness.show("neutral", standing);
         }
       }
     }

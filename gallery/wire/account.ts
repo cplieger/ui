@@ -24,6 +24,7 @@ import type {
   RightView,
   SecondFactorProof,
   SecurityLogView,
+  BrowserView,
   SessionView,
   Settled,
   SetupPasswordRequest,
@@ -1128,6 +1129,7 @@ interface Account {
   me: MeResponse;
   passkeys: PasskeyView[];
   sessions: SessionView[];
+  browsers: BrowserView[];
   keys: KeyView[];
   /** The app offers authenticator apps. */
   readonly totp: boolean;
@@ -1151,6 +1153,7 @@ function sessionsOf(): SessionView[] {
   return [
     session({
       id: "here",
+      browser_id: "firefox",
       user_agent: "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
       last_ip: "192.0.2.10",
       auth_time: ago(HOUR),
@@ -1173,10 +1176,34 @@ function sessionsOf(): SessionView[] {
       user_agent:
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       last_ip: "10.0.0.14",
+      browser_id: "chrome",
       method: "password",
       auth_time: ago(30 * HOUR),
       last_activity: ago(26 * HOUR),
       idle_deadline: later(0.25 * HOUR),
+    }),
+  ];
+}
+
+/** The browsers of two of them, and a laptop the person has not used since. */
+function browsersOf(): BrowserView[] {
+  const browser = (b: Partial<BrowserView> & Pick<BrowserView, "id">): BrowserView => ({
+    first_used: ago(200 * 24 * HOUR),
+    last_used: ago(HOUR),
+    signed_in: true,
+    current: false,
+    ...b,
+  });
+  return [
+    browser({ id: "firefox", current: true }),
+    browser({ id: "chrome" }),
+    browser({
+      id: "laptop",
+      user_agent:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+      last_ip: "192.0.2.77",
+      last_used: ago(70 * 24 * HOUR),
+      signed_in: false,
     }),
   ];
 }
@@ -1283,6 +1310,7 @@ function account(
       },
     ].slice(0, methods.passkey_count ?? 2),
     sessions: more.sessions ?? sessionsOf(),
+    browsers: more.browsers ?? browsersOf(),
     keys: more.keys ?? keysOf(),
     totp: more.totp ?? true,
     secure: more.secure ?? true,
@@ -1765,6 +1793,19 @@ function securityFake(a: Account): AuthClient {
       return ok({ recovery_code: "R3VD8KQ2PX7MTN4B" });
     },
     sessions: () => after(ok(a.sessions), 300),
+    browsers: () => after(ok(a.browsers), 300),
+    async forgetBrowser(id) {
+      await wait(500);
+      a.browsers = a.browsers.filter((one) => one.id !== id);
+      a.sessions = a.sessions.filter((one) => one.browser_id !== id);
+      return done;
+    },
+    async forgetOtherBrowsers() {
+      await wait(700);
+      a.browsers = a.browsers.filter((one) => one.current);
+      a.sessions = a.sessions.filter((one) => one.current);
+      return done;
+    },
     async renameSession(id, r) {
       await wait(500);
       const label = nickname(r.name);
@@ -1961,7 +2002,7 @@ const METHOD_PARTS: readonly AccountPart[] = [
   "single-sign-on",
 ];
 const KEY_PARTS: readonly AccountPart[] = ["keys", "key-rotate", "key-rights", "key-pause"];
-const SESSION_PARTS: readonly AccountPart[] = ["sessions", "session-rename"];
+const SESSION_PARTS: readonly AccountPart[] = ["sessions", "session-rename", "browsers"];
 
 const CARD_OPTIONS: Readonly<Record<string, Partial<SecurityOptions>>> = {
   every: {

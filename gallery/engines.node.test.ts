@@ -58,7 +58,7 @@ function ciList(...args: string[]): { name?: string; file: string; projectName: 
 // See galleryTests' JSDoc in test-helpers/suite.ts. The suite names come
 // from collecting the files (--no-static-parse), because each wrapper
 // registers its checks through an imported function.
-it("runs each engine's gallery once, in two files on two CI shards, in parallel", () => {
+it("runs each engine's gallery once, in three files on three CI shards, in parallel", () => {
   const shards = Array.from(
     { length: vitestShards },
     (_, i) =>
@@ -89,15 +89,15 @@ it("runs each engine's gallery once, in two files on two CI shards, in parallel"
     Object.fromEntries(
       browsers.toSorted().map((engine, i) => [
         engine,
-        [1, 2].map((half) => ({
-          file: `gallery/gallery.${engine}.${String(half)}.node.test.ts`,
-          shards: [((2 * i + half - 1) % vitestShards) + 1],
+        [1, 2, 3].map((third) => ({
+          file: `gallery/gallery.${engine}.${String(third)}.node.test.ts`,
+          shards: [((3 * i + third - 1) % vitestShards) + 1],
           repeated: 0,
         })),
       ]),
     ),
   );
-  // Each check stands in one half of its engine, and every engine has them all.
+  // Each check stands in one third of its engine, and every engine has them all.
   const checks = [...names].map(
     ([key, tests]) =>
       [
@@ -145,7 +145,9 @@ it("deals the gallery's files out to the CI shards evenly, whatever the other fi
   expect(galleries.map((file) => file.moduleId).toSorted()).toEqual(
     browsers
       .flatMap((engine) =>
-        [1, 2].map((half) => join(ROOT, `gallery/gallery.${engine}.${String(half)}.node.test.ts`)),
+        [1, 2, 3].map((third) =>
+          join(ROOT, `gallery/gallery.${engine}.${String(third)}.node.test.ts`),
+        ),
       )
       .toSorted(),
   );

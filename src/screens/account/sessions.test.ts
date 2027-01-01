@@ -1,4 +1,4 @@
-import type { SessionView } from "@cplieger/access";
+import type { BrowserView, SessionView } from "@cplieger/access";
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
@@ -500,5 +500,117 @@ describe("deviceName", () => {
 
   it("prefers the session's own label", () => {
     expect(deviceName({ label: "Desk", user_agent: "Firefox/140.0" }, w)).toBe("Desk");
+  });
+});
+
+describe("mountSecurity: the browsers the account knows", () => {
+  const LAPTOP: BrowserView = {
+    id: "b9",
+    user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.1 Safari/605.1.15",
+    last_ip: "192.0.2.77",
+    first_used: "2026-03-01T08:00:00Z",
+    last_used: "2026-09-01T08:00:00Z",
+    signed_in: false,
+    current: false,
+  };
+  const on = (id: string, more: Partial<BrowserView> = {}): BrowserView => ({
+    ...LAPTOP,
+    id,
+    signed_in: true,
+    ...more,
+  });
+  const fake = (): Fake =>
+    new Fake()
+      .always(
+        "sessions",
+        ok([
+          { ...LAN, browser_id: "b3" },
+          { ...HERE, browser_id: "b1" },
+        ]),
+      )
+      .always("browsers", ok([on("b1", { current: true }), on("b3"), LAPTOP]));
+  const parts = ["sessions", "browsers"] as const;
+
+  it("stand below the sessions once nobody is signed in there, and one can be forgotten", async () => {
+    const client = fake();
+    const { region } = mount(client, { parts });
+    const rows = await sessionRows(region);
+    expect(rows.map((r) => r.cells[0]?.textContent)).toEqual([
+      expect.stringContaining("Firefox on Linux"),
+      expect.stringContaining("Chrome on Windows"),
+      "Safari on macOSSigned out",
+    ]);
+    client.always("browsers", ok([on("b1", { current: true }), on("b3")]));
+    await press(rows[2] as HTMLTableRowElement, "Forget Safari on macOS");
+    await vi.waitFor(async () => {
+      expect(await sessionRows(region)).toHaveLength(2);
+    });
+    expect(client.named("forgetBrowser").map(({ args }) => args)).toEqual([["b9"]]);
+    expect(noticeOf(sessionsSection(region))).toBe(
+      "Safari on macOS is forgotten. A sign-in there counts as one in a new browser.",
+    );
+  });
+
+  it("is forgotten with its session, and this one signs the person out", async () => {
+    const client = fake();
+    const { region, went } = mount(client, { parts });
+    const rows = await sessionRows(region);
+    await press(rows[0] as HTMLTableRowElement, "Sign out and forget");
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/sign-in?arrived=signed-out"]);
+    });
+    expect(client.named("forgetBrowser").map(({ args }) => args)).toEqual([["b1"]]);
+  });
+
+  it("are not forgotten from an older session on this very browser, which would end this one", async () => {
+    const older = { ...HERE, id: "s8", current: false, browser_id: "b1" };
+    const client = fake().always("sessions", ok([{ ...HERE, browser_id: "b1" }, older]));
+    const { region } = mount(client, { parts });
+    const [here, old] = await sessionRows(region);
+    expect(actions(here as HTMLTableRowElement).join()).toContain("Sign out and forget");
+    expect(actions(old as HTMLTableRowElement).join()).not.toContain("forget");
+  });
+
+  it("are all forgotten but this one, after a question that says what it does", async () => {
+    const client = fake();
+    const { region } = mount(client, { parts });
+    await sessionRows(region);
+    client
+      .always("sessions", ok([{ ...HERE, browser_id: "b1" }]))
+      .always("browsers", ok([on("b1", { current: true })]));
+    await userEvent.click(button(region, "Forget all others…"));
+    const d = await dialogOf("Forget every other browser?");
+    expect(d.textContent).toContain("Every other session ends");
+    await answerQuestion("Forget every other browser?", "Forget 2 browsers");
+    await vi.waitFor(() => {
+      expect(noticeOf(sessionsSection(region))).toBe("Every other browser is forgotten.");
+    });
+    expect(client.named("forgetOtherBrowsers")).toHaveLength(1);
+    await vi.waitFor(async () => {
+      expect(await sessionRows(region)).toHaveLength(1);
+    });
+  });
+
+  it("are no matter where the app has no list of them", async () => {
+    const client = three().always("browsers", refuse(404, "not_found"));
+    const { region } = mount(client, { parts });
+    expect(await sessionRows(region)).toHaveLength(3);
+    expect(sessionsSection(region).textContent).not.toContain("Forget");
+  });
+
+  it("say that their list cannot be read, beside the sessions, which can be ended", async () => {
+    const client = fake().always("browsers", refuse(503, "accounts_unavailable"));
+    const { region } = mount(client, { parts });
+    await vi.waitFor(() => {
+      expect(noticeOf(sessionsSection(region))).not.toBe("");
+    });
+    const [, lan] = await sessionRows(region);
+    expect(actions(lan as HTMLTableRowElement)).toEqual(["Sign out Chrome on Windows"]);
+    client.always("browsers", ok([on("b1", { current: true }), on("b3"), LAPTOP]));
+    await userEvent.click(button(sessionsSection(region), "Retry"));
+    await vi.waitFor(async () => {
+      expect(await sessionRows(region)).toHaveLength(3);
+    });
+    expect(noticeOf(sessionsSection(region))).toBe("");
   });
 });

@@ -67,7 +67,7 @@ function logKind(
   const sso = how("oidc");
   switch (e.kind) {
     case "signed_in":
-      return `Signed in${by}`;
+      return `Signed in${by}${e.new_browser === true ? ", in a new browser" : ""}`;
     case "stepped_up":
       return `Confirmed a recent sign-in${by}`;
     case "session_revoked": {
@@ -240,7 +240,7 @@ export const defaultAccountWords = {
   "trusted.label": "This is a trusted device",
   /** The app's two times: on a trusted device, and on any other. */
   "trusted.help": (trusted: string, other: string): string =>
-    `You stay signed in for ${trusted} after your last use. Without it: ${other}, and it ends when the browser closes.`,
+    `You stay signed in for ${trusted} after your last use. Without it: ${other}, and it ends when the browser closes. A page you have open in front of you is a use.`,
 
   "signIn.title": "Sign in",
   "signIn.password": "Password",
@@ -251,7 +251,7 @@ export const defaultAccountWords = {
   "signIn.passkeyBusy": "Waiting for your passkey…",
   "signIn.provider": (provider: string): string => `Continue with ${provider}`,
   "signIn.providerBusy": "Opening…",
-  "signIn.recoveryHint": "Lost access? Ask the app's owner for a temporary password.",
+  "signIn.recoveryHint": "Lost access? Ask the app's admin for a temporary password.",
   /** Under `sso: "only"`, the start of a recovery by single sign-on: its
    *  return links the identity with the owner's temporary password. */
   "signIn.recover": (provider: string): string => `Recover with ${provider}`,
@@ -270,11 +270,11 @@ export const defaultAccountWords = {
   "signIn.temporary": "Use a temporary password",
   "signIn.ownPassword": "Use your own password",
   "signIn.temporaryLabel": "Temporary password",
-  "signIn.temporaryHelp": "The app's owner gave it to you. You choose your own password next.",
+  "signIn.temporaryHelp": "The app's admin gave it to you. You choose your own password next.",
   /** On a page that takes no other password. */
-  "signIn.temporaryPasskeyHelp": "The app's owner gave it to you. You register a passkey next.",
+  "signIn.temporaryPasskeyHelp": "The app's admin gave it to you. You register a passkey next.",
   "auth_second_factor_required.enrol_needs_known_device":
-    "Set up a second factor from a device you have signed in on before, or ask the app's owner for a temporary password.",
+    "Set up a second factor from a device you have signed in on before, or ask the app's admin for a temporary password.",
   /** `auth_forbidden` `no_usable_method` on the sign-in screen, or a step
    *  holding no method this page can run. */
   "signIn.noUsableMethod": "This account cannot finish signing in to this app. Ask an admin.",
@@ -341,6 +341,9 @@ export const defaultAccountWords = {
   "auth_password_rejected.is_temporary_password":
     "This is the temporary password you were given. Choose your own.",
 
+  /** The accounts came from a backup, and nobody has set the app up since. */
+  "setup.restored":
+    "The backup is back. Set up your sign-in again, with the address you had: what belongs to it is yours then.",
   "setup.title": (app: string): string => `Set up ${app}`,
   "setup.token": "Setup token",
   "setup.tokenShow": "Show setup token",
@@ -722,11 +725,48 @@ export const defaultAccountWords = {
   "sessions.signedOut": (name: string): string => `${name} is signed out.`,
   "sessions.others": "Sign out everywhere else…",
   "sessions.othersQuestion": "Sign out everywhere else?",
-  "sessions.othersSentence": "Every other device signed in as you is signed out. This one stays.",
+  "sessions.othersSentence":
+    "Every other device signed in as you is signed out. This one stays, and API keys go on.",
   "sessions.othersAnswer": (n: number): string =>
     n === 1 ? "Sign out 1 other session" : `Sign out ${String(n)} other sessions`,
   "sessions.othersBusy": "Signing out…",
   "sessions.othersDone": "Every other session is signed out.",
+  /** A browser the account knows and nobody is signed in on. */
+  "browsers.signedOut": "Signed out",
+  /** Before when a person first signed in on it. */
+  "browsers.first": "First used",
+  "browsers.forget": "Forget",
+  "browsers.forgetLabel": (name: string): string => `Forget ${name}`,
+  "browsers.signOutForget": "Sign out and forget",
+  "browsers.signOutForgetLabel": (name: string): string => `Sign out ${name} and forget it`,
+  "browsers.forgotten": (name: string): string =>
+    `${name} is forgotten. A sign-in there counts as one in a new browser.`,
+  "browsers.others": "Forget all others…",
+  "browsers.othersQuestion": "Forget every other browser?",
+  "browsers.othersSentence":
+    "Every other session ends, and a sign-in there counts as one in a new browser. This one stays, and API keys go on.",
+  "browsers.othersAnswer": (n: number): string =>
+    n === 1 ? "Forget 1 browser" : `Forget ${String(n)} browsers`,
+  "browsers.othersBusy": "Forgetting…",
+  "browsers.othersDone": "Every other browser is forgotten.",
+  "activity.title": "What happened on your account",
+  /** An entry of a newer server. */
+  "activity.other": "Something else changed",
+  "activity.none": "Nothing yet.",
+  "activity.what": "What",
+  "activity.where": "Where",
+  "activity.when": "When",
+  "activity.more": "Show more",
+  "activity.moreBusy": "Reading…",
+  /** Who did it, where it was not the person themself in a browser. */
+  "activity.key": "With one of your API keys",
+  "activity.admin": "By an admin",
+  "activity.server": "With a command on the server",
+  /** Tries that failed in a row in browsers the account does not know. */
+  "activity.failed": (n: number, method: string): string => {
+    const what = method === "password" ? "passwords" : method === "passkey" ? "passkeys" : "codes";
+    return `At least ${String(n)} wrong ${what} in a row, from browsers this account does not know. None of them got in. If it was not you, take a long password or a passkey.`;
+  },
 
   /** The column, on the people, the invites and the keys. */
   "rights.title": "Permissions",
@@ -868,7 +908,7 @@ export const defaultAccountWords = {
       i.username === undefined ? "" : ` for ${i.username}`
     }${i.rights === "" ? "" : `, ${i.rights}`}, made ${i.made}, works until ${i.until}`,
   /** The admin's revoke: what goes with the key, and what stays. */
-  "keys.revokeAnySentence": (minted: number, invites: number): string => {
+  "keys.revokeAnySentence": (minted: number, invites: number, here: boolean): string => {
     const many = minted > 0;
     return [
       `Anything using ${many ? "them" : "it"} stops working at once, current and previous secrets alike.`,
@@ -877,7 +917,7 @@ export const defaultAccountWords = {
         : [
             `${many ? "Their" : "Its"} ${invites === 1 ? "unused invite stops" : `${String(invites)} unused invites stop`} working too.`,
           ]),
-      `People ${many ? "they" : "it"} added or changed stay, with any password an API key set: disable them in the users list, or have the owner issue a temporary password on the server.`,
+      `People ${many ? "they" : "it"} added or changed stay, with any password an API key set: disable them in the users list${here ? ", or give them a temporary password there" : ""}.`,
     ].join(" ");
   },
   "users.title": "Users",
@@ -997,19 +1037,37 @@ export const defaultAccountWords = {
   "users.add": "Add user…",
   "users.addTitle": "Add a user",
   /** `invites`: the app takes invites, the way a person sets their own
-   *  password. */
-  "users.addSentence": (invites: boolean): string =>
-    `The account has no way to sign in until the owner issues it a temporary password on the server.${invites ? " To let the person choose their own password, invite them instead." : ""}`,
+   *  password. `here`: an admin gives a temporary password in the list. */
+  "users.addSentence": (invites: boolean, here: boolean): string =>
+    `The account has no way to sign in until ${here ? "you give it a temporary password, in its row" : "the owner issues it a temporary password on the server"}.${invites ? " To let the person choose their own password, invite them instead." : ""}`,
   "users.addSubmit": "Add user",
   "users.addBusy": "Adding…",
   "users.added": (name: string): string => `${name} is added.`,
-  /** Under the users table: a temporary password, a second factor's reset
-   *  and a new single sign-on link are the owner's, on the server's admin
-   *  socket. `owner`: the viewer is an owner. */
-  "users.onServer": (owner: boolean): string =>
+  /** Under the users table: a second factor's reset and a new single sign-on
+   *  link are the owner's, on the server's admin socket. `owner`: the viewer is
+   *  an owner. `here`: an admin gives a temporary password in the list. */
+  "users.onServer": (owner: boolean, here: boolean): string =>
     owner
-      ? "To issue a temporary password, reset a second factor or replace a single sign-on link, use the app's admin socket on the server."
-      : "To issue a temporary password, reset a second factor or replace a single sign-on link, ask the owner to reset the account on the server.",
+      ? `To ${here ? "help an owner who cannot sign in" : "issue a temporary password"}, reset a second factor or replace a single sign-on link, use the app's admin socket on the server.`
+      : `To ${here ? "" : "issue a temporary password, "}reset a second factor or replace a single sign-on link, ask the owner to reset the account on the server.`,
+  "users.temporary": "Temporary password…",
+  "users.temporaryTitle": (name: string): string => `Give ${name} a temporary password?`,
+  /** Why the server gives none, by the reason of its `auth_forbidden`. */
+  "users.temporaryRefused": (reason: string | undefined): string | undefined =>
+    reason === "no_usable_method"
+      ? "Their second factor cannot be used now, so a temporary password would not let them in. It has to be reset on the server first."
+      : reason === "right_not_held"
+        ? "They may do more than you, so you cannot help them. Ask an owner."
+        : undefined,
+  "users.temporarySentence":
+    "Their password stops working now, and they are signed out everywhere. A passkey or an authenticator app they have stays, and is asked for at the sign-in.",
+  "users.temporaryKeys": "End their API keys and open invitations too",
+  "users.temporaryAnswer": "Make one",
+  "users.temporaryBusy": "Making…",
+  "users.temporaryShown": (name: string): string => `Temporary password for ${name}`,
+  "users.temporaryLine": (until: string): string =>
+    `Hand it over in person or by phone. It works once, until ${until}, and they set up a sign-in of their own with it.`,
+  "users.temporaryMade": (name: string): string => `${name} has a temporary password.`,
   /** `auth_last_method` on an unlink. */
   "users.lastMethod":
     "This account would have no way to sign in. The owner replaces its link on the server.",

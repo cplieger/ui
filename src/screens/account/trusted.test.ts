@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 const HELP =
-  "You stay signed in for 7 days after your last use. Without it: 30 minutes, and it ends when the browser closes.";
+  "You stay signed in for 7 days after your last use. Without it: 30 minutes, and it ends when the browser closes. A page you have open in front of you is a use.";
 
 const boxes = (panel: HTMLElement): HTMLInputElement[] => [
   ...panel.querySelectorAll<HTMLInputElement>("input[name='trusted_device']"),
@@ -136,7 +136,7 @@ describe("This is a trusted device", () => {
     expect(words("aria-describedby")).toBe(HELP);
     const own = await drawFake("sign-in", trustedDevice({ trusted: 86_400, other: 3 * 3600 }));
     expect(own.textContent).toContain(
-      "You stay signed in for 24 hours after your last use. Without it: 3 hours, and it ends when the browser closes.",
+      "You stay signed in for 24 hours after your last use. Without it: 3 hours, and it ends when the browser closes. A page you have open in front of you is a use.",
     );
   });
 

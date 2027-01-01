@@ -240,17 +240,22 @@ describe("mountUsers", () => {
   it("offers an owner every action, and nothing on their own row but Remove owner", async () => {
     const { region } = mount(people(ME, ALICE_USER));
     expect(actions(await rowOf(region, "mika"))).toEqual(["Remove owner"]);
-    expect(actions(await rowOf(region, "alice"))).toEqual(["Edit…", "Make owner", "Delete…"]);
+    expect(actions(await rowOf(region, "alice"))).toEqual([
+      "Edit…",
+      "Make owner",
+      "Temporary password…",
+      "Delete…",
+    ]);
   });
 
   it.each([
     [
       true,
-      "To issue a temporary password, reset a second factor or replace a single sign-on link, use the app's admin socket on the server.",
+      "To help an owner who cannot sign in, reset a second factor or replace a single sign-on link, use the app's admin socket on the server.",
     ],
     [
       false,
-      "To issue a temporary password, reset a second factor or replace a single sign-on link, ask the owner to reset the account on the server.",
+      "To reset a second factor or replace a single sign-on link, ask the owner to reset the account on the server.",
     ],
   ])(
     "says once under the table, to an owner %s, where the server's own resets are made",
@@ -262,9 +267,7 @@ describe("mountUsers", () => {
       const { region } = mount(fake);
       for (const name of ["alice", "sam"]) {
         const row = await rowOf(region, name);
-        expect(actions(row)).not.toContain("Issue a temporary password…");
         expect(actions(row)).not.toContain("Reset second factor…");
-        expect(actions(row)).not.toContain("Unlink and issue a temporary password…");
         expect(row.textContent).not.toContain(said);
       }
       const lines = [...region.querySelectorAll("p.cp-help")].filter((p) => p.textContent === said);
@@ -331,6 +334,78 @@ describe("mountUsers", () => {
     expect(region.textContent).not.toContain("admin socket");
   });
 
+  it("gives somebody a temporary password, says what it ends, and shows it once", async () => {
+    const given = { temporary_password: "ABCD-EFGH-JKLM-NPQR", expires_at: "2099-01-01T18:00:00Z" };
+    const fake = people(ME, ALICE_USER).always("adminTemporaryPassword", ok(given));
+    const { region, ran } = mount(fake);
+    for (const isKept of [false, true]) {
+      await press(await rowOf(region, "alice"), "Temporary password…");
+      const d = await dialogOf("Give alice a temporary password?");
+      expect(d.textContent).toContain("Their password stops working now");
+      const box = d.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+      expect(box.labels?.[0]?.textContent).toBe("End their API keys and open invitations too");
+      expect(box.checked).toBe(true);
+      if (isKept) {
+        await userEvent.click(box);
+      }
+      await userEvent.click(button(d, "Make one"));
+      const shown = await dialogOf("Temporary password for alice");
+      expect(shown.textContent).toContain("Hand it over in person or by phone. It works once");
+      expect(shown.querySelector("code")?.textContent).toBe(given.temporary_password);
+      await userEvent.click(button(shown, "Copy"));
+      await userEvent.click(button(shown, "Done"));
+      await vi.waitFor(() => {
+        expect(noticeOf(region)).toBe("alice has a temporary password.");
+      });
+      expect(document.body.textContent).not.toContain(given.temporary_password);
+    }
+    expect(fake.named("adminTemporaryPassword").map(({ args }) => args)).toEqual([
+      [ALICE_USER.id, {}],
+      [ALICE_USER.id, { keep_keys: true }],
+    ]);
+    expect(ran).toEqual(["auth.admin_temporary_password", "auth.admin_temporary_password"]);
+  });
+
+  it("offers none for somebody who may do more", async () => {
+    const some = meWith({}, { user: { ...MIKA, rights: counting("view", "users") } });
+    const held = { ...ALICE_USER, rights: counting("view", "commands") };
+    const { region } = mount(people(ME, held).always("me", ok(some)));
+    expect(actions(await rowOf(region, "alice"))).toEqual(["Edit…", "Delete…"]);
+  });
+
+  it("offers none to whom it would be of no use, and says why the server refuses one", async () => {
+    const linked = { ...SAM, id: 5, username: "kim", methods: { ...WAYS, password: false } };
+    const fake = people(ME, ALICE_USER, SAM, ROBIN, linked).answer(
+      "adminTemporaryPassword",
+      refuse(403, "auth_forbidden", "right_not_held"),
+    );
+    const { region } = mount(fake);
+    for (const name of ["mika", "sam", "robin", "kim"]) {
+      expect(actions(await rowOf(region, name)), name).not.toContain("Temporary password…");
+    }
+    await press(await rowOf(region, "alice"), "Temporary password…");
+    await userEvent.click(button(await dialogOf("Give alice a temporary password?"), "Make one"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "They may do more than you, so you cannot help them. Ask an owner.",
+      );
+    });
+    fake.answer("adminTemporaryPassword", refuse(403, "auth_forbidden", "no_usable_method"));
+    await press(await rowOf(region, "alice"), "Temporary password…");
+    await userEvent.click(button(await dialogOf("Give alice a temporary password?"), "Make one"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toContain("It has to be reset on the server first.");
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  it("offers one to whom the login service managed, once the app has none any more", async () => {
+    const linked = { ...SAM, id: 5, username: "kim", methods: { ...WAYS, password: false } };
+    const { oidc_provider: _, ...none } = STATE;
+    const { region } = mount(people(ME, linked).always("state", ok(none)));
+    expect(actions(await rowOf(region, "kim"))).toContain("Temporary password…");
+  });
+
   it("lets an owner make an enabled person an owner, after asking", async () => {
     const fake = people(ME, ALICE_USER);
     const { region, ran } = mount(fake);
@@ -350,7 +425,11 @@ describe("mountUsers", () => {
     const row = await rowOf(region, "mika");
     expect(row.cells[0]?.querySelector(".cp-chip")?.textContent).toBe("Owner");
     expect(actions(row)).toEqual([]);
-    expect(actions(await rowOf(region, "alice"))).toEqual(["Edit…", "Delete…"]);
+    expect(actions(await rowOf(region, "alice"))).toEqual([
+      "Edit…",
+      "Temporary password…",
+      "Delete…",
+    ]);
   });
 
   it("lets only an owner change somebody who manages people", async () => {
@@ -362,7 +441,7 @@ describe("mountUsers", () => {
       return offered;
     };
     expect(await seen(false)).toEqual([]);
-    expect(await seen(true)).toEqual(["Edit…", "Make owner", "Delete…"]);
+    expect(await seen(true)).toEqual(["Edit…", "Make owner", "Temporary password…", "Delete…"]);
   });
 
   it("lets somebody who is no owner give only what they have, and never Manage users", async () => {
@@ -879,6 +958,30 @@ describe("mountUsers", () => {
     expect(noticeOf(region)).toBe("");
   });
 
+  it("names the server for a temporary password where no admin can give one", async () => {
+    const line = async (more: object, parts?: Parameters<typeof mount>[1]): Promise<string> => {
+      const fake = people(ME, ALICE_USER).always("state", ok({ ...STATE, ...more }));
+      const { region } = mount(fake, parts);
+      await rowOf(region, "alice");
+      const foot = region.textContent;
+      await userEvent.click(button(region, "Add user…"));
+      const d = await dialogOf("Add a user");
+      const sentence = d.textContent;
+      await userEvent.click(button(d, "Cancel"));
+      document.body.replaceChildren();
+      return `${foot} ${sentence}`;
+    };
+    const SERVER = "until the owner issues it a temporary password on the server";
+    const all = await line({});
+    expect(all).toContain("until you give it a temporary password");
+    expect(all).toContain("To help an owner who cannot sign in, reset a second factor");
+    // There a password of the app is no way in, so no row offers one.
+    expect(await line({ sso: "only" })).toContain(SERVER);
+    const without = await line({}, { parts: ["password", "temporary-password"] });
+    expect(without).toContain(SERVER);
+    expect(without).toContain("To issue a temporary password, reset a second factor");
+  });
+
   it("offers Retry when the list cannot be read", async () => {
     const fake = new Fake()
       .answer("adminUsers", refuse(503, "accounts_unavailable"))
@@ -891,8 +994,8 @@ describe("mountUsers", () => {
 
   it.each([
     [
-      ["password", "temporary-password", "invites"],
-      "The account has no way to sign in until the owner issues it a temporary password on the server. To let the person choose their own password, invite them instead.",
+      ["password", "temporary-password", "admin-temporary-password", "invites"],
+      "The account has no way to sign in until you give it a temporary password, in its row. To let the person choose their own password, invite them instead.",
     ],
     [
       ["password", "temporary-password"],
@@ -1576,7 +1679,7 @@ describe("mountUsers, who added whom", () => {
     const d = await dialogOf("Revoke ci and the API key made with it?");
     expect(d.textContent).toContain("Their unused invite stops working too.");
     expect(d.textContent).toContain(
-      "People they added or changed stay, with any password an API key set: disable them in the users list, or have the owner issue a temporary password on the server.",
+      "People they added or changed stay, with any password an API key set: disable them in the users list, or give them a temporary password there.",
     );
     const link = [...d.querySelectorAll("a")].find(
       (a) => a.textContent === "Show the people ci added",
