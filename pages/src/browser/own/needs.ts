@@ -7,7 +7,7 @@
 import { mountNeeds, whatWaits, type Needs, type Send } from "@cplieger/ui/needs";
 
 import type { Plan } from "../../plan.ts";
-import { sentenceOf } from "../facts.ts";
+import { sentenceOf, wordOf } from "../facts.ts";
 import type { OwnMaker } from "../own.ts";
 import type { App } from "../shown.ts";
 import { at } from "../values.ts";
@@ -32,22 +32,24 @@ interface WaitsOptions {
 
 export function waitsOf({ plan, app, send, on, mayMute, signal }: WaitsOptions): Waits {
   const needs = whatWaits({ send, ...(on !== undefined && { on }), signal });
-  /** The sentence of each code. A condition can wait as well, and has its own. */
-  const sentences = new Map(
-    ["conditions.", "needs."].flatMap((part) =>
-      Object.entries(app.words).flatMap(([key, sentence]) =>
-        key.startsWith(part) ? [[key.slice(part.length), sentence] as const] : [],
-      ),
-    ),
+  /** The word of each code. A condition can wait as well, and has its own. */
+  const keys = new Map(
+    Object.keys(app.words).flatMap((key) => {
+      const [part, code, ...reason] = key.split(".");
+      return (part === "conditions" || part === "needs") && code !== undefined && !reason.length
+        ? [[code, key] as const]
+        : [];
+    }),
   );
   const entries = Object.fromEntries(
-    [...sentences].map(([code, sentence]) => [
+    [...keys].map(([code, key]) => [
       code,
       (row: Readonly<Record<string, unknown>>) => {
         const { go } = plan.conditions[code] ?? {};
         const href = go && app.href(go, { row });
+        const facts = at(row, "/facts");
         return {
-          text: sentenceOf(sentence, at(row, "/facts")),
+          text: sentenceOf(wordOf(app.words, key, facts) ?? code, facts),
           ...(href !== undefined && { href }),
         };
       },

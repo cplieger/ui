@@ -24,6 +24,9 @@ export interface Words {
   /** The last parts of the app's own keys that stand right below `part`, or with
    *  `isDeep` all that stands behind it in a key. */
   readonly under: (part: string, isDeep?: boolean) => readonly string[];
+  /** The keys right below the word `key`: its words for one reason each. The
+   *  package's are among them unless the app has the word `key` itself. */
+  readonly reasonsOf: (key: string) => readonly string[];
   /** Every word that was needed, by its key. */
   readonly used: () => Readonly<Record<string, string>>;
   /** Says which words of the app nobody needed. */
@@ -118,6 +121,10 @@ export function readWords(file: unknown, say: Say): Words {
         const last = key.slice(part.length + 1);
         return key.startsWith(`${part}.`) && (isDeep || !last.includes(".")) ? [last] : [];
       }),
+    reasonsOf: (key) =>
+      [...new Set([...own.keys(), ...(own.has(key) ? [] : SHARED_WORDS.keys())])].filter(
+        (one) => one.startsWith(`${key}.`) && !one.slice(key.length + 1).includes("."),
+      ),
     used: () => Object.fromEntries([...used].sort(([a], [b]) => (a < b ? -1 : 1))),
     sayLeftOver: (sayHere) => {
       for (const [key, { at }] of own) {

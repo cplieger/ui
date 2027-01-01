@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { factOf, sentenceOf } from "./facts.ts";
+import { factOf, sentenceOf, wordOf } from "./facts.ts";
 
 describe("the sentence of a problem", () => {
   it("shows each fact as what its name says it is", () => {
@@ -24,5 +24,15 @@ describe("the sentence of a problem", () => {
 
   it("chooses its form by numbers alone", () => {
     expect(sentenceOf(TRIES, { name: "1", n: "1" })).toBe("1 has failed — times.");
+  });
+
+  it("is the one for its reason, where there is one", () => {
+    const words = { "conditions.refused": "It refuses.", "conditions.refused.old": "It is old." };
+    const of = (facts: unknown): string | undefined => wordOf(words, "conditions.refused", facts);
+    expect(of({ reason: "old" })).toBe("It is old.");
+    expect(of({ reason: "new" })).toBe("It refuses.");
+    expect(of({ name: "old" })).toBe("It refuses.");
+    expect(of(undefined)).toBe("It refuses.");
+    expect(wordOf(words, "conditions.gone", { reason: "old" })).toBeUndefined();
   });
 });

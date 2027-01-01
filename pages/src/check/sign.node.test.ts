@@ -77,6 +77,32 @@ describe("the conditions of an app", () => {
     expect(plan?.words["conditions.source_down"]).toBe("{name} does not answer.");
   });
 
+  it("can have a sentence for each reason, and the package's own are among them", () => {
+    const codes = ["disk_low", "source_down", "tls_files_failing", "key_file_unusable"];
+    const { faults, plan } = checked(
+      "machines",
+      saying(codes, ({ words }) => {
+        words.conditions.source_down = {
+          "": "{name} does not answer.",
+          timeout: "{name} is too slow.",
+        };
+        words.conditions.key_file_unusable = {
+          "": "The key file is no good.",
+          damaged: "The key file is broken.",
+        };
+      }),
+    );
+    expect(faults.filter((one) => one.note !== true)).toEqual([]);
+    const { words = {} } = plan ?? {};
+    expect(words["conditions.source_down.timeout"]).toBe("{name} is too slow.");
+    expect(words["conditions.tls_files_failing.expired"]).toContain("has run out");
+    // One that an app says in its own words is its own throughout.
+    expect(Object.keys(words).filter((key) => key.includes("key_file_unusable"))).toEqual([
+      "conditions.key_file_unusable",
+      "conditions.key_file_unusable.damaged",
+    ]);
+  });
+
   it("are not there where the API has no such call, or one that says something else", () => {
     expect(checked("machines").plan?.status).toBeUndefined();
     const { plan } = checked("machines", (app) => {
@@ -117,6 +143,12 @@ describe("the conditions of an app", () => {
       ["disk_low"],
       () => undefined,
       'words/en.json /conditions/source_down: nobody uses the word "conditions.source_down"',
+    ],
+    [
+      "a reason of a condition that is not there",
+      ["disk_low", "source_down"],
+      ({ words }) => (words.conditions["disk_lost.quota"] = "The quota is used up."),
+      'words/en.json /conditions/disk_lost.quota: nobody uses the word "conditions.disk_lost.quota"',
     ],
     [
       "a way with a field that a condition has not",
