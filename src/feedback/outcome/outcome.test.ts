@@ -953,6 +953,13 @@ describe("an outcome that can be undone", () => {
     );
   });
 
+  it("says what was done without a link when its address is none to follow", () => {
+    const { cell, button } = row();
+    wired(button).outcome.succeed({ href: "javascript:alert(1)", words: "Re-run · run 413" });
+    expect(cell.querySelector("a")).toBeNull();
+    expect(cell.querySelector(".cp-outcome > .cp-state")?.textContent).toBe("Re-run · run 413");
+  });
+
   it("drops an undo's answer once the app's row has moved the cell, and draws Undo from the handle", async () => {
     const { cell, button } = row();
     const pending = Promise.withResolvers<undefined>();

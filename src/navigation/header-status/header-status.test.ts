@@ -2273,6 +2273,34 @@ describe("live updates", () => {
   });
 });
 
+describe("an address that is none to follow", () => {
+  it("leaves every part its words, and links none of them", () => {
+    const { banner, panel, status } = mount();
+    const href = "javascript:alert(1)";
+    const stop = { run: () => Promise.resolve() };
+    status.update(
+      model({
+        conditions: [
+          problem("p", { href }),
+          problem("u", { urgent: true, href }),
+          problem("d", { urgent: true, docs: { href, label: "How to limit access" } }),
+        ],
+        work: [job("a", { href }), job("b", { href, stop })],
+        workTotal: 9,
+        workHref: href,
+        notices: [{ id: "n", title: "View rebuilt", href }],
+        recent: [{ id: "r", words: "Scan finished", at: Date.now(), href }],
+        history: { href, label: "Open activity" },
+      }),
+    );
+    for (const words of ["p failed", "u failed", "a", "b", "View rebuilt", "Scan finished"]) {
+      expect(panel.textContent).toContain(words);
+    }
+    expect(banner.textContent).toContain("d failed");
+    expect([...panel.querySelectorAll("a"), ...banner.querySelectorAll("a")]).toEqual([]);
+  });
+});
+
 describe("the urgent banner", () => {
   const exposed = (extra: Partial<StatusCondition> = {}): StatusCondition =>
     problem("exposed", {
