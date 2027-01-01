@@ -43,6 +43,10 @@ const CODE_MS = 90_000;
 /** The codes this page used and has an answer for, each until it is dead. */
 const used = new Map<string, ReturnType<typeof setTimeout>>();
 
+/** What the server says without having taken the code: it refused it, or the
+ *  password beside it. */
+const UNTAKEN: readonly unknown[] = ["auth_code_invalid", "auth_invalid_credentials"];
+
 /** Runs `call`, which sends `code`, and remembers the code while it lives
  *  once the server answered without refusing it. */
 export async function using<R extends AuthResult<unknown>>(
@@ -50,7 +54,7 @@ export async function using<R extends AuthResult<unknown>>(
   call: () => Promise<R>,
 ): Promise<R> {
   const r = await call();
-  if (code !== undefined && !unanswered(r) && (r.ok || authCode(r) !== "auth_code_invalid")) {
+  if (code !== undefined && !unanswered(r) && (r.ok || !UNTAKEN.includes(authCode(r)))) {
     clearTimeout(used.get(code));
     used.set(
       code,

@@ -146,6 +146,7 @@ const holdsAll: Omit<MethodsView, "step_up"> = {
   passkeys_available: true,
   recovery_code: false,
   second_factor_held: false,
+  step_up_with_code: false,
   totp: { enrolled: false, usable: false, removable: false },
   locks: [],
 };
@@ -263,6 +264,7 @@ type Calls = Omit<AuthClient, "prefix" | "oidcPrefix" | "request">;
  *  browser hands `withStepUp`. */
 type Functions = Pick<
   Access,
+  | "acceptInviteWithPasskey"
   | "loginSecondPasskey"
   | "loginSetPasskey"
   | "passkeyProof"
@@ -432,6 +434,7 @@ const FUNCTIONS: { readonly [K in keyof Functions]: Given<Functions[K]> } = {
   sendSignals: undefined,
   signInWithPasskey: { kind: "signed-in", result: signedIn },
   signUpWithPasskey: { kind: "answered", result: { signed_in: signedIn } },
+  acceptInviteWithPasskey: { kind: "signed-in", result: signedIn },
   storePasswordCredential: undefined,
 };
 
@@ -467,7 +470,7 @@ export class Fake {
   over: Partial<Access> = {};
   readonly #queued = new Map<string, unknown[]>();
   readonly #defaults = new Map<string, unknown>(Object.entries({ ...CLIENT, ...FUNCTIONS }));
-  /** What `request` was asked for: every `me` read but a screen's first. */
+  /** What `request` was asked for: who is signed in, by a step-up. */
   readonly requests: (readonly unknown[])[] = [];
   /** The calls whose default a test set with `always`. */
   readonly #chosen = new Set<string>();

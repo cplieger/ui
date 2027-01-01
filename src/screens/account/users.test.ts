@@ -1439,6 +1439,20 @@ describe("mountUsers, who added whom", () => {
     await rowOf(region, "kai");
   });
 
+  it.each([
+    ["refused", "They are let in no more by Authelia."],
+    ["not_admitted", "The app's rule for single sign-on admits them no more."],
+    ["unreachable", "There has been no answer from Authelia about them for a week."],
+  ] as const)("says why somebody is away: %s", async (away, why) => {
+    const kai = { ...KAI, methods: { ...WAYS, away } };
+    const fake = reached().always("adminUsers", ok([ME, kai]));
+    const { region } = mount(fake);
+    const row = await rowOf(region, "kai");
+    expect(row.textContent).toContain(
+      `Away${why} Their API keys and invitations rest until they sign in with it again.`,
+    );
+  });
+
   it("heads the people of a revoked API key by the name it had", async () => {
     const kai = { ...KAI, made_by: [{ user: 8 }, { key: 9, name: "deploy" }] };
     const fake = reached().always("adminUsers", ok([ME, kai]));

@@ -4,6 +4,19 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The account screens follow `@cplieger/access` 1.0.0-dev.107
+
+`@cplieger/ui/account` needs `@cplieger/access` 1.0.0-dev.107 or later, on the server and in the page. Take both and this version of ui in one release: an older server gives an answer that the page cannot read. access's own [upgrade notes](https://github.com/cplieger/access/blob/dev/docs/migrating.md) say what your server changes. Its accounts start empty with this step.
+
+- **Before and now.** A new password left a person's API keys as they were, unless the app said otherwise. Now "Change password…" and "Set a password…" have a box, "End my API keys and open invitations too", ticked at first, for whoever has API keys or may invite people. Somebody with a password and an authenticator app, and without a passkey or single sign-on, had to sign out to do what needs a full sign-in. Now they confirm with both in one form. The users list says "Away" beside somebody whom the login service lets in no more, with the reason. The security log has the kind "Let in no more". An invitation can be accepted with a passkey, in every app. Under the rule "Only an owner may use a password" the sign-in page leads with the passkey and single sign-on, and an invitation and a sign-up ask for no password.
+- **Why.** Whoever knew the old password can have made an API key with it.
+- **Search for.** In TypeScript and JavaScript: faked answers of `me()`, which need `step_up_with_code` in `methods`, and a fake that answers `me()` with somebody else to test a changed account. A `StepUpClient` of your own.
+- **Write instead.** Add `step_up_with_code: false`. A changed account is `{ ok: false, code: "account_mismatch" }` from `me()`. `stepUpPassword` can get a `code` beside the password.
+- **Left alone.** TypeScript names the missing member.
+- **Apps affected.** Every app that mounts an account screen.
+- **Check.** Make an API key, change your password with the box ticked, and look at the list of API keys: it is empty.
+- **Page templates.** None.
+
 ## The account screens follow `@cplieger/access` 1.0.0-dev.97
 
 `@cplieger/ui/account` needs `@cplieger/access` 1.0.0-dev.97 or later, on the server and in the page. Take both and this version of ui in one release: with an older server the sign-in screen fails to read its state. access's own [upgrade notes](https://github.com/cplieger/access/blob/dev/docs/migrating.md) say what your server changes. Its accounts start empty with this step.

@@ -129,10 +129,55 @@ describe("mountInvite: the panel", () => {
     expect(panel.textContent).toContain("This invite is for you alone. Do not forward it.");
     expect(input(panel, "password").getAttribute("autocomplete")).toBe("new-password");
     expect(button(panel, "Create account").dataset["variant"]).toBe("primary");
-    expect(panel.querySelector("form + hr + button")?.textContent).toContain(
-      "Accept with Authelia",
-    );
+    expect([...panel.querySelectorAll("form ~ button")].map((b) => b.textContent)).toEqual([
+      expect.stringContaining("Create with a passkey"),
+      expect.stringContaining("Accept with Authelia"),
+    ]);
+    expect(panel.querySelector("form + hr")).not.toBeNull();
+    for (const one of ["Create with a passkey", "Accept with Authelia"]) {
+      expect(button(panel, one).dataset["variant"]).toBeUndefined();
+    }
+  });
+
+  it("joins the app with a passkey alone, and says what that means", async () => {
+    const { panel, fake, joined } = mount();
+    await drawn(panel);
+    expect(panel.textContent).toContain("An account with a passkey alone has no recovery code.");
+    await userEvent.click(button(panel, "Create with a passkey"));
+    await vi.waitFor(() => {
+      expect(joined).toEqual(["mika"]);
+    });
+    expect(fake.named("acceptInviteWithPasskey")[0]?.args[1]).toEqual({ token: "inv-1" });
+    expect(fake.named("inviteAcceptPassword")).toHaveLength(0);
+  });
+
+  it("asks for no password where only an owner has one", async () => {
+    const fake = new Fake().answer("state", ok({ ...EVERY, owner_passwords_only: true }));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(panel.querySelector("form")).toBeNull();
+    expect(button(panel, "Create with a passkey").dataset["variant"]).toBe("primary");
     expect(button(panel, "Accept with Authelia").dataset["variant"]).toBeUndefined();
+  });
+
+  it("keeps the other ways when the browser refuses a passkey, and says a broken invite", async () => {
+    const fake = new Fake().answer(
+      "acceptInviteWithPasskey",
+      { kind: "cancelled" },
+      { kind: "failed", error: refuse(404, "auth_token_invalid") },
+    );
+    const { panel, joined } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Create with a passkey"));
+    await vi.waitFor(() => {
+      expect(fake.named("acceptInviteWithPasskey")).toHaveLength(1);
+    });
+    expect(input(panel, "password")).not.toBeNull();
+    await userEvent.click(button(panel, "Create with a passkey"));
+    await vi.waitFor(() => {
+      expect(emptyOf(panel)).toContain("This invite link does not work.");
+    });
+    expect(joined).toEqual([]);
   });
 
   it("says the permissions last until the first sign-in where the provider sets them", async () => {
@@ -173,7 +218,7 @@ describe("mountInvite: the panel", () => {
   });
 
   it("says the invite cannot be accepted when no way in is on", async () => {
-    const fake = new Fake().answer("state", ok(noSSO(EVERY)));
+    const fake = new Fake().answer("state", ok({ ...noSSO(EVERY), passkeys: false }));
     const { panel } = mount(fake, { parts: ["passkeys", "single-sign-on"] });
     await drawn(panel);
     expect(panel.querySelector("form")).toBeNull();

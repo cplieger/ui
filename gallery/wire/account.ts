@@ -189,6 +189,7 @@ const holds = (m: Partial<MethodsView> = {}): MethodsView => ({
   passkeys_available: true,
   recovery_code: false,
   second_factor_held: false,
+  step_up_with_code: false,
   step_up: ["password", "passkey", "oidc"],
   totp: { enrolled: false, usable: false, removable: false },
   locks: [],

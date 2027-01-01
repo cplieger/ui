@@ -8,7 +8,7 @@
 import { isImeKey } from "../../core/ime/ime.js";
 import { h, type Kid } from "../../core/draw/draw.js";
 import { announce } from "../../feedback/announce/announce.js";
-import { bytes } from "../../core/format/format.js";
+import { bytes, number as inWords, separators } from "../../core/format/format.js";
 import { isFile } from "../../core/realm/realm.js";
 import { enhanceFiles } from "../file/file.js";
 import { pieceOf } from "../form/pieces.js";
@@ -49,6 +49,10 @@ interface FieldEnv {
   readonly typed?: string | undefined;
   /** What a person has made of it. */
   readonly put: (value: Value, typed?: string) => void;
+  /** Somebody is in the control now. */
+  readonly isIn: boolean;
+  /** To call when somebody has come into the control or left it. */
+  readonly passed: () => void;
   /** To call when what `pending` answers may have changed. */
   readonly typing: () => void;
   /** It is saved as soon as it is changed. */
@@ -111,6 +115,23 @@ const limits = (
     return words.between(say(min), say(max));
   }
   return min === undefined ? words.atMost(say(max ?? 0)) : words.atLeast(say(min));
+};
+
+/** `n` as it is read: a count of something, "100,000 lines", with the thousands
+ *  apart, and a number that is a name, such as a port, as it is typed. */
+const counted = ({ unit }: FieldOf<"number">, n: number): string =>
+  unit === undefined ? plainly(n) : inWords(n, { maximumFractionDigits: 20 });
+/** `n` in digits alone. In German "1.125" would be a thousand and more. */
+const plainly = (n: number): string => String(n).replace(".", separators().decimal);
+
+/** The place in `plain` that has as many digits before it as `at` has in `text`. */
+const placeIn = (plain: string, text: string, at: number | null): number => {
+  let left = text.slice(0, at ?? text.length).replaceAll(/\D/gu, "").length;
+  let place = 0;
+  for (; left > 0; place += 1) {
+    left -= /\d/u.test(plain[place] ?? "0") ? 1 : 0;
+  }
+  return place;
 };
 
 /** The ids of what describes a control: its own before its field's. */
@@ -691,10 +712,10 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
   },
 
   number: {
-    draw: (field, { id, value, typed, put, props, words }) => {
+    draw: (field, { id, value, typed, put, isIn, passed, props, words }) => {
       const { step = 1, min, max, unit } = field;
       const read = (text: string): void => {
-        const n = numberIn(text);
+        const n = numberIn(text, separators());
         put(text.trim() === "" ? undefined : Number.isNaN(n) ? text : n, text);
       };
       const go = (by: number): void => {
@@ -738,8 +759,28 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
             type: "text",
             inputmode: Number.isInteger(step) && (min ?? 0) >= 0 ? "numeric" : "decimal",
             autocomplete: "off",
-            value: typed ?? textIn(value),
+            // Nobody types around a separator: "100,0000" would read as 100.
+            value:
+              typed ??
+              (typeof value !== "number"
+                ? textIn(value)
+                : isIn
+                  ? plainly(value)
+                  : counted(field, value)),
             on: {
+              focus: (event) => {
+                const input = inputOf(event);
+                const { value: text, selectionStart, selectionEnd, selectionDirection } = input;
+                passed();
+                if (input.value !== text) {
+                  input.setSelectionRange(
+                    placeIn(input.value, text, selectionStart),
+                    placeIn(input.value, text, selectionEnd),
+                    selectionDirection ?? undefined,
+                  );
+                }
+              },
+              blur: passed,
               input: (event) => {
                 read(inputOf(event).value);
               },
@@ -758,8 +799,13 @@ const KINDS: { readonly [K in Kind]: Row<K> } = {
       );
     },
     wrong: (field, value, words) =>
-      typeof value !== "number" ? words.noNumber : limits(value, field, (n) => String(n), words),
-    say: ({ unit }, value) => (unit === undefined ? textIn(value) : `${textIn(value)} ${unit}`),
+      typeof value !== "number"
+        ? words.noNumber
+        : limits(value, field, (n) => counted(field, n), words),
+    say: (field, value) =>
+      typeof value !== "number" || field.unit === undefined
+        ? textIn(value)
+        : `${counted(field, value)} ${field.unit}`,
   },
 
   amount: {

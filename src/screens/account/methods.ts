@@ -30,7 +30,18 @@ import type { IconName } from "../../foundations/icons/icons.js";
 import { h } from "../../core/tree/tree.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
-import { cell, cellStack, heading, line, passwordField, stateMark, table, time } from "./dom.js";
+import {
+  about,
+  cell,
+  cellStack,
+  heading,
+  infoGlyph,
+  line,
+  passwordField,
+  stateMark,
+  table,
+  time,
+} from "./dom.js";
 import { setUpFactor, showRecoveryCode } from "./factor.js";
 import { instantDate } from "./instant.js";
 import { noteRefusal, passkeysNeedName, passkeysWork } from "./passkey-page.js";
@@ -38,9 +49,9 @@ import { newPassword, passwordWords } from "./password.js";
 import { proofWays, withProof } from "./proof.js";
 import type { Part } from "./part.js";
 import { named } from "./rename.js";
-import { cycle, question, slot } from "./screen.js";
+import { cycle, ENDED, question, read, slot, untilEnded } from "./screen.js";
 import type { Ctx } from "./security.js";
-import type { OwnWords } from "./signed-in.js";
+import { may, type OwnWords } from "./signed-in.js";
 import type { StepUpAnswer } from "./step-up.js";
 import type { LockWay } from "./words.js";
 
@@ -82,6 +93,8 @@ export function drawMethods(
   }
   const notices = slot(notes);
   const dormant = me.sso_only && !me.owner;
+  // access keeps such a password and lets nobody in with it.
+  const rests = ctx.state.owner_passwords_only && !me.owner;
   const ways = proofWays(m, {
     webauthn: ctx.webauthn && passkeysWork("get"),
     has,
@@ -107,19 +120,22 @@ export function drawMethods(
   // Whoever the provider manages sets nothing up here: a row says what they
   // still have.
   // Password.
-  if (has("password") && (!dormant || m.password || lockOf("password"))) {
+  if (has("password") && ((!dormant && !rests) || m.password || lockOf("password"))) {
     const name = w["password.title"];
     const actions: Action[] = [];
     if (!dormant && m.password) {
-      actions.push({
-        text: w["password.change"],
-        short: w["password.changeShort"],
-        key: "password-change",
-        asks: true,
-        run: (opener) => {
-          passwordDialog("change", opener);
-        },
-      });
+      if (!rests) {
+        actions.push({
+          text: w["password.change"],
+          short: w["password.changeShort"],
+          key: "password-change",
+          asks: true,
+          busy: w["password.opening"],
+          run: (opener, confirm) => {
+            openPassword("change", opener, confirm);
+          },
+        });
+      }
       // A passkey this page cannot run would leave no way in here.
       const keyHere =
         m.passkey_count > 0 &&
@@ -137,24 +153,27 @@ export function drawMethods(
           },
         });
       }
-    } else if (!dormant && !m.password) {
+    } else if (!dormant && !rests && !m.password) {
       actions.push({
         text: w["password.set"],
         short: w["password.setShort"],
         key: "password-set",
         asks: true,
-        run: (opener) => {
-          passwordDialog("set", opener);
+        busy: w["password.opening"],
+        run: (opener, confirm) => {
+          openPassword("set", opener, confirm);
         },
       });
     }
     rows.push({
       name,
-      state: lockOf("password")
-        ? locked(name, m.password ? "change" : "new-password")
-        : m.password
-          ? set()
-          : notSet(),
+      state: rests
+        ? cellStack(notSet(w["password.rests"]), w["password.ownersOnly"])
+        : lockOf("password")
+          ? locked(name, m.password ? "change" : "new-password")
+          : m.password
+            ? set()
+            : notSet(),
       actions,
     });
   }
@@ -190,10 +209,10 @@ export function drawMethods(
 
   // Authenticator app.
   const totp = m.totp;
-  if (has("second-factor") && (totp.enrolled || (!dormant && appTotp && m.password))) {
+  if (has("second-factor") && (totp.enrolled || (!dormant && !rests && appTotp && m.password))) {
     const name = w["totp.title"];
     const actions: Action[] = [];
-    if (!dormant && appTotp && m.password && !totp.enrolled) {
+    if (!dormant && !rests && appTotp && m.password && !totp.enrolled) {
       actions.push({
         text: w["totp.setUp"],
         short: w["totp.setUpShort"],
@@ -451,8 +470,56 @@ export function drawMethods(
     void ctx.refresh(focus);
   }
 
-  function passwordDialog(mode: "change" | "set", opener: HTMLElement): void {
+  /** Opens the form once it is known what the person can have made, since a new
+   *  password ends it unless they say no. */
+  function openPassword(
+    mode: "change" | "set",
+    opener: HTMLElement,
+    confirm: Confirm | undefined,
+  ): void {
     notices.clear();
+    void busyRun(
+      confirm,
+      () => untilEnded(() => read(() => client.keys()), ctx.signal),
+      () => false,
+    ).then((got) => {
+      if (got === undefined || got.answer === ENDED || ctx.signal.aborted) {
+        return;
+      }
+      const { answer } = got;
+      // Where nobody can tell, the box stands there. An app without API keys has
+      // no such call.
+      const keys = answer.ok ? answer.data.length > 0 : authCode(answer) !== "not_found";
+      const invites = has("invites") && !me.single_user && may(me, "users");
+      passwordDialog(mode, opener, keys || invites ? endBox(mode, keys, invites) : undefined);
+    });
+  }
+
+  function endBox(
+    mode: "change" | "set",
+    keys: boolean,
+    invites: boolean,
+  ): { readonly root: HTMLElement; readonly input: HTMLInputElement } {
+    const input = h("input", { class: "cp-checkbox" });
+    input.type = "checkbox";
+    // As the form's default too: a host may reset it.
+    input.defaultChecked = true;
+    const text = w["password.endToo"](keys, invites);
+    const label = h("label", { class: "cp-list-row" });
+    label.append(input, h("span", {}, text));
+    const root = h("div", { class: "cp-cluster" });
+    root.append(label);
+    if (mode === "change") {
+      root.append(infoGlyph(about(w, text, w["password.endWhy"])));
+    }
+    return { root, input };
+  }
+
+  function passwordDialog(
+    mode: "change" | "set",
+    opener: HTMLElement,
+    ending: ReturnType<typeof endBox> | undefined,
+  ): void {
     const d = formDialog({
       words: w,
       title: mode === "change" ? w["password.changeTitle"] : w["password.setTitle"],
@@ -496,6 +563,9 @@ export function drawMethods(
     }
     d.stack.append(fresh.root);
     (current ?? fresh).input.focus();
+    if (ending !== undefined) {
+      d.stack.append(ending.root);
+    }
 
     d.form.addEventListener("submit", () => {
       if (d.held()) {
@@ -516,6 +586,9 @@ export function drawMethods(
       const request = {
         ...(current === undefined ? {} : { current_password: current.input.value }),
         password: fresh.input.value,
+        // What was made since the form opened was asked about no more than what
+        // the person keeps.
+        ...(ending?.input.checked !== true && { keep_keys: true }),
       };
       void d
         .run(
@@ -553,6 +626,9 @@ export function drawMethods(
                 return d.waits(r);
             }
           });
+          if (ok === true || lost(got.answer)) {
+            ctx.keysChanged();
+          }
           if (ok !== true) {
             return;
           }

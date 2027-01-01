@@ -8,6 +8,8 @@ import { mountAccessSettings } from "./settings.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import {
+  BACKUP,
+  counting,
   everyMethod,
   Fake,
   meWith,
@@ -61,24 +63,48 @@ const factsOf = (d: HTMLElement): (string | null)[][] =>
   ]);
 
 const SOMEBODY_ELSE = "Somebody else is signed in now. Reload the page.";
+/** What access's client answers to `me()` once another tab has signed in
+ *  somebody else than the page was made for. */
+const SOMEBODY = { ...refuse(409, "account_mismatch"), status: 200 };
 
 describe("mountSecurity: somebody else signed in", () => {
   const SAM = { ...MIKA, id: 2, username: "sam" };
 
   it("ends the screen at the next read, and Reload opens the page anew", async () => {
-    const fake = new Fake().answer("me", ok(meWith()), ok(meWith({}, { user: SAM })));
+    const fake = new Fake().answer("me", ok(meWith()), SOMEBODY);
     const { region, screen, went } = mount(fake);
     await ready(region);
     await screen.refresh();
     expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
     expect(words(region)).toEqual(["Reload"]);
     expect(region.querySelector("table")).toBeNull();
-    // Past `me()`, which would make every write of the page Sam's.
-    expect(fake.requests.map(([method, path]) => [method, path])).toEqual([
-      ["GET", "/api/auth/me"],
-    ]);
     await userEvent.click(button(region, "Reload"));
     expect(went).toEqual([location.pathname + location.search]);
+  });
+
+  it("ends the screen of the last person after a sign-in through the same client", async () => {
+    // Such a sign-in has the client write for whoever came, so it finds nobody else.
+    const fake = new Fake().answer("me", ok(meWith()), ok(meWith({}, { user: SAM })));
+    const { region, screen } = mount(fake);
+    await ready(region);
+    await screen.refresh();
+    expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
+    expect(region.querySelector("form")).toBeNull();
+  });
+
+  it("asks nobody else to confirm what the last person had begun", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith()), ok(meWith({}, { user: SAM })))
+      .always("oidcUnlink", refuse(403, "auth_recent_auth_required"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Single sign-on"), "Unlink Authelia…");
+    await answerQuestion("Unlink Authelia?", "Unlink");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(fake.named("oidcUnlink")).toHaveLength(1);
   });
 
   it("ends the screen at a write or a step-up that is refused for it", async () => {
@@ -781,6 +807,110 @@ describe("mountSecurity: the password", () => {
       "lantern harbour quietly",
     ]);
     expect(ran.filter((n) => n === "auth.password_set")).toHaveLength(2);
+  });
+
+  it.each([
+    ["with API keys", [BACKUP], [], "End my API keys too"],
+    [
+      "with API keys and invitations",
+      [BACKUP],
+      counting("users"),
+      "End my API keys and open invitations too",
+    ],
+    ["who may invite", [], counting("users"), "End my open invitations too"],
+  ])(
+    "ends what a person %s has made, unless they take the tick out",
+    async (_, keys, rights, text) => {
+      const me = ok(meWith({}, { user: { ...MIKA, rights } }));
+      const fake = new Fake().always("me", me).always("keys", ok(keys));
+      const { region } = mount(fake);
+      await ready(region);
+      for (const isKept of [false, true]) {
+        await press(rowOf(region, "Password"), "Change password…");
+        const d = await dialogOf("Change password");
+        const box = await vi.waitFor(() => {
+          const one = d.querySelector<HTMLInputElement>("input[type=checkbox]");
+          expect(one).not.toBeNull();
+          return one!;
+        });
+        expect(box.checked).toBe(true);
+        expect(box.labels?.[0]?.textContent).toBe(text);
+        if (isKept) {
+          await userEvent.click(box);
+        }
+        await userEvent.fill(field(d, "current_password"), "right words here");
+        await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+        await userEvent.click(button(d, "Save password"));
+        await vi.waitFor(() => {
+          expect(d.isConnected).toBe(false);
+        });
+      }
+      const sent = { current_password: "right words here", password: "lantern harbour quietly" };
+      expect(fake.named("setPassword").map(({ args }) => args)).toEqual([
+        [sent],
+        [{ ...sent, keep_keys: true }],
+      ]);
+    },
+  );
+
+  it("opens the form for a new password once it is known what it would end", async () => {
+    const fake = new Fake().always("keys", ok([BACKUP]));
+    const { region } = mount(fake, { parts: ["password", "keys"] });
+    await ready(region);
+    const release = fake.hold("keys");
+    await press(rowOf(region, "Password"), "Change password…");
+    await nextTask();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    release();
+    const d = await dialogOf("Change password");
+    expect(d.querySelector<HTMLInputElement>("input[type=checkbox]")?.checked).toBe(true);
+    await userEvent.fill(field(d, "current_password"), "right words here");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    const reads = fake.named("keys").length;
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Password saved.");
+    });
+    expect(fake.named("setPassword")[0]?.args).toEqual([
+      { current_password: "right words here", password: "lantern harbour quietly" },
+    ]);
+    // The list shows what is left of them.
+    await vi.waitFor(() => {
+      expect(fake.named("keys").length).toBeGreaterThan(reads);
+    });
+  });
+
+  it("keeps the API key made since the form for a new password opened", async () => {
+    const fake = new Fake();
+    const { region } = mount(fake, { parts: ["password", "keys"] });
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    expect(d.querySelector("input[type=checkbox]")).toBeNull();
+    await userEvent.fill(field(d, "current_password"), "right words here");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(fake.named("setPassword")[0]?.args[0]).toMatchObject({ keep_keys: true });
+    });
+  });
+
+  it.each([
+    ["takes a password that rests away, and changes none", true, ["Remove password…"]],
+    ["asks for none", false, []],
+  ])("where only an owner may use a password, %s", async (_, password, offered) => {
+    const fake = new Fake()
+      .always("state", ok({ ...everyMethod, owner_passwords_only: true }))
+      .always("me", ok(meWith({ password })));
+    const { region } = mount(fake);
+    await ready(region);
+    const names = [...region.querySelectorAll("tr > th[scope=row]")].map((th) => th.textContent);
+    expect(names.includes("Password")).toBe(password);
+    if (password) {
+      const row = rowOf(region, "Password");
+      expect(row.textContent).toContain("Only an owner may use a password here.");
+      expect(words(row)).toEqual(offered);
+    }
   });
 
   it("puts a rejected new password's reason on the new field", async () => {
@@ -2073,11 +2203,10 @@ describe("mountSecurity: locks and single sign-on", () => {
   });
 
   it("asks nobody to link who came since the page was drawn", async () => {
-    const other = meWith({}, { user: { ...MIKA, id: 2, username: "kim" } });
     const fake = new Fake().answer("oidcPending", noAnswer);
     const { region } = mount(fake, { search: "?oidc=link" });
     await ready(region);
-    fake.always("me", ok(other));
+    fake.always("me", SOMEBODY);
     await userEvent.click(button(region, "Retry"));
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe(SOMEBODY_ELSE);
@@ -2251,7 +2380,7 @@ describe("mountSecurity: locks and single sign-on", () => {
     const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
     await ready(region);
     const go = await vi.waitFor(() => button(region, "Continue: Add a passkey"));
-    fake.always("me", ok({ ...held, user: { ...MIKA, id: 2, username: "sam" } }));
+    fake.always("me", SOMEBODY);
     await userEvent.click(go);
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe(SOMEBODY_ELSE);

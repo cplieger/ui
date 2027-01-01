@@ -44,12 +44,32 @@ const sizeOf = (of: AmountOf, name: string): number | undefined =>
     names.some((one) => one.toLowerCase() === name.toLowerCase()),
   )?.[0];
 
-/** The number a person wrote, or `NaN`: "1,500" has a thousand in it, "1,5"
- *  and "0,500" a half. */
-export const numberIn = (text: string): number => {
-  const plain = text.trim().replace("\u2212", "-");
-  const thousands = /^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/u.test(plain);
-  const point = thousands ? plain.replaceAll(",", "") : plain.replace(",", ".");
+/** What stands between the thousands of a number, and before its fraction. */
+export interface Separators {
+  readonly group: string;
+  readonly decimal: string;
+}
+const ENGLISH: Separators = { group: ",", decimal: "." };
+
+/** The number a person wrote, or `NaN`. In English "1,500" has a thousand in it,
+ *  "1,5" and "0,500" a half. In German, whose `group` is a point, "1.500" has the
+ *  thousand, and both "1,5" and "1.5" are a half. */
+export const numberIn = (text: string, { group, decimal }: Separators = ENGLISH): number => {
+  // Nobody types the spaces and the apostrophe that `Intl` writes.
+  const own = (one: string): string => one.replaceAll(/\s/gu, " ").replaceAll("\u2019", "'");
+  const plain = own(text.trim()).replace("\u2212", "-");
+  const parts = plain.split(own(group));
+  const [last = "", ...more] = (parts.at(-1) ?? "").split(decimal);
+  // Hindi writes 12,34,567.
+  const thousands =
+    parts.length > 1 &&
+    /^-?[1-9]\d{0,2}$/u.test(parts[0] ?? "") &&
+    parts.slice(1, -1).every((one) => /^\d{2,3}$/u.test(one)) &&
+    /^\d{3}$/u.test(last) &&
+    more.length < 2;
+  const point = thousands
+    ? [parts.slice(0, -1).join("") + last, ...more].join(".")
+    : plain.replace(decimal, ".").replace(",", ".");
   return /^-?(?:\d+\.?\d*|\.\d+)$/u.test(point) ? Number(point) : Number.NaN;
 };
 

@@ -296,7 +296,9 @@ export function door(
     if (signal.aborted || nth !== looks) {
       return;
     }
-    if (now.ok && me !== undefined && me.user.id !== now.data.user.id) {
+    if (
+      now.ok ? me !== undefined && me.user.id !== now.data.user.id : now.code === "account_mismatch"
+    ) {
       // It stands there when a browser asks whether to leave, and one stays.
       standWith(WORDS.another, WORDS.reload, reload);
       reload();
@@ -381,7 +383,7 @@ export function door(
       const now = await client.me();
       if (now.ok && now.data.user.id === me?.user.id) {
         me = now.data;
-      } else if (now.ok || isLost(now)) {
+      } else if (now.ok || isLost(now) || now.code === "account_mismatch") {
         ask();
       }
     },

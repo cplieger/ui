@@ -45,6 +45,7 @@ if (groups !== null) {
 | `signal` | none | An `AbortSignal` for the view that asks, such as a route's: aborting it answers the open question as declined and removes its dialog, so no question outlives the page that put it. A signal already aborted resolves as declined and opens nothing. |
 
 - Enter in the field answers. Cancel and Escape decline.
+- A sign that nobody can see, such as one that turns the reading direction or has no width, is written out in every text of the question: "invoice<U+202E>gpj.exe". So a name from outside reads as what it is. What an emoji, Persian or Hindi is written with stays.
 - Only the enabled answer button answers. A `submit` listener that calls `preventDefault()` before the question's own, such as a capture listener on the document, keeps it open, and so does a submission without that button, such as a host's `form.requestSubmit()`.
 - A yes or no and a question with choices are an `alertdialog`, described by the message when there is a title. A value question is a dialog named by its heading.
 - No group is chosen to start, and the answer stays disabled until one is. `count` defaults to 1, so without counts the function gets the number of groups chosen. The answer resolves the chosen groups' values in their order.

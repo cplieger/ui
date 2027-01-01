@@ -130,6 +130,8 @@ interface Methods {
   readonly conditional: boolean;
   readonly temporary: Temporary;
   readonly mode: StateResponse["sso"];
+  /** Only an owner signs in with a password. */
+  readonly ownersOnly: boolean;
   /** Links the registration screen. */
   readonly register: boolean;
 }
@@ -309,6 +311,7 @@ function signInScreen(
       conditional,
       temporary,
       mode: s.sso,
+      ownersOnly: s.owner_passwords_only,
       register: s.registration !== "off",
     };
   };
@@ -330,10 +333,11 @@ function signInScreen(
     const alone = !methods.password && others === 1;
     // One box for every way in: in the form when it comes first, else on top.
     const trust = x.trust();
-    const leads = methods.password && !ssoOnly;
-    const form = methods.password
-      ? passwordForm(methods.temporary, !ssoOnly, leads ? trust : [])
-      : undefined;
+    // Under a rule for the owners' passwords the form stands behind the ways that
+    // everybody else has. Without one it is there for the owners.
+    const isAside = methods.ownersOnly && !ssoOnly && others > 0;
+    const leads = methods.password && !ssoOnly && !isAside;
+    const form = methods.password ? passwordForm(methods, leads, leads ? trust : []) : undefined;
     if (!leads) {
       nodes.push(...trust);
     }
@@ -353,8 +357,8 @@ function signInScreen(
         nodes.push(details);
       }
     } else {
-      if (form !== undefined) {
-        if (methods.mode === "only") {
+      if (form !== undefined && !isAside) {
+        if (methods.mode === "only" || methods.ownersOnly) {
           nodes.push(line("cp-help", w["sso.ownerLine"]));
         }
         nodes.push(form.form);
@@ -365,15 +369,24 @@ function signInScreen(
       if (others > 0) {
         const list = h("div", { class: "cp-stack" });
         if (methods.passkey) {
-          list.append(passkeyButton(alone));
+          list.append(passkeyButton(alone || isAside));
         }
         if (methods.sso) {
-          list.append(ssoButton(alone, w["signIn.provider"](provider)));
+          const leading = alone || (isAside && !methods.passkey);
+          list.append(ssoButton(leading, w["signIn.provider"](provider)));
           if (methods.mode === "for_linked") {
             list.append(line("cp-help", w["sso.forLinked"](provider)));
           }
         }
         nodes.push(list);
+      }
+      if (form !== undefined && isAside) {
+        const local = h("div", { class: "cp-stack" });
+        const who = methods.temporary === "none" ? "sso.ownerLine" : "signIn.ownersLine";
+        local.append(line("cp-help", w[who]), form.form);
+        const details = h("details");
+        details.append(h("summary", {}, w["signIn.withPassword"]), local);
+        nodes.push(details);
       }
     }
     if (methods.register) {
@@ -589,7 +602,7 @@ function signInScreen(
   };
 
   const passwordForm = (
-    temporary: Temporary,
+    { temporary, ownersOnly }: Pick<Methods, "temporary" | "ownersOnly">,
     primary: boolean,
     trust: readonly HTMLElement[],
   ): PasswordForm => {
@@ -602,6 +615,7 @@ function signInScreen(
     const submit = actionButton(w["signIn.submit"], { primary, type: "submit" });
     x.holdable.push(submit);
     let isTemporary = temporary === "only";
+    const toPasskey = isTemporary || ownersOnly;
     const parts: PasswordForm = {
       ...gateForm(x, [username.input, password.input], () => signIn(parts)),
       username: username.input,
@@ -610,7 +624,7 @@ function signInScreen(
       temporary: () => isTemporary,
     };
     if (temporary !== "none") {
-      temporaryParts(temporary, password.root, password.input, (on) => {
+      temporaryParts(temporary, toPasskey, password.root, password.input, (on) => {
         isTemporary = on;
       });
     }
@@ -619,9 +633,10 @@ function signInScreen(
   };
 
   /** The temporary password's label, help and switch, inside the password
-   *  field's `root`. */
+   *  field's `root`; `toPasskey` when a passkey is what follows it. */
   const temporaryParts = (
     temporary: Exclude<Temporary, "none">,
+    toPasskey: boolean,
     root: HTMLElement,
     input: HTMLInputElement,
     set: (on: boolean) => void,
@@ -636,7 +651,7 @@ function signInScreen(
       // A temporary password is spent once: no manager should keep it.
       input.setAttribute("autocomplete", on ? "one-time-code" : "current-password");
       help.textContent = on
-        ? w[temporary === "only" ? "signIn.temporaryPasskeyHelp" : "signIn.temporaryHelp"]
+        ? w[toPasskey ? "signIn.temporaryPasskeyHelp" : "signIn.temporaryHelp"]
         : "";
       setAttr(help, "hidden", on ? null : "");
       // A description is read even from a hidden node.

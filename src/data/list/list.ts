@@ -12,7 +12,7 @@ import { begin, draw, h, release, type Described, type Use } from "../../core/dr
 import { instances, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 import { safely } from "../../core/safely/safely.js";
-import { shown as describe, textOf } from "../../core/shown/shown.js";
+import { shown as describe, marked, textOf } from "../../core/shown/shown.js";
 import { setAttr, uid } from "../../core/tree/tree.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming } from "../../feedback/skeleton/skeleton.js";
@@ -219,7 +219,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
           save: options.save,
           each: options.each === true,
           key,
-          name: (item) => textOf(asRows.title(item)),
+          name: (item) => textOf(marked(asRows.title(item))),
           items: () => standing().values(),
           changed: () => {
             redraw();
@@ -346,7 +346,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
       draw(el, headRow(words ?? entry.head, table ? wide() : 0));
       return;
     }
-    const name = textOf(asRows.title(entry.item));
+    const name = textOf(marked(asRows.title(entry.item)));
     const fold = foldOf(entry, name);
     const drawing = {
       menu,

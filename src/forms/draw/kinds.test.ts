@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { server, userEvent } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { form, type Saving } from "./form.js";
@@ -225,6 +225,106 @@ describe("a number", () => {
     type("");
     expect((await save())?.values["a"]).toBeUndefined();
     expect(error()).toBeUndefined();
+  });
+
+  it("has its thousands apart where it counts something, but not while somebody is in it", async () => {
+    const field = { name: "a", label: "A", kind: "number", unit: "lines", max: 1_000_000 } as const;
+    const save = one(field, { a: 100_000 });
+    expect(control().value).toBe("100,000");
+    host.querySelector<HTMLButtonElement>(".cp-stepper button")?.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(control());
+    expect(control().value).toBe("100000");
+    // Whoever comes by keyboard has all of it marked, and types over it.
+    await userEvent.keyboard("250000");
+    expect(control().value).toBe("250000");
+    await userEvent.keyboard("{ArrowUp}");
+    expect(control().value).toBe("250001");
+    await userEvent.tab();
+    expect(control().value).toBe("250,001");
+    expect((await save())?.values).toEqual({ a: 250_001 });
+    control().focus();
+    await userEvent.keyboard("{End}00");
+    control().blur();
+    await new Promise((done) => setTimeout(done));
+    expect(error()).toBe("Enter 1,000,000 or less.");
+  });
+
+  it("has plain digits for as long as somebody is in it, whoever changes the number", () => {
+    const field = { name: "a", label: "A", kind: "number", unit: "lines" } as const;
+    one(field, { a: 1_234_567 });
+    const input = control();
+    input.focus();
+    input.setSelectionRange(3, 5, "backward");
+    host.querySelectorAll<HTMLButtonElement>(".cp-stepper button")[1]?.click();
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("1234568");
+    type("  ");
+    input.blur();
+    expect(input.value).toBe("");
+  });
+
+  // WebKit puts it itself, after the event of a script's focus.
+  const placed = it.skipIf(server.browser === "webkit");
+  placed("leaves the place in the number where somebody has come into it", () => {
+    one({ name: "a", label: "A", kind: "number", unit: "lines" }, { a: -1_234_567.5 });
+    const input = control();
+    expect(input.value).toBe("-1,234,567.5");
+    for (const [from, to, marked] of [
+      [3, 7, "234"],
+      [0, 12, "-1234567.5"],
+      [7, 7, ""],
+    ] as const) {
+      input.setSelectionRange(from, to);
+      input.focus();
+      expect(input.value).toBe("-1234567.5");
+      const [start, end] = [input.selectionStart ?? 0, input.selectionEnd ?? 0];
+      expect(input.value.slice(start, end)).toBe(marked);
+      expect(input.value.slice(0, start)).toBe(["", "-1", "-1234"][[0, 3, 7].indexOf(from)]);
+      input.blur();
+    }
+  });
+
+  describe("on a page in another language", () => {
+    const { lang } = document.documentElement;
+    afterEach(() => {
+      document.documentElement.lang = lang;
+    });
+
+    it.each(["de", "fr", "de-CH", "en-IN", "en"])(
+      "in %s, a number typed as it was shown is the same number",
+      async (language) => {
+        document.documentElement.lang = language;
+        const field = { name: "a", label: "A", kind: "number", unit: "lines" } as const;
+        const save = one(field, { a: 1_234_567 });
+        const seen = control().value;
+        expect(seen).toBe(new Intl.NumberFormat(language).format(1_234_567));
+        // A press of the mouse, in every browser.
+        await userEvent.click(control());
+        expect(control().value).toBe("1234567");
+        await userEvent.fill(control(), "7");
+        await userEvent.fill(control(), seen);
+        expect((await save())?.values).toEqual({ a: 1_234_567 });
+      },
+    );
+
+    it("a fraction is no thousand when somebody types at its end", async () => {
+      document.documentElement.lang = "de";
+      const save = one({ name: "a", label: "A", kind: "number", step: 0.001 }, { a: 1.12 });
+      await userEvent.click(control());
+      await userEvent.keyboard("{End}5");
+      expect(control().value).toBe("1,125");
+      expect((await save())?.values).toEqual({ a: 1.125 });
+    });
+  });
+
+  it("writes one that is a name as it is typed", async () => {
+    one({ name: "port", label: "Port", kind: "number", max: 65_535 }, { port: 18_451 });
+    expect(control().value).toBe("18451");
+    type("70000");
+    control().blur();
+    await new Promise((done) => setTimeout(done));
+    expect(error()).toBe("Enter 65535 or less.");
   });
 
   it("takes a zero for a number and not for nothing", async () => {
