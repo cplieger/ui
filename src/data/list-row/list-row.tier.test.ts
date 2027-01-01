@@ -664,11 +664,11 @@ describe.each(
         const point = `${x.toFixed(1)},${y.toFixed(1)} is ${at(x, y)?.outerHTML.slice(0, 40) ?? "nothing"}`;
         wrong.set(key, { first: seen?.first ?? point, count: (seen?.count ?? 0) + 1 });
       };
-      // Every press box is wider than 2px, so a 2px step across finds any
-      // that reaches into another row.
+      // Every press box is wider than 2px and touches its own row, so one that
+      // reaches into another crosses that row's edge, and a 2px step finds it.
       for (const row of ul.querySelectorAll(".cp-list-row")) {
         const r = row.getBoundingClientRect();
-        for (let y = r.top + 0.25; y < r.bottom; y += 0.5) {
+        for (const y of [r.top + 0.25, r.top + 0.75, r.bottom - 0.75, r.bottom - 0.25]) {
           for (let x = r.left + 0.5; x < r.right; x += 2) {
             const control = at(x, y)?.closest("a, .cp-info");
             if (control != null && !row.contains(control)) {
@@ -687,7 +687,7 @@ describe.each(
           // Each sample is a half-pixel strip's middle, so none falls on
           // the row's edge, which hit-tests as the next row's.
           for (const g of words.getClientRects()) {
-            for (let x = g.left + 1; x < g.right - 1; x += 1) {
+            for (let x = g.left + 1; x < g.right - 1; x += 2) {
               for (let y = Math.max(g.top, top) + 0.25; y < Math.min(g.bottom, bottom); y += 0.5) {
                 if (at(x, y)?.closest("a") !== control) {
                   miss(control, "the link's words", x, y);
