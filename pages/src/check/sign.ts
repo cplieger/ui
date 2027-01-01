@@ -113,6 +113,15 @@ const UNDER_SECURITY = [
     name: "factors",
     fields: { second_factor_off: "second_factor", second_factor_off_outside: "second_factor" },
   },
+  {
+    name: "provider",
+    fields: {
+      login_service_unreachable: "issuer",
+      login_service_silent: "issuer",
+      login_service_not_asked: "check_hourly",
+    },
+  },
+  { name: "mail", fields: { mail_failing: "host" } },
 ] as const;
 
 /** `ways`, and those to ui's own sections for the conditions of the shared

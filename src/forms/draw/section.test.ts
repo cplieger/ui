@@ -265,6 +265,79 @@ describe("a section of the settings", () => {
     expect(test.mock.lastCall?.[0].values).toMatchObject({ host: "new.example.org", port: 25 });
   });
 
+  it("has a sentence for a code at one field before the one for all", async () => {
+    const answers = refusal("invalid_body", [
+      { path: "value.host", code: "pattern", message: "No." },
+      { path: "value.user", code: "pattern", message: "No." },
+      { path: "to", code: "pattern", message: "No." },
+    ]);
+    const texts = { pattern: "Not so.", "host.pattern": "A name.", "to.pattern": "An address." };
+    make({ test: () => Promise.resolve(answers) }, { texts });
+    await drawn();
+    button("Test")?.click();
+    await vi.waitFor(() => {
+      expect(box("host").textContent).toContain("A name.");
+    });
+    expect(box("user").textContent).toContain("Not so.");
+    expect(host.querySelector('[role="alert"], .cp-notice')?.textContent).toContain("An address.");
+  });
+
+  it.each([
+    [{ outcome: "failed", help: "Look at the port." }, "Look at the port."],
+    [{ help: "Look at the port.", said: "550 no" }, "Look at the port. “550 no”"],
+    [{ outcome: "sent", help: "", said: "" }, "It works."],
+    [{ help: 7 }, "It works."],
+    [undefined, "It works."],
+  ])("says what helps where a test was answered with it: %j", async (answer, says) => {
+    make({ test: () => Promise.resolve(ok<unknown>(answer)) });
+    await drawn();
+    button("Test")?.click();
+    const beside = (): Element => host.querySelector("[data-part=test]")!;
+    await vi.waitFor(() => {
+      expect(beside().textContent).toMatch(/^Test ?\S/u);
+    });
+    expect(beside().textContent.slice(4).trim()).toBe(says);
+    await vi.waitFor(() => {
+      // The tick of a press that has done what it should.
+      const has = beside().querySelector('[data-async-status="success"]') !== null;
+      expect(has).toBe(says === "It works.");
+    });
+    const sign = beside().querySelector('[data-cp-icon="triangle-alert"]');
+    expect(sign !== null).toBe(says !== "It works.");
+  });
+
+  it("says nothing of a test that was called off, and something of one that may have run", async () => {
+    let answer: ClientResult<never, string> = { ...lost(), failure: "cancelled" } as never;
+    const test = vi.fn(() => Promise.resolve(answer));
+    make({ test });
+    await drawn();
+    const before = host.textContent;
+    button("Test")?.click();
+    await vi.waitFor(() => {
+      expect(test).toHaveBeenCalledOnce();
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(host.textContent).toBe(before);
+    answer = { ...lost(true), failure: "cancelled" } as never;
+    await vi.waitFor(() => {
+      button("Test")?.click();
+      expect(test).toHaveBeenCalledTimes(2);
+    });
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain("This could not be tested.");
+    });
+  });
+
+  it("has a test only while there is anything to test", async () => {
+    make({ test: () => Promise.resolve(ok({})) }, { testable: ({ host: name }) => name !== "" });
+    await drawn();
+    expect(button("Test")).toBeDefined();
+    type("host", "");
+    await vi.waitFor(() => {
+      expect(button("Test")).toBeUndefined();
+    });
+  });
+
   it("is saved whole under its tag, a secret by itself, and what is not shown as it was", async () => {
     const sent: Sent[] = [];
     make({

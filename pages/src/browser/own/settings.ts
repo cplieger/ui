@@ -17,7 +17,16 @@ import { viewTransition } from "@cplieger/ui/view-transition";
 import { FIRST_SECTION, segmentOf } from "../address.ts";
 import { lostIn, type OwnMaker, type OwnScreen, type OwnSite } from "../own.ts";
 import type { Section } from "./account.ts";
-import { fieldIn, formIn, labelsIn, readable, sectionsOf, seesData, signInOf } from "./sections.ts";
+import {
+  fieldIn,
+  formIn,
+  foundIn,
+  labelsIn,
+  readable,
+  sectionsOf,
+  seesData,
+  signInOf,
+} from "./sections.ts";
 
 const WORDS = {
   theme: "Theme",
@@ -106,7 +115,7 @@ function settingsIn(
               ...forms.map(({ label }) => label),
               ...(lists === undefined ? [] : ["Single sign-on", "Security log"]),
             ],
-            fields: forms.flatMap(({ fields }) => fields),
+            fields: forms.flatMap(foundIn),
             open: async (box, at) => {
               box.className = "cp-stack";
               const parts = await Promise.all(

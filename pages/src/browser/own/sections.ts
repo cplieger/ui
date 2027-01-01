@@ -4,6 +4,7 @@
  * @module
  */
 
+import { ask as askPerson } from "@cplieger/ui/ask";
 import { section, type Field, type SectionCalls } from "@cplieger/ui/form";
 import type { FormSection, OwnSection } from "@cplieger/ui/settings";
 
@@ -132,6 +133,8 @@ export const signInOf = (site: SectionsSite, door: Door | undefined): readonly F
     )
     .map((one) => formOf(one, site, door));
 
+const REMOVED = "Save first. Until then, what you have removed is still used.";
+
 /** A person did not say again who they are, so nothing was sent. */
 const NOT_SENT: Answer = {
   ok: false,
@@ -195,9 +198,26 @@ export function formOf(
         return withNumbers(answer, words) as Awaited<ReturnType<NonNullable<Calls["check"]>>>;
       },
     }),
-    ...(test === true && {
-      test: async ({ body: one }, { signal } = {}) =>
-        await ask("test", { body: body(one) }, signal),
+    ...(test !== undefined && {
+      test: async ({ body: one }, { signal } = {}) => {
+        if (of === "signin" && one.clear !== undefined) {
+          // Its tests would take the secret that is still stored.
+          const data = { help: REMOVED };
+          return { ok: true, status: 200, data, headers: new Headers() };
+        }
+        if (test === true) {
+          return await ask("test", { body: body(one) }, signal);
+        }
+        const name = door?.person()?.user.username ?? "";
+        const to = await askPerson("Where should the test mail go?", {
+          confirmLabel: "Send",
+          input: { initialValue: name.includes("@") ? name : "", placeholder: "you@example.org" },
+          ...(signal !== undefined && { signal }),
+        });
+        return to === null
+          ? NOT_SENT
+          : await ask("test", { body: { ...body(one), to: to.trim() } }, signal);
+      },
     }),
   };
   const mayNot = !mayWith(door, plan.calls[`${call}.save`]?.access?.right);
@@ -208,6 +228,8 @@ export function formOf(
     calls,
     fields: fieldsOf(fields, { words, choices, stored: () => stored }),
     texts: textsIn(words),
+    // While one of these is off, nothing but its switch is shown.
+    ...(of === "signin" && { testable: (now) => now["enabled"] !== false }),
     ...(mayNot && { closed: CLOSED }),
   };
 }
@@ -245,6 +267,15 @@ export const allIn = ({ fields }: FormSection): readonly Field[] =>
 /** What the search finds the fields of a section by. */
 export const labelsIn = (one: FormSection): readonly string[] =>
   allIn(one).map(({ label }) => label);
+
+/** The fields of a form that stands beside others in one section, for the search:
+ *  each with the name of its form in front, such as `mail.enabled`. */
+export const foundIn = ({ name: form, fields }: FormSection): FormSection["fields"] => {
+  const named = (field: Field): Field => ({ ...field, name: `${form}.${field.name}` });
+  return fields.map((entry) =>
+    "group" in entry ? { ...entry, fields: entry.fields.map(named) } : named(entry),
+  );
+};
 
 /** The name of the field that an address names, or the search by its label. */
 export const fieldIn = (one: FormSection, item: string): string | undefined =>
