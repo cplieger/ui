@@ -26,7 +26,7 @@ import { redrawKeepingFocus } from "./focus.js";
 import { drawKeys, type KeyNote, type KeysSection } from "./keys.js";
 import { askLink } from "./link-ask.js";
 import { drawLog, type LogOptions, type SecurityLogScreen } from "./log.js";
-import { drawActivity } from "./activity.js";
+import { drawActivity, warnOfTries } from "./activity.js";
 import { drawMethods } from "./methods.js";
 import { drawProfile } from "./profile.js";
 import { screenPart, type Got } from "./part.js";
@@ -150,6 +150,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
   let keysView: KeysSection | undefined;
   let logView: SecurityLogScreen | undefined;
   let activityView: ReturnType<typeof drawActivity> | undefined;
+  let readTries: (() => Promise<void>) | undefined;
   let profileRead: ((me: MeResponse) => void) | undefined;
 
   function section(title: string): {
@@ -252,7 +253,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
         Promise.all([
           read(() => client.state()),
           read(() => x.me()),
-          has("keys") || has("security-log")
+          has("keys") || has("security-log") || has("activity")
             ? read(() => client.rights())
             : { ok: true as const, data: [] },
           passkeySupport(),
@@ -371,6 +372,13 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
         logPart.heading,
       );
       top.append(logPart.root);
+      if (has("activity")) {
+        const box = h("div", { class: "cp-stack" });
+        box.dataset["part"] = "tries";
+        logPart.body.before(box);
+        readTries = () => warnOfTries(c, box);
+        void readTries();
+      }
     } else if (has("activity")) {
       activityView = drawActivity(c, activityPart.body, activityPart.heading, () => {
         redrawKeepingFocus(top, lead, () => {
@@ -435,6 +443,7 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
         keysView?.refresh(),
         logView?.refresh(),
         activityView?.refresh(),
+        readTries?.(),
       ]);
     },
     refreshLog: async () => {

@@ -461,7 +461,7 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
       }
       parts.push(t.root);
       if (!me.single_user) {
-        parts.push(h("p", { class: "cp-help" }, w["users.onServer"](me.owner)));
+        parts.push(h("p", { class: "cp-help" }, w["users.onServer"](me.owner, givesPasswords())));
       }
     }
     content.replaceChildren(...parts);
@@ -735,10 +735,14 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
     const isOfUse =
       u.enabled &&
       m?.local_methods_dormant !== true &&
-      (!u.oidc_linked || m?.password === true || (m?.passkey_count ?? 0) > 0);
+      // The login service helps those it manages, as long as the app has one.
+      (!u.oidc_linked ||
+        state?.oidc_provider === undefined ||
+        m?.password === true ||
+        (m?.passkey_count ?? 0) > 0);
     // Nobody helps somebody who may do more.
     const isAbove = u.owner || u.rights.some((r) => !may(me, r.name));
-    if (touch && !isAbove && isOfUse && has("admin-temporary-password")) {
+    if (touch && !isAbove && isOfUse && givesPasswords()) {
       actions.push({
         text: w["users.temporary"],
         key: `user-temporary-${id}`,
@@ -782,6 +786,9 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
     return actions;
   }
 
+  /** Whether an admin gives a temporary password here, and not the server alone. */
+  const givesPasswords = (): boolean => has("admin-temporary-password");
+
   /** Gives `u` a temporary password, after saying what it ends, and shows it
    *  once. */
   function giveTemporary(u: UserView, opener: HTMLElement): void {
@@ -816,7 +823,16 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
         key,
         () => client.adminTemporaryPassword(u.id, kept),
         undefined,
-        () => false,
+        (r) => {
+          const why = w["users.temporaryRefused"](authReason(r));
+          if (why === undefined) {
+            return false;
+          }
+          void d.close().then(() => {
+            notices.show("danger", why);
+          });
+          return true;
+        },
       ).then(async (made) => {
         if (made === undefined) {
           return;
@@ -1220,7 +1236,12 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
       {
         title: w["users.addTitle"],
         ...(has("temporary-password")
-          ? { sentence: w["users.addSentence"](has("invites"), has("admin-temporary-password")) }
+          ? {
+              sentence: w["users.addSentence"](
+                has("invites"),
+                givesPasswords() && state?.sso !== "only",
+              ),
+            }
           : {}),
         submit: w["users.addSubmit"],
         busy: w["users.addBusy"],

@@ -89,14 +89,27 @@ describe("what happened on the account", () => {
     ]);
   });
 
-  it("gives way to the whole log for whoever may read it, and to an app without it", async () => {
+  it("gives way to the whole log, which tells of wrong tries on their own account as well", async () => {
     const admin = ok(meWith({}, { user: { ...MIKA, rights: counting("users") } }));
-    const whole = mount(new Fake().always("me", admin), { parts: ["activity", "security-log"] });
+    const tries = (count: number) =>
+      ok({ entries: [], failed_tries: [{ method: "password" as const, count, locked: false }] });
+    const fake = new Fake().always("me", admin).always("activity", tries(14));
+    const whole = mount(fake, { parts: ["activity", "security-log"] });
+    const warning = (): string =>
+      whole.region.querySelector("[data-part='tries']")?.textContent ?? "";
     await vi.waitFor(() => {
-      expect(whole.region.textContent).toContain("Security log");
+      expect(warning()).toContain("At least 14 wrong passwords in a row");
     });
+    expect(whole.region.textContent).toContain("Security log");
     expect(sectionOf(whole.region)).toBeUndefined();
-    document.body.replaceChildren();
+    fake.always("activity", tries(1));
+    await whole.screen.refresh();
+    await vi.waitFor(() => {
+      expect(warning()).toBe("");
+    });
+  });
+
+  it("is not there in an app without it", async () => {
     const without = new Fake()
       .always("me", ok(meWith({}, { user: { ...MIKA, rights: [] } })))
       .always("activity", refuse(404, "not_found"));

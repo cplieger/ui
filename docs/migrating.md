@@ -8,7 +8,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 `@cplieger/ui/account` has three new parts: `"browsers"`, `"activity"` and `"admin-temporary-password"`, with which an admin gives a temporary password in the users list.
 
-- **Before and now.** "Account and security" listed the sessions. Now the browsers the account knows, and on which nobody is signed in any more, stand below them with "Forget". Whoever may not read the security log has "What happened on your account" at the end. "Temporary password…" in the row of a person took a command on the server before.
+- **Before and now.** "Account and security" listed the sessions. Now the browsers the account knows, and on which nobody is signed in any more, stand below them with "Forget". Whoever may not read the security log has "What happened on your account" at the end. "Temporary password…" in the row of a person took a command on the server before. The sign-in page sends whoever has lost access to the app's admin in place of its owner.
 - **Why.** The security standard of access asks for both lists on everybody's own page.
 - **Search for.** `parts:` of `mountSecurity`, `mountUsers` and the other account screens, and faked clients in tests.
 - **Write instead.** An app that names its `parts` adds the three. Mount `authBrowsers`, `authBrowserForget`, `authBrowsersForgetOthers`, `authActivity` and `authAdminTemporaryPassword` on the server. A faked client needs `browsers()` and `activity()`.

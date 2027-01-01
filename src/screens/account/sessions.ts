@@ -142,7 +142,8 @@ export function drawSessions(
         },
       });
       const browser = browsers.find((one) => one.id === s.browser_id);
-      if (browser !== undefined) {
+      // Forgetting it ends the session of this page too, which that row does not say.
+      if (browser !== undefined && (s.current || !browser.current)) {
         actions.push({
           text: w["browsers.signOutForget"],
           key: `browser-forget-${s.id}`,

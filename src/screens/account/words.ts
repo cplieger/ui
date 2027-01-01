@@ -251,7 +251,7 @@ export const defaultAccountWords = {
   "signIn.passkeyBusy": "Waiting for your passkey…",
   "signIn.provider": (provider: string): string => `Continue with ${provider}`,
   "signIn.providerBusy": "Opening…",
-  "signIn.recoveryHint": "Lost access? Ask the app's owner for a temporary password.",
+  "signIn.recoveryHint": "Lost access? Ask the app's admin for a temporary password.",
   /** Under `sso: "only"`, the start of a recovery by single sign-on: its
    *  return links the identity with the owner's temporary password. */
   "signIn.recover": (provider: string): string => `Recover with ${provider}`,
@@ -270,11 +270,11 @@ export const defaultAccountWords = {
   "signIn.temporary": "Use a temporary password",
   "signIn.ownPassword": "Use your own password",
   "signIn.temporaryLabel": "Temporary password",
-  "signIn.temporaryHelp": "The app's owner gave it to you. You choose your own password next.",
+  "signIn.temporaryHelp": "The app's admin gave it to you. You choose your own password next.",
   /** On a page that takes no other password. */
-  "signIn.temporaryPasskeyHelp": "The app's owner gave it to you. You register a passkey next.",
+  "signIn.temporaryPasskeyHelp": "The app's admin gave it to you. You register a passkey next.",
   "auth_second_factor_required.enrol_needs_known_device":
-    "Set up a second factor from a device you have signed in on before, or ask the app's owner for a temporary password.",
+    "Set up a second factor from a device you have signed in on before, or ask the app's admin for a temporary password.",
   /** `auth_forbidden` `no_usable_method` on the sign-in screen, or a step
    *  holding no method this page can run. */
   "signIn.noUsableMethod": "This account cannot finish signing in to this app. Ask an admin.",
@@ -908,7 +908,7 @@ export const defaultAccountWords = {
       i.username === undefined ? "" : ` for ${i.username}`
     }${i.rights === "" ? "" : `, ${i.rights}`}, made ${i.made}, works until ${i.until}`,
   /** The admin's revoke: what goes with the key, and what stays. */
-  "keys.revokeAnySentence": (minted: number, invites: number): string => {
+  "keys.revokeAnySentence": (minted: number, invites: number, here: boolean): string => {
     const many = minted > 0;
     return [
       `Anything using ${many ? "them" : "it"} stops working at once, current and previous secrets alike.`,
@@ -917,7 +917,7 @@ export const defaultAccountWords = {
         : [
             `${many ? "Their" : "Its"} ${invites === 1 ? "unused invite stops" : `${String(invites)} unused invites stop`} working too.`,
           ]),
-      `People ${many ? "they" : "it"} added or changed stay, with any password an API key set: disable them in the users list, or give them a temporary password there.`,
+      `People ${many ? "they" : "it"} added or changed stay, with any password an API key set: disable them in the users list${here ? ", or give them a temporary password there" : ""}.`,
     ].join(" ");
   },
   "users.title": "Users",
@@ -1045,13 +1045,20 @@ export const defaultAccountWords = {
   "users.added": (name: string): string => `${name} is added.`,
   /** Under the users table: a second factor's reset and a new single sign-on
    *  link are the owner's, on the server's admin socket. `owner`: the viewer is
-   *  an owner. */
-  "users.onServer": (owner: boolean): string =>
+   *  an owner. `here`: an admin gives a temporary password in the list. */
+  "users.onServer": (owner: boolean, here: boolean): string =>
     owner
-      ? "To help an owner who cannot sign in, reset a second factor or replace a single sign-on link, use the app's admin socket on the server."
-      : "To reset a second factor or replace a single sign-on link, ask the owner to reset the account on the server.",
+      ? `To ${here ? "help an owner who cannot sign in" : "issue a temporary password"}, reset a second factor or replace a single sign-on link, use the app's admin socket on the server.`
+      : `To ${here ? "" : "issue a temporary password, "}reset a second factor or replace a single sign-on link, ask the owner to reset the account on the server.`,
   "users.temporary": "Temporary password…",
   "users.temporaryTitle": (name: string): string => `Give ${name} a temporary password?`,
+  /** Why the server gives none, by the reason of its `auth_forbidden`. */
+  "users.temporaryRefused": (reason: string | undefined): string | undefined =>
+    reason === "no_usable_method"
+      ? "Their second factor cannot be used now, so a temporary password would not let them in. It has to be reset on the server first."
+      : reason === "right_not_held"
+        ? "They may do more than you, so you cannot help them. Ask an owner."
+        : undefined,
   "users.temporarySentence":
     "Their password stops working now, and they are signed out everywhere. A passkey or an authenticator app they have stays, and is asked for at the sign-in.",
   "users.temporaryKeys": "End their API keys and open invitations too",

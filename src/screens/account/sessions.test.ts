@@ -562,6 +562,15 @@ describe("mountSecurity: the browsers the account knows", () => {
     expect(client.named("forgetBrowser").map(({ args }) => args)).toEqual([["b1"]]);
   });
 
+  it("are not forgotten from an older session on this very browser, which would end this one", async () => {
+    const older = { ...HERE, id: "s8", current: false, browser_id: "b1" };
+    const client = fake().always("sessions", ok([{ ...HERE, browser_id: "b1" }, older]));
+    const { region } = mount(client, { parts });
+    const [here, old] = await sessionRows(region);
+    expect(actions(here as HTMLTableRowElement).join()).toContain("Sign out and forget");
+    expect(actions(old as HTMLTableRowElement).join()).not.toContain("forget");
+  });
+
   it("are all forgotten but this one, after a question that says what it does", async () => {
     const client = fake();
     const { region } = mount(client, { parts });

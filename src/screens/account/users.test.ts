@@ -386,8 +386,24 @@ describe("mountUsers", () => {
     await press(await rowOf(region, "alice"), "Temporary password…");
     await userEvent.click(button(await dialogOf("Give alice a temporary password?"), "Make one"));
     await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe("You can give only permissions you have yourself.");
+      expect(noticeOf(region)).toBe(
+        "They may do more than you, so you cannot help them. Ask an owner.",
+      );
     });
+    fake.answer("adminTemporaryPassword", refuse(403, "auth_forbidden", "no_usable_method"));
+    await press(await rowOf(region, "alice"), "Temporary password…");
+    await userEvent.click(button(await dialogOf("Give alice a temporary password?"), "Make one"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toContain("It has to be reset on the server first.");
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  it("offers one to whom the login service managed, once the app has none any more", async () => {
+    const linked = { ...SAM, id: 5, username: "kim", methods: { ...WAYS, password: false } };
+    const { oidc_provider: _, ...none } = STATE;
+    const { region } = mount(people(ME, linked).always("state", ok(none)));
+    expect(actions(await rowOf(region, "kim"))).toContain("Temporary password…");
   });
 
   it("lets an owner make an enabled person an owner, after asking", async () => {
@@ -940,6 +956,30 @@ describe("mountUsers", () => {
     });
     expect(button(region, "Add user…")).toBeDefined();
     expect(noticeOf(region)).toBe("");
+  });
+
+  it("names the server for a temporary password where no admin can give one", async () => {
+    const line = async (more: object, parts?: Parameters<typeof mount>[1]): Promise<string> => {
+      const fake = people(ME, ALICE_USER).always("state", ok({ ...STATE, ...more }));
+      const { region } = mount(fake, parts);
+      await rowOf(region, "alice");
+      const foot = region.textContent;
+      await userEvent.click(button(region, "Add user…"));
+      const d = await dialogOf("Add a user");
+      const sentence = d.textContent;
+      await userEvent.click(button(d, "Cancel"));
+      document.body.replaceChildren();
+      return `${foot} ${sentence}`;
+    };
+    const SERVER = "until the owner issues it a temporary password on the server";
+    const all = await line({});
+    expect(all).toContain("until you give it a temporary password");
+    expect(all).toContain("To help an owner who cannot sign in, reset a second factor");
+    // There a password of the app is no way in, so no row offers one.
+    expect(await line({ sso: "only" })).toContain(SERVER);
+    const without = await line({}, { parts: ["password", "temporary-password"] });
+    expect(without).toContain(SERVER);
+    expect(without).toContain("To issue a temporary password, reset a second factor");
   });
 
   it("offers Retry when the list cannot be read", async () => {

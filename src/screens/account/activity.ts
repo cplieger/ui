@@ -24,6 +24,7 @@ import { screenPart } from "./part.js";
 import { rightLabel } from "./rights.js";
 import { cycle, read, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
+import type { AccountWords } from "./words.js";
 
 /** How many are read at first, and with each press. */
 const SOME = 20;
@@ -31,6 +32,21 @@ const SOME = 20;
 const MOST = 500;
 /** Fewer wrong tries in a row are somebody's own typing. */
 const MANY = 5;
+
+/** One for each way in that somebody has tried many times in a row. */
+const warningsIn = ({ failed_tries }: ActivityView, w: AccountWords): readonly HTMLElement[] =>
+  failed_tries
+    .filter(({ count, locked }) => !locked && count >= MANY)
+    .map(({ count, method }) => notice("warning", w["activity.failed"](count, method)));
+
+/** Warns in `into` of wrong tries on the person's own account, for whoever reads
+ *  the whole log in place of this list: no entry of the log holds them. */
+export async function warnOfTries({ client, w, signal }: Ctx, into: HTMLElement): Promise<void> {
+  const got = await read(() => client.activity({ limit: 1 }));
+  if (got.ok && !signal.aborted) {
+    into.replaceChildren(...warningsIn(got.data, w));
+  }
+}
 
 /** Fills `body`. `gone` is called where the app has no such list. */
 export function drawActivity(
@@ -78,9 +94,7 @@ export function drawActivity(
       );
       t.body.append(...entries.map(rowOf));
       content.replaceChildren(
-        ...got.failed_tries
-          .filter(({ count, locked }) => !locked && count >= MANY)
-          .map(({ count, method }) => notice("warning", w["activity.failed"](count, method))),
+        ...warningsIn(got, w),
         entries.length === 0 ? h("p", { class: "cp-help" }, w["activity.none"]) : t.root,
         ...(got.entries.length > entries.length && most + 1 < MOST ? [more(most)] : []),
       );

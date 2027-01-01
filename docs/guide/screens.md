@@ -9,7 +9,7 @@ A screen shows a method or a section only when the app mounts its routes and `GE
 Sign-in, setup and invites each open a gate page outside the app frame.
 
 1. `.cp-gate` is the page's `<main>`. It holds the app's `.cp-wordmark` with its `.cp-mark`, one `.cp-panel` with the task, and at most one line under the panel, the app's own, such as a link to its help.
-2. The panel starts with the screen's `<h1>`, then a notice slot, then the form. Its buttons sit in a `.cp-stack`, so they take the panel's width. The panel's last line says how to get back in, such as "Lost access? Ask the app's owner for a temporary password."
+2. The panel starts with the screen's `<h1>`, then a notice slot, then the form. Its buttons sit in a `.cp-stack`, so they take the panel's width. The panel's last line says how to get back in, such as "Lost access? Ask the app's admin for a temporary password."
 
    A setup of several steps is `.cp-gate[data-variant="steps"]`. Its panel starts with the `.cp-steps` list and its `.cp-steps-compact` line, each done step a link back to its address, then the step's `<h1>`, its notice slot and its form. The step's buttons sit in one `data-part="actions"` row: Back first, a link to the step before, and the primary last. In [setup](../screens/setup.md), where a step is a form of the settings, the form's button stands under it, and Back and "Skip for now" under that. A setup inside such a step leaves out its own `<h1>`.
 3. One button on the page is primary, the main form's submit or else the only method.
@@ -100,7 +100,7 @@ A password sign-in that needs more answers with a pending sign-in: a ticket, the
 
 When the step that binds the first second factor answers with a recovery code, the code shows once before the app opens, or before the sign-in form comes back after a temporary password ([Secrets shown once](#secrets-shown-once)).
 
-**A temporary password.** A temporary password, which an admin gives in the users list and the owner on the server, is typed in the sign-in form. "Use a temporary password" under the password field relabels it "Temporary password", with the help "The app's owner gave it to you. You choose your own password next.", and the browser is never offered to save it. On a page that takes no other password, since the host mounts `temporary-password` without `password`, the form is for a temporary password alone. It is there where a passkey can be created to replace it.
+**A temporary password.** A temporary password, which an admin gives in the users list and the owner on the server, is typed in the sign-in form. "Use a temporary password" under the password field relabels it "Temporary password", with the help "The app's admin gave it to you. You choose your own password next.", and the browser is never offered to save it. On a page that takes no other password, since the host mounts `temporary-password` without `password`, the form is for a temporary password alone. It is there where a passkey can be created to replace it.
 
 ## Plain HTTP
 
@@ -180,7 +180,7 @@ Every new-password field shows `auth_password_rejected` on itself, by reason:
 
 ## Getting back in
 
-There are no recovery links. A person who lost every way in asks the app's owner for a temporary password, which they type in the sign-in form and then replace with their own password or passkey. Under single sign-on only, where the person has no sign-in form, the temporary password links their provider sign-in instead, through the recovery under the sign-in panel's hint ([Sign-in](#sign-in)). A person who lost their second factor signs in with their recovery code, then sets up a new one.
+There are no recovery links. A person who lost every way in asks the app's admin for a temporary password, which they type in the sign-in form and then replace with their own password or passkey. Under single sign-on only, where the person has no sign-in form, the temporary password links their provider sign-in instead, through the recovery under the sign-in panel's hint ([Sign-in](#sign-in)). A person who lost their second factor signs in with their recovery code, then sets up a new one.
 
 The recovery code is one code of 16 characters, shown once when the first second factor is bound, and again whenever it is replaced or used. "Replace…" in Account and security makes a new one after a code from the authenticator app or a passkey.
 
@@ -253,7 +253,7 @@ Where the app manages sign-in through single sign-on for this person (`MeRespons
 
 A person who may not make keys here sees the app's own line and link in place of "Create API key…". Somebody without the permission to make API keys sees the ones they have all the same, since these go on working, with "Rename…", "Pause" and "Revoke…" alone.
 
-**What happened on your account** stands last for whoever may not read the security log of the app (`authActivity`): the newest 20 entries, with the browser and the address, or "By an admin", "With a command on the server" and "With one of your API keys", and "Show more". A sign-in says when the browser was new. From five wrong tries in a row in browsers the account does not know, a warning above says how many there were. The log of the app shows an owner and an admin the same and more, so they do not have this list.
+**What happened on your account** stands last for whoever may not read the security log of the app (`authActivity`): the newest 20 entries, with the browser and the address, or "By an admin", "With a command on the server" and "With one of your API keys", and "Show more". A sign-in says when the browser was new. From five wrong tries in a row in browsers the account does not know, a warning above says how many there were. The log of the app shows an owner and an admin the same and more, so they do not have this list. Its entries hold no wrong tries, so the same warning about their own account stands above it.
 
 ## Secrets shown once
 

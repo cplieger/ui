@@ -130,7 +130,7 @@ describe("mountSignIn: the panel", () => {
       "hr",
       "button:Sign in with a passkey",
       "button:Continue with Authelia",
-      "p:Lost access? Ask the app's owner for a temporary password.",
+      "p:Lost access? Ask the app's admin for a temporary password.",
     ]);
     expect(panel.querySelectorAll("[style]")).toHaveLength(0);
   });
@@ -1399,7 +1399,7 @@ describe("mountSignIn: a temporary password", () => {
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     expect(pass.getAttribute("autocomplete")).toBe("one-time-code");
     expect(document.getElementById(pass.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-      "The app's owner gave it to you. You choose your own password next.",
+      "The app's admin gave it to you. You choose your own password next.",
     );
     expect(document.activeElement).toBe(pass);
     await userEvent.click(toggle);
@@ -1435,7 +1435,7 @@ describe("mountSignIn: a temporary password", () => {
     await userEvent.click(toggle);
     expect(described()).toEqual([
       "Enter your password.",
-      "The app's owner gave it to you. You choose your own password next.",
+      "The app's admin gave it to you. You choose your own password next.",
     ]);
     await userEvent.click(toggle);
     expect(described()).toEqual(["Enter your password."]);
@@ -1582,7 +1582,7 @@ describe("mountSignIn: answers at the first step", () => {
   it.each([
     [
       refuse(403, "auth_second_factor_required", "enrol_needs_known_device"),
-      "Set up a second factor from a device you have signed in on before, or ask the app's owner for a temporary password.",
+      "Set up a second factor from a device you have signed in on before, or ask the app's admin for a temporary password.",
     ],
     [
       refuse(403, "auth_forbidden", "no_usable_method"),
