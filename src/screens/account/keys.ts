@@ -12,6 +12,7 @@ import {
   type AuthErr,
   type AuthResult,
   type KeyView,
+  type MeResponse,
   type RightView,
   type Settled,
   type TokenView,
@@ -104,12 +105,12 @@ interface KeysAdmin {
 export interface KeysSection {
   /** Reads the keys again and redraws them. */
   refresh(focus?: string): Promise<void>;
-  /** Says anew whether the person may make keys. */
-  allow(mayMake: boolean): void;
+  /** Takes what the person may do now. */
+  sees(me: MeResponse): void;
 }
 
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
-const LIFETIMES = [30, 90, 365, 0] as const;
+const LIFETIMES = [1, 7, 30, 90, 365, 0] as const;
 const LIFETIME = 90;
 const MINUTE = 60_000;
 const DAY_MS = 86_400_000;
@@ -126,7 +127,8 @@ export function drawKeys(
   const own = admin === undefined;
   /** Without the right, a person's keys go on working, and they can still
    *  rename, pause and revoke them. */
-  let mayMake = own && holds(ctx.viewer, "api_keys");
+  let viewer = ctx.viewer;
+  let mayMake = own && holds(viewer, "api_keys");
   const notices = slot(h("div"), heading);
   notices.root.dataset["part"] = "notice";
   const content = h("div", { class: "cp-stack" });
@@ -564,7 +566,9 @@ export function drawKeys(
       info: about(w, w["keys.label"], w["keys.labelHelp"]),
       required: { label: w["form.requiredLabel"], help: w["form.requiredHelp"] },
     });
-    const may = rightsField(ctx.viewer, rights, [], "key", w);
+    const may = rightsField(viewer, rights, holds(viewer, "view") ? ["view"] : [], "key", w, {
+      signal: d.signal,
+    });
     const [lifetimeField, lifetime] = selectField(
       w["keys.expiresIn"],
       "expires_in_days",
@@ -694,13 +698,6 @@ export function drawKeys(
     const name = labelOf(k);
     const maker = list.find((p) => p.id === k.parent_key_id);
     const named = (some: readonly RightView[]): string[] => some.map((r) => r.name);
-    const may = rightsField(ctx.viewer, rights, named(k.rights.filter((r) => r.counts)), "key", w, {
-      idle: named(k.rights.filter((r) => !r.counts)),
-      ...(maker !== undefined && { within: named(maker.rights) }),
-    });
-    if (may === undefined) {
-      return;
-    }
     const d = formDialog({
       words: w,
       title: w["keys.rightsTitle"](name),
@@ -711,14 +708,19 @@ export function drawKeys(
       opener,
       ...ctx.life,
     });
-    d.stack.append(may.root);
+    const may = rightsField(viewer, rights, named(k.rights.filter((r) => r.counts)), "key", w, {
+      signal: d.signal,
+      idle: named(k.rights.filter((r) => !r.counts)),
+      ...(maker !== undefined && { within: named(maker.rights) }),
+    });
+    d.stack.append(...(may === undefined ? [] : [may.root]));
     d.form.addEventListener("submit", () => {
       if (d.held()) {
         return;
       }
-      const chosen = may.value();
+      const chosen = may?.value() ?? [];
       if (chosen.length === 0) {
-        may.refuse(w["invalid_body.no_rights"]);
+        may?.refuse(w["invalid_body.no_rights"]);
         return;
       }
       d.notices.clear();
@@ -928,5 +930,11 @@ export function drawKeys(
   };
 
   void refresh();
-  return { refresh, allow };
+  return {
+    refresh,
+    sees(me) {
+      viewer = me;
+      allow(holds(me, "api_keys"));
+    },
+  };
 }
