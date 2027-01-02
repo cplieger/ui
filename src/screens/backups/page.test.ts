@@ -164,7 +164,7 @@ describe("the backups", () => {
     b.app.attempts["a1"] = { ended: "2026-12-30T10:00:03Z", failed: "store_lost" };
     await until(() =>
       expect(host.textContent).toContain(
-        "No backup was made. The data that was here is gone. Bring a backup back, or start fresh.",
+        "No backup was made. The data that was here is gone. Look whether the right disk is mounted. If it is, bring a backup back, or start fresh. Until then none is made.",
       ),
     );
   });
@@ -240,7 +240,7 @@ describe("bringing one back", () => {
     open(b, { accounts: "accounts", again: () => Promise.resolve([]) });
     const dialog = await ask();
     expect(dialog.querySelector("label")?.textContent).toBe(
-      'Today\'s file "accounts" cannot be read. What only it holds is lost. Bring it back all the same.',
+      'Today\'s file "accounts" cannot be read. What only it holds is lost then. Bring it back all the same.',
     );
     expect(dialog.textContent).toContain("Nobody can sign in then");
     expect(dialog.textContent).not.toContain("Stays as it is today");

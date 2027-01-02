@@ -119,7 +119,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   folder_gone: "The folder of the backups does not answer.",
   no_room: "There is not enough room for it.",
   store_lost:
-    "The data that was here is gone. Bring a backup back, or start fresh. Until then none is made.",
+    "The data that was here is gone. Look whether the right disk is mounted. If it is, bring a backup back, or start fresh. Until then none is made.",
 };
 
 export const refusalText = ({ code, message }: Refusal): string =>
