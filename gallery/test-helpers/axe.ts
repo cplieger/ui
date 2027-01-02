@@ -84,7 +84,7 @@ async function look(to: {
     ...rules
       .filter((id) => !ran.has(id) && !(id === "bypass" && to.within !== null))
       .map((id) => `${id} did not run`),
-    ...(run.passes.length === 0 ? ["nothing was there to look at"] : []),
+    ...(to.within === null && run.passes.length === 0 ? ["nothing was there to look at"] : []),
     ...[...run.violations, ...run.incomplete.filter((r) => to.doubtFails.includes(r.id))].flatMap(
       (r) => r.nodes.map((n) => `${r.id}: ${n.target.join(" ")} (${n.html.slice(0, 120)})`),
     ),

@@ -224,6 +224,6 @@
       "firefox",
       "webkit"
     ],
-    "vitestShards": 3
+    "vitestShards": 4
   }
 }
