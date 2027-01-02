@@ -538,6 +538,16 @@ const full = (): StatusModel =>
   });
 
 describe("the panel's sections", () => {
+  it("adds no second banner and no second contentinfo to the page whose header it lies in", () => {
+    const { panel, status } = mount();
+    status.update(full());
+    expect(
+      [...panel.querySelectorAll(":scope > :is(header, footer)")].map((el) =>
+        el.getAttribute("role"),
+      ),
+    ).toEqual(["none", "none"]);
+  });
+
   it("writes the heading, then starts, conditions, running, notices, recent and the foot", () => {
     const { panel, status } = mount();
     status.update(full());

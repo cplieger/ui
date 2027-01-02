@@ -581,8 +581,10 @@ export function createHeaderStatus(
     { class: "cp-button", "data-size": "sm", type: "button", "data-cp-retry": "" },
     w.retry,
   );
-  const head = h("header", {}, title);
-  const foot = h("footer");
+  // The panel lies in the page's own header, where these two would be a
+  // second banner and a second contentinfo.
+  const head = h("header", { role: "none" }, title);
+  const foot = h("footer", { role: "none" });
   const sections = new Map<string, HTMLElement>();
   panel.replaceChildren(head, said);
   if (!panel.hasAttribute("aria-label") && !panel.hasAttribute("aria-labelledby")) {

@@ -11,11 +11,11 @@
   cursor: text;
 }
 
-/* A disabled field's chips stay, in its disabled ink; @cplieger/ui/tokens
- * ignores their Remove. On the box, as an anchor :has() restyles a shared
+/* A disabled field's chips stay and stay readable, since they are what the
+ * field holds; @cplieger/ui/tokens ignores their Remove. On the box, as an anchor :has() restyles a shared
  * set in Blink (has.node.test.ts). */
 .cp-tokens:has(> input:disabled) {
-  --cp-token-ink: var(--cp-ink-disabled);
+  --cp-token-ink: var(--cp-ink-muted);
 }
 
 .cp-tokens > .cp-icon {

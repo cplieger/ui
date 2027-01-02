@@ -30,6 +30,9 @@ export interface ListOptions<T> extends RowOptions<T> {
       items: readonly T[],
       now: (item: T) => Readonly<Record<string, FieldValue>>,
     ) => Thing;
+    /** The level of the groups' headings, one below the heading the list
+     *  stands under. Default: 3. */
+    readonly level?: 2 | 3 | 4 | 5 | 6;
   };
   /** The key of the row an item stands under, which makes the list a tree.
    *  Not together with `by`, `columns` or `unfold`. */

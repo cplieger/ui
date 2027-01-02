@@ -664,11 +664,16 @@ describe.each(
         const point = `${x.toFixed(1)},${y.toFixed(1)} is ${at(x, y)?.outerHTML.slice(0, 40) ?? "nothing"}`;
         wrong.set(key, { first: seen?.first ?? point, count: (seen?.count ?? 0) + 1 });
       };
-      // Every press box is wider than 2px, so a 2px step across finds any
-      // that reaches into another row.
+      // No press box is narrower than 2px or lower than 6px, so these steps
+      // find any that reaches into another row, and the edges one that does by
+      // under a pixel.
       for (const row of ul.querySelectorAll(".cp-list-row")) {
         const r = row.getBoundingClientRect();
-        for (let y = r.top + 0.25; y < r.bottom; y += 0.5) {
+        const ys = [r.top + 0.25, r.top + 0.75, r.bottom - 0.75, r.bottom - 0.25];
+        for (let y = r.top + 6; y < r.bottom - 1; y += 6) {
+          ys.push(y);
+        }
+        for (const y of ys) {
           for (let x = r.left + 0.5; x < r.right; x += 2) {
             const control = at(x, y)?.closest("a, .cp-info");
             if (control != null && !row.contains(control)) {

@@ -96,7 +96,9 @@ export const list: PieceMaker<ListPlan> = (host, plan, site) => {
       ),
     }),
     ...(edits && { save: edits.save }),
-    ...(by && { by: groupsOf(by, edit, here, app) }),
+    // A list with a title of its own stands under that, one without under the
+    // page's.
+    ...(by && { by: { ...groupsOf(by, edit, here, app), level: plan.title ? 3 : 2 } }),
     ...(row && {
       row: {
         title: (item) => one(part("title")(item))(item),

@@ -258,7 +258,8 @@ describe("enhanceCopy", () => {
     expect(code.getAttribute("aria-label")).toBe("Key B");
     code.textContent = "y";
     await expect.poll(() => code.hasAttribute("tabindex")).toBe(false);
-    expect(code.getAttribute("aria-label")).toBe("Key B");
+    // A `<code>` that fits is no region, so its name waits.
+    expect(code.getAttribute("aria-label")).toBeNull();
     code.textContent = "y".repeat(400);
     await expect.poll(() => code.tabIndex).toBe(0);
     await expect.element(code).toHaveAccessibleName("Key B");
