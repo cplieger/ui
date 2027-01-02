@@ -165,7 +165,7 @@ async function capture(): Promise<void> {
           height,
         ];
       });
-      expect(tier, shot.image).toEqual([shot.pointer, shot.pointer === "coarse" ? 44 : 32]);
+      expect(tier, shot.image).toEqual([shot.pointer, shot.pointer === "coarse" ? 44 : 34]);
       await page.screenshot({
         path: join(IMAGES, `${shot.image}.png`),
         animations: "disabled",

@@ -177,7 +177,7 @@ describe("a built app", () => {
     const shell = read(folder, "index.html");
     // What `cp-shell-colours` gives for ui's own seeds.
     expect(shell).toMatch(/content="#[\da-f]{6}"/u);
-    expect(shell).not.toContain("#3672bb");
+    expect(shell).not.toContain("#f9f6f5");
     expect(read(folder, pathOf(list, "style"))).toMatch(/--cp-accent-h:\s*29/u);
   });
 

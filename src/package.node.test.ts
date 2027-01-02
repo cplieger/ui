@@ -280,8 +280,8 @@ describe("the published package", () => {
     );
     expect(out).toEqual({ stdout: "", stderr: "" });
     expect(JSON.parse(await readFile(join(app, "theme-color.gen.json"), "utf8"))).toEqual({
-      light: { shell: "#3672bb", page: "#f5f7fa" },
-      dark: { shell: "#113866", page: "#111316" },
+      light: { shell: "#f9f6f5", page: "#f0ece9" },
+      dark: { shell: "#1a1513", page: "#110d0b" },
     });
   });
 

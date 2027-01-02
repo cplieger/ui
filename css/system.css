@@ -2451,7 +2451,7 @@
   --cp-text-lg: 1.0625rem;
   --cp-text-xl: 1.5rem;
   --cp-leading-tight: 1.25;
-  --cp-leading-ui: 1.42857;
+  --cp-leading-ui: 1.4286;
   --cp-leading-body: 1.55;
   --cp-weight-body: 450;
   --cp-weight-medium: 500;
@@ -11231,9 +11231,9 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 }
 
 [data-cp-load="refreshing"]::before {
-  content: "";
   --cp-load-run: 1.2s cubic-bezier(0.3, 0.25, 0.7, 0.75);
 
+  content: "";
   position: absolute;
   z-index: calc(var(--cp-z-sticky) + 1);
   inset-block-start: var(--cp-load-line-at, 0);

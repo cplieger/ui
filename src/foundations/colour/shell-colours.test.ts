@@ -7,6 +7,8 @@ useSystemSheet();
 
 const root = document.documentElement;
 const SEED_PROPERTIES = {
+  brandH: "--cp-brand-h",
+  brandC: "--cp-brand-c",
   neutralH: "--cp-neutral-h",
   neutralC: "--cp-neutral-c",
 } as const;
@@ -25,8 +27,8 @@ function channels(hex: string): [number, number, number] {
 // header, so it must be the colour each engine draws for the same seeds.
 describe.each([
   ["ui's defaults", DEFAULT_SEEDS],
-  ["a cool grey", { neutralH: 260, neutralC: 0.015 }],
-  ["a near-grey neutral", { neutralH: 90, neutralC: 0.003 }],
+  ["a red brand", { ...DEFAULT_SEEDS, brandH: 29, brandC: 0.15 }],
+  ["a near-grey neutral", { ...DEFAULT_SEEDS, neutralH: 90, neutralC: 0.003 }],
 ] satisfies [string, Seeds][])("%s", (_, seeds) => {
   it.each(["light", "dark"] as const)("draws the %s theme's colours as the hex", (theme) => {
     expect(envelopeFailures(seeds)).toEqual([]);

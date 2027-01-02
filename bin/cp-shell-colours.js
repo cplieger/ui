@@ -177,11 +177,22 @@ var SeedError = class extends Error {
     super(`${file}:${String(line)}: ${why}`);
   }
 };
+var ACCENT_H = 255;
+var ACCENT_C = 0.17;
 var DEFAULT_SEEDS = {
+  brandH: ACCENT_H,
+  brandC: ACCENT_C,
   neutralH: DEFAULT_NEUTRAL.hue,
   neutralC: DEFAULT_NEUTRAL.chroma
 };
-var SEEDS = ["--cp-neutral-h", "--cp-neutral-c"];
+var SEEDS = [
+  "--cp-brand-h",
+  "--cp-brand-c",
+  "--cp-accent-h",
+  "--cp-accent-c",
+  "--cp-neutral-h",
+  "--cp-neutral-c"
+];
 var isSeed = (name) => SEEDS.includes(name);
 var NUMBER = /^-?\d+(\.\d+)?$/;
 function parseSeeds(css, file) {
@@ -207,8 +218,9 @@ function parseSeeds(css, file) {
       );
     }
     const value = colon === -1 ? "" : text2.slice(colon + 1).trim();
-    if (!NUMBER.test(value)) {
-      fail(line2, `${name}: ${value} is not a plain number`);
+    const ref = name === "--cp-brand-h" ? "var(--cp-accent-h)" : name === "--cp-brand-c" ? "var(--cp-accent-c)" : null;
+    if (!NUMBER.test(value) && value !== ref) {
+      fail(line2, `${name}: ${value} is not a plain number${ref === null ? "" : ` or ${ref}`}`);
     }
     if (name.endsWith("-c") && value.startsWith("-")) {
       fail(line2, `${name}: ${value} is negative; a chroma is at least 0`);
@@ -285,9 +297,13 @@ function parseSeeds(css, file) {
   }
   const number = (name, fallback) => {
     const f = found.get(name);
-    return f === void 0 ? fallback : Number(f.value);
+    return f === void 0 || !NUMBER.test(f.value) ? fallback : Number(f.value);
   };
+  const accentH = number("--cp-accent-h", ACCENT_H);
+  const accentC = number("--cp-accent-c", ACCENT_C);
   return {
+    brandH: number("--cp-brand-h", accentH),
+    brandC: number("--cp-brand-c", accentC),
     neutralH: number("--cp-neutral-h", DEFAULT_SEEDS.neutralH),
     neutralC: number("--cp-neutral-c", DEFAULT_SEEDS.neutralC)
   };
@@ -296,16 +312,14 @@ function newlines(s) {
   return s.split("\n").length - 1;
 }
 function envelopeFailures(seeds) {
-  return ladderFailures("neutral", seeds.neutralH, seeds.neutralC).map((f) => `neutral ${f}`);
+  return [
+    ...ladderFailures("accent", seeds.brandH, seeds.brandC).map((f) => `brand ${f}`),
+    ...ladderFailures("neutral", seeds.neutralH, seeds.neutralC).map((f) => `neutral ${f}`)
+  ];
 }
 function shellColours(seeds) {
-  const grey = (theme, step) => hex(
-    steps("neutral", theme, "normal", seeds.neutralH, seeds.neutralC, LADDER)[step - 1] ?? [
-      0,
-      0,
-      0
-    ]
-  );
+  const { neutralH, neutralC } = seeds;
+  const grey = (theme, step) => hex(steps("neutral", theme, "normal", neutralH, neutralC, LADDER)[step - 1] ?? [0, 0, 0]);
   return {
     light: { shell: grey("light", 2), page: grey("light", 4) },
     dark: { shell: grey("dark", 2), page: grey("dark", 1) }

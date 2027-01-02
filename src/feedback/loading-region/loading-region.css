@@ -16,9 +16,9 @@
 }
 
 [data-cp-load="refreshing"]::before {
-  content: "";
   --cp-load-run: 1.2s cubic-bezier(0.3, 0.25, 0.7, 0.75);
 
+  content: "";
   position: absolute;
   z-index: calc(var(--cp-z-sticky) + 1);
   inset-block-start: var(--cp-load-line-at, 0);
