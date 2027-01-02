@@ -6,7 +6,7 @@ This page covers the foundations of the design language that `@cplieger/ui/css/s
 
 The language is for screens someone works in, such as libraries, queues, settings and logs, so the layout, the navigation and the controls stay the ones people already know.
 
-![A library screen in the dark theme: a brand-coloured header whose status says a full check is working, a filter sidebar with counts, a bar of actions for two selected rows, a notice and a table of entries with coloured verdict chips](images/system-library-dark.png)
+![A library screen in the dark theme: a header whose status says a full check is working, a filter sidebar with counts, a bar of actions for two selected rows, a notice and a table of entries with coloured verdict chips](images/system-library-dark.png)
 
 ## What an app chooses
 
@@ -104,13 +104,13 @@ Five gaps have no fill and are recorded so nobody adds one blind:
 
 ## Type
 
-- Text is Atkinson Hyperlegible Next, a face drawn so that similar letters such as I, l and 1 stay distinct. Machine text, such as file names, release names, hashes and offsets, is Atkinson Hyperlegible Mono, through `.cp-mono` or `<code>`.
+- Text is Hanken Grotesk. Machine text, such as file names, release names, hashes and offsets, is Atkinson Hyperlegible Mono, a face drawn so that similar letters such as I, l and 1 stay distinct, through `.cp-mono` or `<code>`.
 - The fonts cover Latin scripts. Other scripts, such as a Japanese title, use the system's fonts.
 - Mono is for machine text only. Labels, numbers and headings stay in the text face.
-- The scale steps by about 1.2: 13, 14, 16, 19, 23, 28 and 34px, from `--cp-text-xs` to `--cp-text-3xl`. Interface text is 14px and metadata 13px, and no sans text is smaller. Machine text in `.cp-mono` is set at 0.92em of the text around it, because its letters run about 30% wider than the sans at the same x-height.
-- Headings are `h1` 23px, `h2` 19px, `h3` 16px and `h4` 14px, at one weight (700) and one colour, balanced over their lines. A setup step's `h1`, under its steps on a gate page, is 19px. The 28px step is a [figure's](guide/inventory.md#charts-and-figures) number, and the 34px step is for an app's own larger figures.
+- There are four sizes: 13px for what stands beside (`--cp-text-xs`), 14px to read (`--cp-text-sm`), 17px for the title of a thing (`--cp-text-lg`) and 24px for the title of a page (`--cp-text-xl`). No sans text is smaller than 13px. Machine text in `.cp-mono` is set at 0.92em of the text around it, because its letters run about 30% wider than the sans at the same x-height.
+- Headings are `h1` 24px, `h2` 17px, `h3` (`--cp-text-md`) and `h4` 14px, at one weight (650) and one colour, balanced over their lines. A setup step's `h1`, under its steps on a gate page, is 17px. A [figure's](guide/inventory.md#charts-and-figures) number is 24px.
 - Prose lines stop at 68 characters.
-- Numbers that line up in a column use tabular figures: `data-col="num"` in a table, `.cp-badge`, `<time>`, `<data>` and `<output>`.
+- Every figure has the same width, so numbers line up in a column and a count does not move what stands beside it.
 - Labels, table heads and captions are sentence case at normal letter spacing, never tracked capitals.
 
 ## Space and layout
@@ -137,7 +137,7 @@ Width and input are separate, since a tablet can have a trackpad and a laptop a 
 
 | Tier | Controls | Table rows | Hit area |
 | --- | --- | --- | --- |
-| `fine` or none, such as a mouse, a trackpad or a keyboard | 32px, 26px small | 36px | 24px at least |
+| `fine` or none, such as a mouse, a trackpad or a keyboard | 34px, 26px small | 36px | 24px at least |
 | `coarse`, such as a finger | 44px, small too | 48px | 44px at least |
 
 The hit area binds every control, the header's account button and wordmark among them. A link inside a line of text, such as an author's name at the head of an entry, a value in a facts list or a chip's words, is an inline target: it keeps its line's height, which the inline exception of [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) allows.
@@ -156,10 +156,10 @@ A press is drawn from `:active` and from the `data-cp-pressed` that [press](core
 
 ## Shape and depth
 
-- Radii are 4px for controls and chips, 6px for surfaces and 8px for overlays. A child inside a padded parent takes the parent's radius minus the padding, so nested corners stay concentric.
-- A bar that measures in a line, a meter, a progress bar, a step track's steps, a ranked bar or a loading row's bar, is one drawing: 8px tall (`--cp-bar-h`) with 2px corners (`--cp-radius-bar`) on the neutral fill, its value square inside it. The share bar, which a pointer reads part by part, keeps a figure's 24px with the same corners and fill.
+- Radii are 9px for controls, 14px for surfaces, 12px for what opens, 6px for a chip and 3px for a small piece such as a bar. A child inside a padded parent takes the parent's radius minus the padding, so nested corners stay concentric.
+- A bar that measures in a line, a meter, a progress bar, a step track's steps, a ranked bar or a loading row's bar, is one drawing: 8px tall (`--cp-bar-h`) with 3px corners (`--cp-radius-bar`) on the neutral fill, its value square inside it. The share bar, which a pointer reads part by part, keeps a figure's 24px with the same corners and fill.
 - An in-flow surface separates from its neighbour by a fill step or one line, never both. Panels, figure tiles, accordions, a list-detail's detail, boxed lists and scroll regions are outlined with no fill, one rule in `panel.css`, and nested cards do not exist.
-- A shadow, tinted by the neutral hue, marks an overlay a gesture opened, such as a menu, a dialog or a toast, and nothing else.
+- A wide soft shadow under a thin line (`--cp-shadow-overlay`) marks an overlay a gesture opened, such as a menu, a dialog or a toast. A small one (`--cp-shadow-knob`) lies under a piece that slides on its track, such as a knob. Nothing else has one.
 - No surface, row or notice carries a coloured leading edge. A state is a tinted fill, a glyph and a word.
 
 ## Motion

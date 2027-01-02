@@ -42,8 +42,12 @@ describe("skeletonRow", () => {
   // The kept line shows its time, so a fixed time of day gives it the same
   // text in every run.
   const asOfTen = () => ({ from: new Date().setHours(10, 0, 0, 0), reason: "Sonarr walk partial" });
+  // To an eighth of a pixel: the engine lays out in 64ths, and a line of 13 px
+  // text is no whole number of them.
   const heights = (t: HTMLTableElement) =>
-    [...(t.tBodies[0]?.rows ?? [])].map((r) => r.getBoundingClientRect().height);
+    [...(t.tBodies[0]?.rows ?? [])].map(
+      (r) => Math.round(r.getBoundingClientRect().height * 8) / 8,
+    );
   const shown = (r: HTMLTableRowElement) =>
     [...r.cells].map((c) => getComputedStyle(c).display !== "none");
   // A loaded row out of the document gives the shapes alone, never its

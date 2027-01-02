@@ -167,7 +167,7 @@ describe(".cp-prose", () => {
   it("sets every heading level in the display face at one weight, each no smaller than 13px", () => {
     const el = prose("# a\n\n## b\n\n### c\n\n#### d\n\n##### e\n\n###### f\n", 480);
     const sizes = [...el.querySelectorAll("h1, h2, h3, h4, h5, h6")].map((h) => {
-      expect(css(h).fontWeight).toBe("700");
+      expect(css(h).fontWeight).toBe("650");
       return Number.parseFloat(css(h).fontSize);
     });
     expect(sizes).toHaveLength(6);
@@ -323,7 +323,7 @@ describe(".cp-code[data-variant=block]", () => {
     document.body.append(el);
     hosts.push(el);
     expect(css(el).display).toBe("flex");
-    expect(el.getBoundingClientRect().height).toBe(32);
+    expect(el.getBoundingClientRect().height).toBe(34);
   });
 });
 

@@ -1723,7 +1723,7 @@ describe("a pie", () => {
     );
     const t = getComputedStyle(total as Element);
     expect(t.fill).toBe(token(total as Element, "var(--cp-ink)"));
-    expect(t.fontSize).toBe("16px");
+    expect(t.fontSize).toBe("17px");
     // The value fits the hole less 16 px, measured in the face it is drawn in.
     const inner = d.lay.pie?.inner ?? 0;
     expect((total as SVGTextElement).getComputedTextLength()).toBeLessThanOrEqual(2 * inner - 16);

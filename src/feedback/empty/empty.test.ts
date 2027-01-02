@@ -45,7 +45,7 @@ describe("empty", () => {
       const page = resolved("var(--cp-surface-page)");
       const heading = getComputedStyle(q(box, "h1"));
       const note = getComputedStyle(q(box, "p"));
-      expect([heading.color, heading.fontSize]).toEqual([resolved("var(--cp-ink)"), "23px"]);
+      expect([heading.color, heading.fontSize]).toEqual([resolved("var(--cp-ink)"), "24px"]);
       expect([note.color, note.fontSize]).toEqual([resolved("var(--cp-ink-muted)"), "13px"]);
       expect(Number.parseFloat(note.lineHeight)).toBeCloseTo(13 * 1.55, 2);
       expect(contrast(heading.color, page)).toBeGreaterThanOrEqual(4.5);

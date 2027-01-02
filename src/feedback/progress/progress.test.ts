@@ -73,9 +73,9 @@ describe("progress", () => {
     const words = box(q(wrap, ":scope > span"));
     expect([progress.width, progress.height, progress.left]).toEqual([224, 8, box(wrap).left]);
     const check = getComputedStyle(wrap, "::before");
-    expect([check.width, check.opacity, check.scale]).toEqual(["18px", "0", "0"]);
+    expect([check.width, check.opacity, check.scale]).toEqual(["16px", "0", "0"]);
     expect(check.maskImage).toMatch(/^url\(/);
-    expect(words.left - progress.right).toBe(8 + 18 + 8);
+    expect(words.left - progress.right).toBe(8 + 16 + 8);
     expect(getComputedStyle(wrap).color).toBe(resolved("var(--cp-ink-muted)"));
   });
 

@@ -39,14 +39,14 @@ describe(`where a ${TIER} pointer is the main one`, () => {
   it("a mouse in use gets the mouse's sizes, in CSS and in script", () => {
     const { tall } = start();
     send("pointermove", "mouse");
-    expect([tall(), pointerTier(document)]).toEqual([32, "fine"]);
+    expect([tall(), pointerTier(document)]).toEqual([34, "fine"]);
   });
 
   it("a finger or a pen that moves changes nothing", () => {
     const { tall } = start();
     send("pointermove", "touch");
     send("pointermove", "pen");
-    expect([tall(), pointerTier(document)]).toEqual([TIER === "coarse" ? 44 : 32, TIER]);
+    expect([tall(), pointerTier(document)]).toEqual([TIER === "coarse" ? 44 : 34, TIER]);
   });
 
   it("a finger gets its own back once its tap is over", async () => {
@@ -54,10 +54,10 @@ describe(`where a ${TIER} pointer is the main one`, () => {
     send("pointermove", "mouse");
     tap();
     await pass(100);
-    expect(tall()).toBe(32);
+    expect(tall()).toBe(34);
     await vi.waitFor(
       () => {
-        expect([tall(), pointerTier(document)]).toEqual([TIER === "coarse" ? 44 : 32, TIER]);
+        expect([tall(), pointerTier(document)]).toEqual([TIER === "coarse" ? 44 : 34, TIER]);
       },
       { timeout: 3000 },
     );
@@ -69,7 +69,7 @@ describe(`where a ${TIER} pointer is the main one`, () => {
     for (let i = 0; i < 3; i += 1) {
       tap();
       await pass(500);
-      expect(tall()).toBe(32);
+      expect(tall()).toBe(34);
     }
   });
 
@@ -80,7 +80,7 @@ describe(`where a ${TIER} pointer is the main one`, () => {
     send("pointermove", "mouse");
     await vi.waitFor(
       () => {
-        expect(tall()).toBe(32);
+        expect(tall()).toBe(34);
       },
       { timeout: 3000 },
     );
@@ -92,26 +92,26 @@ describe(`where a ${TIER} pointer is the main one`, () => {
     tap();
     send("pointermove", "mouse");
     await pass(400);
-    expect(tall()).toBe(32);
+    expect(tall()).toBe(34);
   });
 
   it("nothing changes its size while something is pressed", async () => {
     const { tall } = start();
     send("pointerdown", "touch");
     send("pointermove", "mouse");
-    expect(tall()).toBe(TIER === "coarse" ? 44 : 32);
+    expect(tall()).toBe(TIER === "coarse" ? 44 : 34);
     send("pointerup", "touch");
     await vi.waitFor(() => {
-      expect(tall()).toBe(32);
+      expect(tall()).toBe(34);
     });
     // The trackpad is pressed where it stands, right after a tap.
     tap();
     send("pointerdown", "mouse");
     await pass(400);
-    expect(tall()).toBe(32);
+    expect(tall()).toBe(34);
     send("pointerup", "mouse");
     await pass(400);
-    expect(tall()).toBe(32);
+    expect(tall()).toBe(34);
   });
 
   it("the finger's sizes stay where the app states them", () => {

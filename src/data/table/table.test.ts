@@ -7,7 +7,7 @@ import { announce, installAnnouncer } from "../../feedback/announce/announce.js"
 import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
 import { syncTable } from "./view.js";
 import { DUR } from "../../foundations/motion/motion.js";
-import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
+import { build, fontOf, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { HEAD } from "./test-helpers/markup.js";
 import { copyInto, frame } from "../../core/test-helpers/frame.js";
 import { enhanceBatchBar, enhanceRowDetail, enhanceSort, type BatchSelection } from "./table.js";
@@ -839,7 +839,7 @@ describe("a row's Grab in the actions cell", () => {
       const probe = q(build(`<span class="cp-button">${words}</span>`), ".cp-button");
       // A face loads only once text asks for it, and nothing is laid out
       // yet, so the set reads loaded before any load starts.
-      await document.fonts.load(getComputedStyle(probe).font, words);
+      await document.fonts.load(fontOf(probe), words);
       const early = enhanced("Delicious in Dungeon");
       await page.viewport(to, 900);
       const late = enhanced("Frieren");

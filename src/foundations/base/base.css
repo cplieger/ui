@@ -99,7 +99,7 @@
 }
 
 :where(.cp) :where(h4) {
-  font-size: var(--cp-text-xs);
+  font-size: var(--cp-text-sm);
 }
 
 :where(.cp) :where(p) {

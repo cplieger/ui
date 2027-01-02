@@ -8,54 +8,58 @@ Every colour comes from a seed, a hue in degrees and a chroma in OKLCH units:
 
 | Seed | Default | Paints |
 | --- | --- | --- |
-| `--cp-accent-h`, `--cp-accent-c` | 255, 0.13 | the primary action, the current selection, links, the focus ring |
-| `--cp-neutral-h`, `--cp-neutral-c` | 260, 0.008 | every surface, line and text colour |
-| `--cp-brand-h`, `--cp-brand-c` | the accent's | the header and the mark |
-| `--cp-danger-h`, `--cp-danger-c` | 27, 0.15 | errors and destructive actions |
-| `--cp-warning-h`, `--cp-warning-c` | 75, 0.12 | states that need attention soon |
-| `--cp-success-h`, `--cp-success-c` | 150, 0.12 | states that are fine |
+| `--cp-accent-h`, `--cp-accent-c` | 255, 0.17 | the primary action, the current selection, links, the focus ring |
+| `--cp-neutral-h`, `--cp-neutral-c` | 45, 0.012 | every surface, line and text colour, and so the menu |
+| `--cp-brand-h`, `--cp-brand-c` | the accent's | the app's mark alone |
+| `--cp-danger-h`, `--cp-danger-c` | 25, 0.17 | errors and destructive actions |
+| `--cp-warning-h`, `--cp-warning-c` | 70, 0.12 | states that need attention soon |
+| `--cp-success-h`, `--cp-success-c` | 158, 0.12 | states that are fine |
 
 The accent never paints a status. A chip, a notice or a dot takes a tone instead, so the colour of an action never reads as a state, and every state carries a glyph and a word as well. A badge counts, and a count is not a state, so a badge stays in the accent. Two starting points help the accent read as an action:
 
-- Keep it about 30 degrees or more from every status hue on the same screen. If your brand is red, near hue 29, move your danger hue, for example to 355, or give the accent another hue and keep the brand for the header. A yellow brand moves the warning hue the same way, and a green one the success hue.
+- Keep it about 30 degrees or more from every status hue on the same screen. If your brand is red, near hue 29, move your danger hue, for example to 355, or give the accent another hue and keep the brand for the mark. A yellow brand moves the warning hue the same way, and a green one the success hue.
 - Give it chroma 0.06 or more. Below that, the primary button and the current selection stop standing out from the neutrals.
 
 These are rules of thumb. Before you settle on an accent, compare a primary button, a selected row and each status chip in both themes and in a colour-vision simulation.
 
 ## Steps and roles
 
-Each family has 12 steps. The stylesheet fixes each step's lightness in each theme and takes the hue and chroma from the seed:
+Each family has 12 steps. The stylesheet fixes each step's lightness in each theme and takes the hue and chroma from the seed. The greys have steps of their own:
 
-| Steps | Role |
-| --- | --- |
-| 1 and 2 | page and raised surfaces |
-| 3 | a tone's tint, such as a chip's or a notice's, and the light theme's sunken surface |
-| 4, 5 and 6 | a control's fill at rest, on hover and when pressed, and the accent's step 4 is the selected fill |
-| 6 and 7 | hairlines and borders |
-| 8 | a control's boundary |
-| 9 and 10 | a solid fill and its hover, and the accent's step 9 is also the focus ring |
-| 11 and 12 | secondary and primary text |
+| Steps | The greys | A colour |
+| --- | --- | --- |
+| 1 to 4 | the surfaces. Light: a list, the menu, what stands beside a list, the page. Dark: the page, the menu, a list, what stands beside it | 3 a tint, such as a chip's or a notice's. The accent's 4 is the selected fill |
+| 5 | what opens, in the dark theme | a selection in text |
+| 6 and 7 | borders | borders |
+| 8 | a control's boundary | a strong edge |
+| 9 | a solid | a sign, a line, a bar that fills. The accent's is also the focus ring |
+| 10 | the hover of the fill | the hover of the fill |
+| 11 and 12 | secondary and primary text | words in the colour |
+
+Beside them each family has a fill, such as `--cp-accent-fill`: the ground under words, as in the main button. It has the same depth in both themes, so its words are white in both.
 
 App CSS reads role names, and the component classes read a tone's steps. The role names are:
 
-- Surfaces: `--cp-surface-page`, `--cp-surface-raised`, `--cp-surface-sunken`, `--cp-surface-overlay`.
-- Fills and lines: `--cp-fill`, `--cp-fill-hover`, `--cp-selected`, `--cp-selection-bg`, `--cp-line`, `--cp-border`, `--cp-border-strong`.
-- Washes: `--cp-wash-hover` and `--cp-wash-active`, the reading element's own ink (`currentcolor`) at 10% and 16%, a control's hover and press. A button, a filter chip, a link pill, a chip's remove button and a legend link lay the hover wash over whatever they paint, and an icon-only button presses by the deeper one, so the step follows the control's ink on any fill or surface: on a tone's wash it is the tone's ink, where a fixed grey sits one step from the sunken surface, 1.07:1. Over a quiet control's ground the wash stays at least 1.23:1 for the hover and 1.38:1 for the press on the page, raised, sunken and overlay surfaces in both themes. A solid fill (a primary button, a split button, a pressed filter chip) steps along its tone instead, and the header keeps its own `--cp-shell-hover`. Read in app CSS, the wash takes the ink of the element that paints it.
+- Surfaces: `--cp-surface-page`, `--cp-surface-raised`, `--cp-surface-beside`, `--cp-surface-sunken`, `--cp-surface-overlay`.
+- Fills and lines: `--cp-fill`, `--cp-fill-hover`, `--cp-selected`, `--cp-selection-bg`, `--cp-line`, `--cp-border`, `--cp-border-strong`. `--cp-fill` and `--cp-line` are the ink at 8% and 9%, so they show alike on every surface. Where two lie on each other, they add up.
+- Washes: `--cp-wash-hover` and `--cp-wash-active`, the reading element's own ink (`currentcolor`) at 10% and 16%, a control's hover and press. A button, a filter chip, a link pill, a chip's remove button and a legend link lay the hover wash over whatever they paint, and an icon-only button presses by the deeper one, so the step follows the control's ink on any fill or surface: on a tone's wash it is the tone's ink, where a fixed grey would all but vanish on one of the surfaces. Over a quiet control's ground the wash stays at least 1.23:1 for the hover and 1.38:1 for the press on the page, raised, sunken and overlay surfaces in both themes. A solid fill (a primary button, a split button, a pressed filter chip) steps along its tone instead, and the header keeps its own `--cp-shell-hover`. Read in app CSS, the wash takes the ink of the element that paints it.
 - Text: `--cp-ink`, `--cp-ink-muted`, `--cp-ink-disabled`.
-- Accent: `--cp-accent`, `--cp-accent-hover`, `--cp-on-accent`, `--cp-accent-ink`, `--cp-accent-wash`, `--cp-focus-ring`.
-- Brand and header: `--cp-brand`, `--cp-on-brand`, `--cp-shell-bg`, `--cp-shell-ink`, `--cp-shell-current`, `--cp-shell-hover`.
-- Overlays: `--cp-backdrop`, `--cp-shadow-overlay`.
-- Confirmation: `--cp-done-fill`, the green a button fills with as it confirms, dark enough for white words in both themes, and darker under `prefers-contrast: more`, where they clear 7:1.
+- Accent: `--cp-accent`, `--cp-accent-fill`, `--cp-accent-hover`, `--cp-on-accent`, `--cp-accent-ink`, `--cp-accent-wash`, `--cp-focus-ring`.
+- Brand: `--cp-brand`, `--cp-on-brand`, for the mark.
+- Menu: `--cp-shell-bg`, `--cp-shell-ink`, `--cp-shell-current`, `--cp-shell-hover`. They are greys, and the current page has the selected fill.
+- White and black that no theme turns: `--cp-white`, `--cp-black`, for a knob, a film or a QR code.
+- Overlays: `--cp-backdrop`, `--cp-shadow-overlay`. `--cp-shadow-knob` is for a piece that slides on its track.
+- Confirmation: `--cp-done-fill`, the green a button fills with as it confirms.
 
-Ink on a solid fill is `contrast-color()` of that fill, so it is black or white, whichever has more contrast. In the light theme every solid is dark enough for white ink: step 9 sits at 54.8%, and greens and teals, the brightest hues at a given lightness, sit up to 2.4% lower. The three engines choose by the WCAG 2 ratio today, which the CSS specification leaves to the browser. A hover on a solid moves away from its ink, so the contrast rises when the pointer arrives.
+Ink on a solid fill is `contrast-color()` of that fill, so it is black or white, whichever has more contrast. Every fill is deep enough for white ink in both themes: it sits at 54.8%, and greens and teals, the brightest hues at a given lightness, sit up to 2.4% lower. The three engines choose by the WCAG 2 ratio today, which the CSS specification leaves to the browser. A hover on a solid moves away from its ink, so the contrast rises when the pointer arrives.
 
 ## Light and dark
 
-Each step is a `light-dark()` pair, so `color-scheme` picks the theme. The dark theme is designed, not inverted. Surfaces get lighter as they rise, text is never pure white, and the header turns into a deep tone of the brand.
+Each step is a `light-dark()` pair, so `color-scheme` picks the theme. The dark theme is designed, not inverted. Surfaces get lighter as they rise, and text is never pure white.
 
 A token resolves on the element that uses it, so a region with `color-scheme: dark` turns dark inside a light page.
 
-Under `prefers-contrast: more`, text moves further from its surface, boundaries get stronger and the header darkens. Under `forced-colors: active`, the system colours apply, and every chip, notice, batch bar and selected control keeps a visible border. A [chart](data/chart.md)'s plot is the one exception. It keeps its theme's drawing on its theme surface, inside a `CanvasText` border, following the contrast theme's lightness.
+Under `prefers-contrast: more`, text moves further from its surface, and boundaries get stronger. Under `forced-colors: active`, the system colours apply, and every chip, notice, batch bar and selected control keeps a visible border. A [chart](data/chart.md)'s plot is the one exception. It keeps its theme's drawing on its theme surface, inside a `CanvasText` border, following the contrast theme's lightness.
 
 ## Contrast
 
@@ -66,10 +70,11 @@ The stylesheet owns lightness, and a test checks every hue at every chroma in th
 | primary text on steps 1 to 3 | 7:1 | 7:1 |
 | primary and secondary text on steps 1 to 5 | 4.5:1 | 7:1 |
 | a boundary on steps 1 to 3 | 3:1 | 4.5:1 |
-| ink on a solid fill, at rest and on hover | 4.5:1 | 7:1 |
+| a sign in a colour, on every surface of the default greys | 3:1 | 4.5:1 |
+| words in a colour, on every surface of the default greys | 4.5:1 | 7:1 |
+| ink on a fill, at rest and on hover | 4.5:1 | 7:1 |
 | ink on a harmony colour | 4.5:1 | 7:1 |
 | white words on the done fill | 4.5:1 | 7:1 |
-| header text on the header | 4.5:1 | 7:1 |
 
 WCAG 2.2 is the floor. APCA scores can help compare two candidate seeds, but they never replace it.
 
@@ -163,7 +168,7 @@ The slots come from the accent by the harmony method:
 - Slot 1 is the accent's hue, and slots 2 and 3 are the harmony partners' hues.
 - Slots 4 to 9 are the accent turned 30, 60, 90, 120, 240 and 270 degrees, each moved out of the yellow-greens as a partner is.
 - One rule sets every slot, whatever its hue. Odd slots are bright and even slots deep, 18 points apart, so two neighbours always differ in lightness, which every colour-vision deficiency keeps.
-- In the light theme a bright slot is as light as 3:1 on every surface allows at its hue: about 61% for a cyan and 64% for a red, so every slot meets the page at the same contrast and none is darker than it needs to be. A deep slot is 18 points below the bright one of its hue. In the dark theme the levels are 80% and 60%, which hold 3:1 at every hue.
+- In the light theme a bright slot is as light as 3:1 on every surface allows at its hue: about 60% for a cyan and 63% for a red, so every slot meets the page at the same contrast and none is darker than it needs to be. A deep slot is 18 points below the bright one of its hue. In the dark theme the levels are 80% and 60%, which hold 3:1 at every hue.
 - Each slot takes 1.3 times the accent's chroma, between 0.13 and 0.20, and less where its hue would leave sRGB. A muted accent still gives slots that stand apart.
 
 Tests check every accent hue in both themes. Every slot is 3:1 or more on the page, raised, sunken and overlay surfaces, and a light bright slot no more than 3.3:1 on the default ones. Neighbouring slots stay at least three just-noticeable differences apart in OKLab under simulated protanopia, deuteranopia and tritanopia, and any two slots do in full colour vision.
@@ -185,10 +190,10 @@ Step 1 is the lowest amount in both themes, and the further a step is from the m
 
 The scales come from the accent by rule, as the series colours do:
 
-- Lightness runs in equal steps, from 86% to 29% in the light theme and from 40% to 92% in the dark. Step 1 stops short of the surfaces, so a low cell never vanishes into them.
+- Lightness runs in equal steps, from 83.5% to 26.5% in the light theme and from 43.5% to 95% in the dark. Step 1 stops short of the surfaces, so a low cell never vanishes into them.
 - The hue turns with lightness: the lightest step leans up to 30 degrees toward a yellow, hue 95, and the darkest up to 30 degrees toward a blue, hue 265. Yellows hold their colour when light and blues when dark, so a dark step is never a dirty olive. The default accent, 255, runs from a sky blue at hue 225 to a deep blue at 265.
-- Each step takes the series colours' 1.3 times the accent's chroma, between 0.13 and 0.17, so the scales are as saturated as the slots up to 0.17, the highest ceiling that keeps every step apart under each simulated vision. Above 75% lightness the chroma tapers to 0.4 of that at 94%, because a vivid light cyan reads as white to a protanope. Where a hue would leave sRGB, chroma stops at a fit of sRGB's boundary, [Björn Ottosson's cusp triangle](https://bottosson.github.io/posts/gamutclipping/), which keeps the chroma smooth from step to step.
-- The diverging middle is a grey of the neutral seed, 86% in the light theme and 38% in the dark. The two arms match lightness step for step, so neither side looks heavier: 75, 64, 53 and 42% outward in the light theme, and 54, 63, 72 and 81% in the dark.
+- Each step takes the series colours' 1.3 times the accent's chroma, between 0.13 and 0.15, a ceiling that keeps every step apart under each simulated vision. Above 75% lightness the chroma tapers to 0.4 of that at 94%, because a vivid light cyan reads as white to a protanope. Where a hue would leave sRGB, chroma stops at a fit of sRGB's boundary, [Björn Ottosson's cusp triangle](https://bottosson.github.io/posts/gamutclipping/), which keeps the chroma smooth from step to step.
+- The diverging middle is a grey of the neutral seed, 84.5% in the light theme and 38% in the dark. The two arms match lightness step for step, so neither side looks heavier: 73.5, 63, 52.5 and 42% outward in the light theme, and 54, 63, 72 and 81% in the dark.
 - The opposite arm's hue depends on the accent's: a blue, 245, for accents from 355 to 119 degrees, an orange, 55, for accents from 170 to 307, and 475 minus the accent's hue for the greens and magentas between. Blue against orange is the pair every colour-vision deficiency keeps apart. A fixed turn of 180 degrees would put a cyan accent against a pink that a deuteranope sees as the same colour. The hue changes by pieces, so an accent moved across 120, 170, 308 or 355 degrees swings the opposite arm by 109 to 124 degrees: at 120 it moves from the blue, 245, to a pink red, 355.
 
 Tests check every accent hue by the degree, at five chromas from 0 to 0.2, in both themes, on the page, raised, sunken and overlay surfaces of the default neutral and of twelve neutral hues at chroma 0.015. Distances are in OKLab, under simulated protanopia, deuteranopia and tritanopia as well as full colour vision, and a just-noticeable difference is 0.02:
@@ -211,7 +216,7 @@ A scale step is meant for a fill that shows an amount. No test yet holds `--cp-i
 
 ## The shell colours outside CSS
 
-The browser paints its own bar, a phone's status bar or an installed app's title bar, from the page's `theme-color` metas and the web manifest, which CSS cannot reach. webbundle writes them from its `ThemeColor` setting, so each theme's header and page colour must exist as hex before the app is built. ui computes them from the app's seeds with the `cp-shell-colours` command, from the same colour maths that draws the steps, so the bar always matches the header:
+The browser paints its own bar, a phone's status bar or an installed app's title bar, from the page's `theme-color` metas and the web manifest, which CSS cannot reach. webbundle writes them from its `ThemeColor` setting, so each theme's menu and page colour must exist as hex before the app is built. ui computes them from the app's seeds with the `cp-shell-colours` command, from the same colour maths that draws the steps, so the bar always matches the menu:
 
 ```sh
 cp-shell-colours web/src/seeds.css web/theme-color.gen.json
@@ -222,17 +227,17 @@ The first line writes the file. The second writes nothing and fails when the fil
 
 ```json
 {
-  "light": { "shell": "#3672bb", "page": "#f5f7fa" },
-  "dark": { "shell": "#113866", "page": "#111316" }
+  "light": { "shell": "#f9f6f5", "page": "#f0ece9" },
+  "dark": { "shell": "#1a1513", "page": "#110d0b" }
 }
 ```
 
-These are the default seeds' colours. The command reads the brand, accent and neutral seeds from the seeds file, and the colours outside CSS stay exact only when CSS applies the same seeds on every page, so the file follows these rules:
+These are the default seeds' colours. The command reads the two neutral seeds from the seeds file, and the colours outside CSS stay exact only when CSS applies the same seeds on every page, so the file follows these rules:
 
 - A seed counts only when it is declared directly in a top-level rule whose selector is exactly `:root`. A seed under any other selector, nested in a rule or inside an at-rule such as `@media`, `@supports`, `@layer` or `@container` is refused.
-- Each value is a plain number, a hue in degrees or a chroma in OKLCH units with no unit, as in `--cp-brand-h: 29`. A brand seed may instead be exactly `var(--cp-accent-h)` or `var(--cp-accent-c)`. Any other value, such as `calc()`, a unit, another `var()`, `!important` or a negative chroma, is refused.
+- Each value is a plain number, a hue in degrees or a chroma in OKLCH units with no unit, as in `--cp-neutral-h: 45`. Any other value, such as `calc()`, a unit, a `var()`, `!important` or a negative chroma, is refused.
 - A seed declared twice is refused, since which one wins depends on where each rule lands in the cascade.
-- A seed the file leaves out takes its default from the [Seeds](#seeds) table, and the brand follows the accent.
+- A seed the file leaves out takes its default from the [Seeds](#seeds) table.
 - The file is read as UTF-8 and is at most 1 MiB.
 
-Seeds that draw a header or a neutral step outside sRGB or under its contrast floor are refused with the failures' words, as the [Contrast](#contrast) checks give them, and nothing is written. The command exits 0 when it wrote the file or `--check` found it current, 1 when `--check` found it missing or different, with `<out.json> is stale: run npm run system:sync`, and 2 for anything else: a usage error, a file it cannot read or write, a refused seed with its file and line, or seeds outside the envelope. It reports on stderr only and never prints the file.
+Seeds that draw a neutral step outside sRGB or under its contrast floor are refused with the failures' words, as the [Contrast](#contrast) checks give them, and nothing is written. The command exits 0 when it wrote the file or `--check` found it current, 1 when `--check` found it missing or different, with `<out.json> is stale: run npm run system:sync`, and 2 for anything else: a usage error, a file it cannot read or write, a refused seed with its file and line, or seeds outside the envelope. It reports on stderr only and never prints the file.

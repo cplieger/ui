@@ -104,6 +104,9 @@ const today = (h: number, m: number) => {
   return d;
 };
 
+/** Within a list's round corner, which takes no press outside its curve. */
+const INSIDE = 6;
+
 describe("markKept", () => {
   it("mutes a list row and puts the time and the reason in its second line's place", () => {
     const ul = list();
@@ -906,8 +909,8 @@ describe("installRowActions", () => {
     expect(parseFloat(cover.inlineSize)).toBeCloseTo(box.width, 0);
     expect(parseFloat(cover.blockSize)).toBeCloseTo(box.height, 0);
     for (const [x, y] of [
-      [box.left + 2, box.top + 2],
-      [box.right - 2, box.bottom - 2],
+      [box.left + INSIDE, box.top + INSIDE],
+      [box.right - INSIDE, box.bottom - INSIDE],
     ] as const) {
       expect(document.elementFromPoint(x, y), `${String(x)}, ${String(y)}`).toBe(link);
     }
@@ -1060,7 +1063,9 @@ describe("installRowActions", () => {
       );
       const heard = clicks(link);
       const rowBox = r.getBoundingClientRect();
-      await userEvent.click(r, { position: { x: rowBox.width - 2, y: rowBox.height - 2 } });
+      await userEvent.click(r, {
+        position: { x: rowBox.width - INSIDE, y: rowBox.height - INSIDE },
+      });
       expect(heard).toEqual([link]);
     });
   }

@@ -78,11 +78,11 @@ describe("state", () => {
     ];
     expect([getComputedStyle(line).fontSize, before(line).width, before(line).height]).toEqual([
       "14px",
-      "18px",
-      "18px",
+      "16px",
+      "16px",
     ]);
     expect([getComputedStyle(word).fontSize, before(word).width]).toEqual(["13px", "14px"]);
-    expect(q(toned, ".cp-icon").getBoundingClientRect().width).toBe(18);
+    expect(q(toned, ".cp-icon").getBoundingClientRect().width).toBe(16);
   });
 
   it("takes its work's tone over a data-tone", () => {

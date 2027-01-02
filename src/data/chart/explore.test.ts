@@ -901,8 +901,11 @@ describe("keys and the pointer on a slope chart", () => {
     await document.fonts.ready;
     await new Promise((done) => requestAnimationFrame(done));
     b.plot.focus();
+    // To a tenth of a pixel: the engine lays out in 64ths.
     const widths = () =>
-      [...b.legend.querySelectorAll(".cp-chip")].map((c) => c.getBoundingClientRect().width);
+      [...b.legend.querySelectorAll(".cp-chip")].map((c) =>
+        c.getBoundingClientRect().width.toFixed(1),
+      );
     const before = widths();
     expect(key(b.plot, "ArrowUp").defaultPrevented).toBe(true);
     await spoken("Dogs: 2005 40, 2015 31. Change -9.");
@@ -1417,7 +1420,7 @@ describe("keys, the pointer and the synced selection in small multiples", () => 
     const weights = [...b.plot.querySelectorAll('[data-part="head"] > [data-part="name"]')].map(
       (n) => getComputedStyle(n).fontWeight,
     );
-    expect(weights).toEqual(["500", "400", "400"]);
+    expect(weights).toEqual(["500", "450", "450"]);
     const synced = getComputedStyle(spotIn(b, 1) as Element);
     const own = getComputedStyle(spotIn(b, 0) as Element);
     expect(Number(own.opacity)).toBe(1);
@@ -1450,7 +1453,7 @@ describe("keys, the pointer and the synced selection in small multiples", () => 
       svgOf(b, k).querySelector('[data-part="y"] text[data-selected]') as Element;
     expect(svgOf(b, 1).hasAttribute("data-synced")).toBe(true);
     expect(getComputedStyle(picked(0)).fontWeight).toBe("500");
-    expect(getComputedStyle(picked(1)).fontWeight).toBe("400");
+    expect(getComputedStyle(picked(1)).fontWeight).toBe("450");
     expect(getComputedStyle(picked(1)).fill).toBe(getComputedStyle(picked(0)).fill);
   });
 

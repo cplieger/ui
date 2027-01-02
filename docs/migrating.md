@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The new look: colours, type, corners and times
+
+- **Before and now.** The values of the whole language changed, and no class, part or option did. The greys are warm in place of cool, and the page is a little darker, so a list stands out from it in white. The menu is a quiet grey, and the brand's colour is in the mark alone. Text is Hanken Grotesk in four sizes: 13, 14, 17 and 24px. Corners are 9, 14 and 12px in place of 4, 6 and 8. An accent can be as strong as the screen can show, and the ground under words in it has one depth in both themes, with white words.
+- **Why.** The pieces were made one by one and looked puzzled together. The new values were drawn for whole pages first.
+- **Search for.** In your stylesheets and scripts: `--cp-ease-move`, `--cp-text-2xl`, `--cp-text-3xl`, which are gone. `--cp-accent` where you set it on a part of a page. Your own greys: `--cp-neutral-h` and `--cp-neutral-c`. The fonts by file name: `atkinson-hyperlegible-next`.
+- **Write instead.** `--cp-ease-out` for the curve, `--cp-text-xl` for the sizes. Where a part has an accent of its own, set `--cp-accent-fill` too: it is the ground of the main button, a tick and a count. Take your neutral seeds out, unless the app needs a grey of its own. The font's files begin with `hanken-grotesk`.
+- **Left alone.** A name that is gone counts as not set: the curve is the browser's own, and the size is inherited. A neutral seed of yours keeps your grey.
+- **Apps affected.** Every app.
+- **Check.** Run your `system:sync` once more, for the browser's bar follows the menu now. Then look at each page in light and dark.
+- **Page templates.** None.
+
 ## The test helpers for a page in several tabs are gone
 
 - **Before and now.** `@cplieger/ui/testing` had `openTabs`, `settle`, `heldRead`, `missFrame`, `expectRowsEqualFreshRead` and `recordFeed`. Now it has the checks of the design language alone.
