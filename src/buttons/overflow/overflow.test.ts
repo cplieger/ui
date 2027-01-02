@@ -188,7 +188,7 @@ describe("enhanceOverflow", () => {
   });
 
   it.each([false, true])(
-    "fades a button back in on the short token as room returns, under reduced motion too: %s",
+    "fades a button back in as room returns, in the shorter time under reduced motion: %s",
     async (reduce) => {
       vi.stubGlobal("matchMedia", (q: string) => ({
         matches: reduce && q.includes("reduce"),
@@ -203,7 +203,7 @@ describe("enhanceOverflow", () => {
       const easing = document.createElement("i").animate([], { easing: EASE.out }).effect;
       expect(fade?.getKeyframes().map((k) => k["opacity"])).toEqual(["0", "1"]);
       expect([fade?.getTiming().duration, fade?.getTiming().easing]).toEqual([
-        DUR.short,
+        reduce ? DUR.exit : DUR.short,
         easing?.getTiming().easing,
       ]);
     },

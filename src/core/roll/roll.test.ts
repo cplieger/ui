@@ -159,7 +159,7 @@ describe("roll", () => {
       const [from, to] = [...host.children];
       for (const line of [from, to]) {
         expect(motions(line ?? null)).toEqual([
-          { props: ["opacity"], duration: DUR.short, easing: written(EASE.out) },
+          { props: ["opacity"], duration: DUR.exit, easing: written(EASE.out) },
         ]);
       }
       expect(from?.getAttribute("aria-hidden")).toBe("true");

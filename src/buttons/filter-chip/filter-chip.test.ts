@@ -229,7 +229,7 @@ describe("filter chip", () => {
     const short = Number.parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue("--cp-dur-short"),
     );
-    expect(short).toBe(160);
+    expect(short).toBe(120);
     for (const a of running) {
       expect(Number(a.effect?.getTiming().duration), name(a)).toBeLessThanOrEqual(short);
     }
@@ -287,7 +287,7 @@ describe("filter chip", () => {
     expect(rest.marginInlineStart).toBe("4px");
     expect([rest.backgroundColor, rest.color]).toEqual([
       resolved("var(--cp-fill)"),
-      resolved("var(--cp-ink-muted)"),
+      resolved("var(--cp-ink)"),
     ]);
     expect([set.backgroundColor, set.color]).toEqual([
       resolved("var(--cp-on-accent)"),
