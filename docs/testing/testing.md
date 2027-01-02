@@ -56,7 +56,7 @@ Every other rule, at-rule or `!important` is a `css` finding, with the rule's se
 
 ## checkSeeds, on the app's colours
 
-`checkSeeds(css)` reads the same stylesheet's `:root` seeds and `[data-tone]` rules and reports, as `seed` findings, every colour they draw outside sRGB or under its contrast floor, in the light and dark themes and in both contrast modes: each family's twelve steps, the header the brand draws (the accent's, unless the app sets a brand), and each tone of the app's own, its declarations read in source order whatever its selector's spelling. A seed the app leaves out takes ui's default. A seed that is no bare number is `checkCSS`'s finding, and the default stands for it here.
+`checkSeeds(css)` reads the same stylesheet's `:root` seeds and `[data-tone]` rules and reports, as `seed` findings, every colour they draw outside sRGB or under its contrast floor, in the light and dark themes and in both contrast modes: each family's twelve steps, the mark in a brand of the app's own, and each tone of the app's own, its declarations read in source order whatever its selector's spelling. A seed the app leaves out takes ui's default. A seed that is no bare number is `checkCSS`'s finding, and the default stands for it here.
 
 ```ts
 const css = await readFile("static-src/src/app.css", "utf8");

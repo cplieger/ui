@@ -2343,8 +2343,6 @@
   --cp-surface: var(--cp-surface-page);
   --cp-surface-page: light-dark(var(--cp-neutral-4), var(--cp-neutral-1));
   --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-3));
-  /* What stands beside a list: the thing that is chosen in it. */
-  --cp-surface-beside: light-dark(var(--cp-neutral-3), var(--cp-neutral-4));
   --cp-surface-sunken: light-dark(
     oklch(93% calc(var(--cp-neutral-c) * 0.6) var(--cp-neutral-h)),
     oklch(14% calc(var(--cp-neutral-c) * 0.7) var(--cp-neutral-h))
@@ -2410,6 +2408,7 @@
 }
 
 /* A tone inside such an element starts at its accent. */
+:root,
 :where(.cp:not(html)) {
   --cp-tone-3: var(--cp-accent-wash);
   --cp-tone-4: var(--cp-selected);
@@ -2479,7 +2478,7 @@
   --cp-space-10: 2.5rem;
   --cp-space-12: 3rem;
   --cp-space-16: 4rem;
-  --cp-page-max: 90rem;
+  --cp-page-max: 92.5rem;
   --cp-page-gutter: clamp(var(--cp-space-4), 3vw, var(--cp-space-8));
 
   /* The platform's insets, read only here, so a rule spends a token and a
@@ -2616,8 +2615,6 @@
   --cp-dur-place: 420ms;
   /* A ring or a bar that fills, and a colour that goes back to rest. */
   --cp-dur-slow: 560ms;
-  /* A row or a chip that lights up once. */
-  --cp-dur-glow: 1600ms;
   /* How long something the pointer left waits before it closes, long enough
    * for a slow move across a gap (WCAG 1.4.13 hoverable). It is a wait, not
    * motion, so reduced motion keeps it. */
@@ -2722,15 +2719,16 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --cp-press-scale: 1;
-    --cp-dur-medium: var(--cp-dur-short);
-    --cp-dur-long: var(--cp-dur-short);
-    --cp-dur-close: var(--cp-dur-short);
-    --cp-dur-draw: var(--cp-dur-short);
-    --cp-dur-place: var(--cp-dur-short);
-    --cp-dur-slow: var(--cp-dur-short);
+    --cp-dur-short: var(--cp-dur-exit);
+    --cp-dur-medium: var(--cp-dur-exit);
+    --cp-dur-long: var(--cp-dur-exit);
+    --cp-dur-close: var(--cp-dur-exit);
+    --cp-dur-draw: var(--cp-dur-exit);
+    --cp-dur-place: var(--cp-dur-exit);
+    --cp-dur-slow: var(--cp-dur-exit);
+    --cp-dur-spring: var(--cp-dur-exit);
     --cp-ease-spring: var(--cp-ease-out);
     --cp-ease-bounce: var(--cp-ease-out);
-    --cp-dur-spring: var(--cp-dur-short);
   }
 }
 
@@ -2789,10 +2787,8 @@
 /* Depth: a shadow marks a gesture-summoned overlay only, tinted by the
  * neutral hue; in-flow surfaces separate by a fill or one line, never both. */
 :root {
-  --cp-shadow-overlay:
-    0 0 0 var(--cp-line-w) var(--cp-line),
-    0 12px 36px
-      light-dark(oklch(from var(--cp-black) l c h / 20%), oklch(from var(--cp-black) l c h / 45%));
+  --cp-shadow-overlay: 0 12px 36px
+    light-dark(oklch(from var(--cp-black) l c h / 20%), oklch(from var(--cp-black) l c h / 45%));
   /* A piece that slides on its track: a knob, a pill. */
   --cp-shadow-knob: 0 1px 3px oklch(from var(--cp-neutral-12) 20% c h / 18%);
   /* A sticky bar over the page; anything floating is in the top layer. */
@@ -3100,19 +3096,11 @@
   align-items: center;
   gap: var(--cp-space-4);
   min-inline-size: 0;
-  min-block-size: 3.25rem;
+  min-block-size: 3.5rem;
   padding-right: max(var(--cp-page-gutter), var(--cp-safe-right));
   padding-left: max(var(--cp-page-gutter), var(--cp-safe-left));
   background: var(--cp-shell-bg);
   color: var(--cp-shell-ink);
-  /* The accent ring is the shell's own fill in light (1:1); its ink clears 3:1. */
-  --cp-focus-ring: var(--cp-shell-ink);
-}
-
-/* An overlay the header opens sits on its own surface, where the page's ring
- * (roles.css) shows. */
-.cp-header :is([popover], dialog) {
-  --cp-focus-ring: var(--cp-accent-9);
 }
 
 .cp-rail {
@@ -3123,7 +3111,7 @@
   inline-size: var(--cp-rail-w);
   /* The same top as main's, so the rail's first line meets main's. */
   padding: var(--cp-space-6) var(--cp-space-3) max(var(--cp-space-4), var(--cp-safe-bottom));
-  background: light-dark(var(--cp-accent-2), var(--cp-accent-1));
+  background: var(--cp-shell-bg);
   border-inline-end: var(--cp-line-w) solid var(--cp-line);
   overflow-y: auto;
 }
@@ -3362,6 +3350,17 @@
 
 .cp-switch:checked::after {
   translate: calc((var(--cp-switch-w) - var(--cp-switch-h)) * var(--cp-switch-dir)) 0;
+}
+
+/* Each track is bright or deep then, so the knob is what stands out from it. */
+@media (prefers-contrast: more) {
+  .cp-switch::after {
+    background: contrast-color(var(--cp-border-strong));
+  }
+
+  .cp-switch:checked::after {
+    background: contrast-color(var(--cp-accent));
+  }
 }
 
 .cp-switch:focus-visible {
@@ -3844,6 +3843,13 @@ a.cp-wordmark {
   font-weight: var(--cp-weight-strong);
 }
 
+/* The fill alone is a pale step, so with more contrast an edge tells too. */
+@media (prefers-contrast: more) {
+  .cp-nav-item[aria-current] {
+    box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
+  }
+}
+
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
     .cp-nav-item:not([aria-current]):hover {
@@ -3986,8 +3992,7 @@ a.cp-wordmark {
  * stylesheet draws its glyph and fill, and the words are the app's: the
  * state's words, then an optional data-part="detail", such as a running
  * check. A state that needs the person fills the button in its tone. The
- * rest fill moves away from the shell ink, as the nav's hover does: a tint
- * of the ink itself dropped its words to 3.94:1 on a light shell. */
+ * rest has the fill of any quiet control. */
 .cp-header-status {
   --cp-status-glyph: none;
 
@@ -4354,7 +4359,7 @@ a.cp-wordmark {
 }
 
 /* An icon-only button, named by aria-label and holding only icons, presses
- * by the deeper wash: a scaled 18px icon is resampled and blurs on a 1x
+ * by the deeper wash: a scaled icon is resampled and blurs on a 1x
  * screen. (0,4,0) and after the hovers, so it shows under a mouse too. */
 /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- the name, the two press sources, the two disabled forms and the icons-only test */
 .cp-button[aria-label]:is(:active, [data-cp-pressed]):not(
@@ -4643,7 +4648,7 @@ span.cp-checkbox::after {
 .cp-checkbox:is(:checked, :indeterminate),
 :is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox {
   background: var(--cp-accent-fill);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-accent-fill);
+  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-accent);
 }
 
 .cp-checkbox:checked,
@@ -4782,7 +4787,9 @@ span.cp-checkbox::after {
 
 .cp-radio:checked {
   background: var(--cp-accent-fill);
-  box-shadow: inset 0 0 0 calc(var(--cp-radio-size) / 2) var(--cp-accent-fill);
+  box-shadow:
+    inset 0 0 0 var(--cp-line-w) var(--cp-accent),
+    inset 0 0 0 calc(var(--cp-radio-size) / 2) var(--cp-accent-fill);
 }
 
 .cp-radio:checked::before {
@@ -6069,6 +6076,14 @@ th[aria-sort="descending"] > .cp-sort::after {
 .cp-table tr:has(> td[data-col="select"] input:checked) > :is(td, th),
 .cp-table tr:has([aria-current="true"]) > :is(td, th) {
   background: var(--cp-selected);
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .cp-table tr:has(> td[data-col="select"] input:checked),
+  .cp-table tr:has([aria-current="true"]) {
+    outline: var(--cp-line-w) solid var(--cp-border-strong);
+    outline-offset: calc(-1 * var(--cp-line-w));
+  }
 }
 
 /* The actions for the selected rows, above the table, with their count,
@@ -8444,7 +8459,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   white-space: nowrap;
 }
 
-/* A list: rows in one outlined box with no fill of its own, a line between
+/* A list: rows in one box, a line between
  * them, so a chart in a row takes the surface the list sits on. */
 /* Rows keep their height in a list stretched taller than them, such as
  * beside a taller detail. */
@@ -9910,6 +9925,17 @@ th[aria-sort="descending"] > .cp-sort::after {
   background: var(--cp-selected);
 }
 
+/* The fill alone is a pale step, so with more contrast an edge tells too. */
+@media (prefers-contrast: more) {
+  .cp-list-row[aria-current]:not([aria-current="false"]),
+  .cp-list-row[data-current],
+  /* stylelint-disable-next-line selector-max-pseudo-class -- the checked input names the row's state */
+  :where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked),
+  .cp-list-row:has(> label[data-part="select"] > input:checked) {
+    box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
+  }
+}
+
 /* A checkbox or radio row's wash turns the whole row on or off, so it fades
  * slower than a colour change, and its count with it; under reduced motion
  * it lands at once. */
@@ -10841,9 +10867,11 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
  * keyframes read the tone, so a chip whose tone changes mid-flash flashes
  * its new one. */
 .cp-chip[data-cp-flash] {
+  --cp-chip-flash: 900ms;
+
   animation:
-    cp-chip-flash var(--cp-dur-glow) var(--cp-ease-out),
-    cp-chip-pop var(--cp-dur-glow) var(--cp-ease-out);
+    cp-chip-flash var(--cp-chip-flash) var(--cp-ease-out),
+    cp-chip-pop var(--cp-chip-flash) var(--cp-ease-out);
 }
 
 @keyframes cp-chip-flash {
@@ -10862,7 +10890,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 @media (prefers-reduced-motion: reduce) {
   .cp-chip[data-cp-flash] {
-    animation: cp-chip-flash var(--cp-dur-glow) var(--cp-ease-out);
+    animation: cp-chip-flash var(--cp-chip-flash) var(--cp-ease-out);
   }
 }
 
@@ -10903,14 +10931,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 .cp-badge[data-variant="quiet"] {
   background: var(--cp-fill);
-  color: var(--cp-ink-muted);
-}
-
-/* The accent can be the header's own colour, so on the bar a solid badge
- * takes the bar's ink, as the mark does. */
-.cp-header .cp-badge:not([data-variant], [popover] *) {
-  background: var(--cp-shell-ink);
-  color: var(--cp-shell-bg);
+  color: var(--cp-ink);
 }
 
 @media (forced-colors: active) {
@@ -12520,7 +12541,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   align-content: start;
   align-items: center;
   padding: var(--cp-space-4);
-  background: none;
+  background: var(--cp-surface);
   color: var(--cp-ink);
   font: inherit;
   text-align: start;
@@ -14217,8 +14238,14 @@ button.cp-figure[aria-expanded="true"]::after {
   background: transparent;
   color: var(--cp-ink);
   font: inherit;
-  font-size: var(--cp-text-sm);
+  font-size: max(16px, var(--cp-text-ui));
   outline: none;
+}
+
+@container style(--cp-pointer: fine) {
+  .cp-palette input {
+    font-size: var(--cp-text-ui);
+  }
 }
 
 .cp-palette [role="listbox"] {
@@ -14596,6 +14623,14 @@ button.cp-figure[aria-expanded="true"]::after {
   color: var(--cp-accent-12);
 }
 
+/* The fill alone is a pale step, so with more contrast an edge tells too. */
+@media (prefers-contrast: more) {
+  .cp-menu [role^="menuitem"]:focus,
+  :is(.cp-listbox, .cp-select-panel, .cp-palette) [role="option"][data-cp-active] {
+    box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
+  }
+}
+
 /* Inset, so a scrolling list never clips it. A menu item focused after a
  * click on its opener shows no ring, as any button would not. */
 .cp-menu [role^="menuitem"]:focus-visible,
@@ -14967,7 +15002,7 @@ button.cp-figure[aria-expanded="true"]::after {
  * the fill, so it sets --cp-done-paint to transparent for its parts. */
 button.cp-button:is([data-cp-confirm], .cp-copy)[data-async-status="success"]:not(:disabled) {
   background: var(--cp-done-paint, var(--cp-done-fill));
-  color: var(--cp-white);
+  color: var(--cp-success-on);
   transition-duration: var(--cp-dur-short), var(--cp-dur-short), var(--cp-dur-press);
 }
 
@@ -15212,7 +15247,7 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
 
 /* WebKit's macOS UA pads a button 2px over 3px (Source/WebCore/css/html.css,
  * https://github.com/WebKit/WebKit/blob/main/Source/WebCore/css/html.css),
- * which centres an 18px icon half a pixel high, and a drawing that turns
+ * which centres an icon half a pixel high, and a drawing that turns
  * from a half pixel blurs on a 1x screen. 1px both ways is what Blink and
  * Gecko already give. */
 .cp-toggle {

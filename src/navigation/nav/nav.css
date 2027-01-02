@@ -33,6 +33,13 @@
   font-weight: var(--cp-weight-strong);
 }
 
+/* The fill alone is a pale step, so with more contrast an edge tells too. */
+@media (prefers-contrast: more) {
+  .cp-nav-item[aria-current] {
+    box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
+  }
+}
+
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {
     .cp-nav-item:not([aria-current]):hover {

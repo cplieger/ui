@@ -20,7 +20,6 @@ export const DUR = {
   draw: 360,
   place: 420,
   slow: 560,
-  glow: 1600,
   grace: 300,
   spring: 420,
 } as const;
@@ -44,13 +43,14 @@ const REDUCED: {
   readonly ease: Partial<Record<Ease, Ease>>;
 } = {
   dur: {
-    medium: "short",
-    long: "short",
-    close: "short",
-    draw: "short",
-    place: "short",
-    slow: "short",
-    spring: "short",
+    short: "exit",
+    medium: "exit",
+    long: "exit",
+    close: "exit",
+    draw: "exit",
+    place: "exit",
+    slow: "exit",
+    spring: "exit",
   },
   ease: { spring: "out", bounce: "out" },
 };

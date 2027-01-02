@@ -10,7 +10,7 @@
   --cp-space-10: 2.5rem;
   --cp-space-12: 3rem;
   --cp-space-16: 4rem;
-  --cp-page-max: 90rem;
+  --cp-page-max: 92.5rem;
   --cp-page-gutter: clamp(var(--cp-space-4), 3vw, var(--cp-space-8));
 
   /* The platform's insets, read only here, so a rule spends a token and a

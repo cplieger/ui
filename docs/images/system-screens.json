@@ -1,19 +1,19 @@
 {
-  "sources": "0fb03e20dd429ab7bc9ad75735fdb16164e3f5c892468a690855f77da2ed8411",
+  "sources": "b06bb9d05e25c2b2e4609ebe9b46fc83248feeb87cdd122abf3a88783814926a",
   "images": {
     "system-library-dark": {
       "page": "library",
       "theme": "dark",
       "pointer": "fine",
       "size": [1600, 1000],
-      "sha256": "c2a6a9f3eca3c6f26a78f833e146cc9b848579ec6ceb7f9fc1460ce944fbbc85"
+      "sha256": "f8bdd48b20e01af25d0179287d4dde96ad7d72b1ae365838994d5c5e475c481d"
     },
     "system-item-light": {
       "page": "item",
       "theme": "light",
       "pointer": "fine",
       "size": [1600, 1000],
-      "sha256": "343d745010c5916abf104be7e7b9bd731a46b85fb6d987aaf40c7de6df6037d0"
+      "sha256": "c5c8331b037cd7852e6476cf6c995ab0bd7ec44f1a6bc07c1e757b5b4e4b740d"
     },
     "system-parts-light": {
       "page": "parts",
@@ -21,7 +21,7 @@
       "pointer": "fine",
       "size": [1280, 900],
       "full": true,
-      "sha256": "0f20d4e3edb6b93aae75b855b5d164210dad958e890dc86a775b180785f8d5fd"
+      "sha256": "e9b9a0d437c4ca65512250da9e8510e4ce94e6f48a27ca446afeb89c7e6b1970"
     },
     "system-parts-dark": {
       "page": "parts",
@@ -29,7 +29,7 @@
       "pointer": "fine",
       "size": [1280, 900],
       "full": true,
-      "sha256": "99316472eec578e5aae14ae4ded2f4362eae874d2c5d11cc498f4ea05d927646"
+      "sha256": "d067a1f2b52ad5f884d96d4d56317111de71f773a37cfe8f98166ada670310b4"
     },
     "system-library-phone": {
       "page": "library",
@@ -37,14 +37,14 @@
       "pointer": "coarse",
       "size": [390, 844],
       "scale": 2,
-      "sha256": "2db623b70cbbd18066a91ce8d96b600ccbfd5fe29a995d48a6f3e3211bf50608"
+      "sha256": "8decc3a1ad9cc0d79dd9ce7ae923b92082e50ae4250080f23bee17c1cdcf0aa5"
     },
     "system-item-tablet": {
       "page": "item",
       "theme": "light",
       "pointer": "coarse",
       "size": [820, 1180],
-      "sha256": "6c47a8fac93aedb7edbe78eb0cf30959d21e281d0d35bbc4cc034a34b17e6006"
+      "sha256": "6a2af3b5789f27223e908901301d527e5c157aacdcd6a5cd90e2a6d7fc237093"
     },
     "system-sign-in-light": {
       "page": "sign-in",
@@ -68,7 +68,7 @@
       "theme": "light",
       "pointer": "fine",
       "size": [1440, 900],
-      "sha256": "7baf8b6c4eb6471ca4a93a5892f23f721c20e51ccc47ce8653ea6d4780bddb25"
+      "sha256": "b822b9fb41cc127129fccef0e311bd47d7df7f8f51f93da1be806121c632f0fc"
     },
     "system-security-dark": {
       "page": "security",
@@ -76,7 +76,7 @@
       "pointer": "fine",
       "size": [1440, 900],
       "full": true,
-      "sha256": "3af95e830019d2cfe1b929e9a12913034db4f0c8b5f67c9dcb3115cca66ed348"
+      "sha256": "53a483a119297dfd8f1e00924a696656d2e1f81af785b81279009c3b758846d5"
     }
   }
 }

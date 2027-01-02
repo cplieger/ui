@@ -93,7 +93,7 @@
  * the fill, so it sets --cp-done-paint to transparent for its parts. */
 button.cp-button:is([data-cp-confirm], .cp-copy)[data-async-status="success"]:not(:disabled) {
   background: var(--cp-done-paint, var(--cp-done-fill));
-  color: var(--cp-white);
+  color: var(--cp-success-on);
   transition-duration: var(--cp-dur-short), var(--cp-dur-short), var(--cp-dur-press);
 }
 

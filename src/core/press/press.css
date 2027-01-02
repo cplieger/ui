@@ -24,7 +24,7 @@
 }
 
 /* An icon-only button, named by aria-label and holding only icons, presses
- * by the deeper wash: a scaled 18px icon is resampled and blurs on a 1x
+ * by the deeper wash: a scaled icon is resampled and blurs on a 1x
  * screen. (0,4,0) and after the hovers, so it shows under a mouse too. */
 /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- the name, the two press sources, the two disabled forms and the icons-only test */
 .cp-button[aria-label]:is(:active, [data-cp-pressed]):not(

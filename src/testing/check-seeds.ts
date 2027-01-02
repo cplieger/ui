@@ -1,4 +1,9 @@
-import { ladderFailures, failures, type Shape } from "../foundations/colour/contrast.js";
+import {
+  brandFailures,
+  ladderFailures,
+  failures,
+  type Shape,
+} from "../foundations/colour/contrast.js";
 import { blocks, declarations, mask, NUMBER, selects } from "./check-css.js";
 import type { Finding } from "./finding.js";
 import { SEED_DEFAULTS } from "./lists.gen.js";
@@ -52,7 +57,7 @@ export function checkSeeds(css: string): readonly Finding[] {
   if (root.has("--cp-brand-h") || root.has("--cp-brand-c")) {
     const h = root.get("--cp-brand-h") ?? seed("--cp-accent-h");
     const c = root.get("--cp-brand-c") ?? seed("--cp-accent-c");
-    report("--cp-brand-h, --cp-brand-c", ladderFailures("accent", h, c));
+    report("--cp-brand-h, --cp-brand-c", brandFailures(h, c));
   }
   for (const [tone, set] of tones) {
     const h = set.get("--cp-tone-h") ?? seed("--cp-accent-h");

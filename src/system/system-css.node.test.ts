@@ -1186,7 +1186,7 @@ describe("css/system.css", () => {
     expect(decls.has(".cp-track > li { --cp-track-way")).toBe(false);
   });
 
-  it("outlines every in-flow surface in panel.css's one rule, with no fill", async () => {
+  it("outlines every in-flow surface in panel.css's one rule, with no fill of its own", async () => {
     const css = await readFile(CSS, "utf8");
     const SURFACES = [
       ".cp-panel",
@@ -1210,9 +1210,10 @@ describe("css/system.css", () => {
         }
       }
       for (const s of rule.selectors.filter((x) => SURFACES.includes(x))) {
-        // A button figure clears the browser's button fill with `none`.
+        // A figure paints the surface it stands on, which also clears the fill
+        // a browser gives a button.
         rule.walkDecls(/^(?:border(?:-radius)?|background)$/, (d) => {
-          if (d.parent === rule && d.value !== "none") {
+          if (d.parent === rule && d.value !== "var(--cp-surface)") {
             own.push(`${s} { ${d.prop} }`);
           }
         });

@@ -12,7 +12,8 @@ const SRC = join(import.meta.dirname, "..");
 const KINDS: Readonly<Record<string, RegExp>> = {
   time: /(?<![\w.-])(?:\d*\.)?\d*[1-9]\d*m?s\b/u,
   curve: /cubic-bezier\(|linear\(\s*0/u,
-  colour: /#[\da-f]{3,8}\b|\b(?:oklch|oklab|rgba?|hsla?|lab|lch)\((?!\s*from\b)/iu,
+  colour:
+    /#[\da-f]{3,8}\b|\b(?:oklch|oklab|rgba?|hsla?|lab|lch)\((?!\s*from\b)|(?<![\w-])(?:white|black|gr[ae]y|red|green|blue|yellow|orange)(?![\w-])/iu,
   shadow: /^(?:inset )?(?:-?[\d.]+(?:px|rem)? ){2}[1-9]/u,
 };
 
@@ -68,6 +69,7 @@ describe("the values of the look", () => {
       "animation: a var(--d) 0.4s",
       "transition-timing-function: cubic-bezier(0, 0, 0, 1)",
       "color: #fff",
+      "color: white",
       "background: linear-gradient(oklch(50% 0 0deg), red)",
       "box-shadow: 0 1px 2px var(--c)",
     ]) {
@@ -80,6 +82,7 @@ describe("the values of the look", () => {
       "mask: url('#fff')",
       "box-shadow: 0 0 0 1px var(--c)",
       "animation: cp-2s-long var(--d)",
+      "color: var(--cp-white)",
     ]) {
       expect(of(decl), decl).toBe(0);
     }

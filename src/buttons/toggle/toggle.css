@@ -14,7 +14,7 @@
 
 /* WebKit's macOS UA pads a button 2px over 3px (Source/WebCore/css/html.css,
  * https://github.com/WebKit/WebKit/blob/main/Source/WebCore/css/html.css),
- * which centres an 18px icon half a pixel high, and a drawing that turns
+ * which centres an icon half a pixel high, and a drawing that turns
  * from a half pixel blurs on a 1x screen. 1px both ways is what Blink and
  * Gecko already give. */
 .cp-toggle {

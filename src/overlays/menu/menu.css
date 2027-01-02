@@ -60,6 +60,14 @@
   color: var(--cp-accent-12);
 }
 
+/* The fill alone is a pale step, so with more contrast an edge tells too. */
+@media (prefers-contrast: more) {
+  .cp-menu [role^="menuitem"]:focus,
+  :is(.cp-listbox, .cp-select-panel, .cp-palette) [role="option"][data-cp-active] {
+    box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
+  }
+}
+
 /* Inset, so a scrolling list never clips it. A menu item focused after a
  * click on its opener shows no ring, as any button would not. */
 .cp-menu [role^="menuitem"]:focus-visible,

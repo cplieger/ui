@@ -8,9 +8,18 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 - **Before and now.** The values of the whole language changed, and no class, part or option did. The greys are warm in place of cool, and the page is a little darker, so a list stands out from it in white. The menu is a quiet grey, and the brand's colour is in the mark alone. Text is Hanken Grotesk in four sizes: 13, 14, 17 and 24px. Corners are 9, 14 and 12px in place of 4, 6 and 8. An accent can be as strong as the screen can show, and the ground under words in it has one depth in both themes, with white words.
 - **Why.** The pieces were made one by one and looked puzzled together. The new values were drawn for whole pages first.
-- **Search for.** In your stylesheets and scripts: `--cp-ease-move`, `--cp-text-2xl`, `--cp-text-3xl`, which are gone. `--cp-accent` where you set it on a part of a page. Your own greys: `--cp-neutral-h` and `--cp-neutral-c`. The fonts by file name: `atkinson-hyperlegible-next`.
-- **Write instead.** `--cp-ease-out` for the curve, `--cp-text-xl` for the sizes. Where a part has an accent of its own, set `--cp-accent-fill` too: it is the ground of the main button, a tick and a count. Take your neutral seeds out, unless the app needs a grey of its own. The font's files begin with `hanken-grotesk`.
-- **Left alone.** A name that is gone counts as not set: the curve is the browser's own, and the size is inherited. A neutral seed of yours keeps your grey.
+- **Search for and write instead.**
+  - `--cp-ease-move`: write `--cp-ease-out`. `--cp-text-2xl` and `--cp-text-3xl`: write `--cp-text-xl`. The three are gone, as are `--cp-shell-dark-l`, `--cp-shell-dark-k`, `--cp-shell-ink-l` and `--cp-shell-ink-k`.
+  - `--cp-accent` where you set it, on `:root` or on a part of a page: set `--cp-accent-fill` too. It is the ground of the main button, a tick and a count.
+  - `--cp-neutral-h` and `--cp-neutral-c`: take your own out, unless the app needs a grey of its own.
+  - `--cp-accent-h` without `--cp-accent-c`: set the chroma too. The default rose from 0.13 to 0.17, which is too strong for a hue from 55 to 125 or from 150 to 245. The [table](design-colour.md#contrast) has what each hue can take, and `system:sync` refuses more.
+  - `--cp-shell-bg` and `--cp-shell-ink`, where the app keeps a menu in a colour of its own: set `--cp-shell-current` and `--cp-shell-hover` with them. They no longer follow.
+  - A logo or words that you drew in white for the old menu: they would not show on the grey one. A logo in `currentcolor` takes the brand's colour.
+  - A ground of your own for a part of the page: set `--cp-surface` beside `background`, and a panel in it has one line in place of the white ground. Where you set `--cp-surface-page`, set `--cp-surface-raised` too, or your panels are in ui's grey. Where you took the ground from a panel, a table or a figure on the page, give it a line, for it has none now.
+  - `--cp-fill`, `--cp-fill-hover` and `--cp-line` used as a cover, such as under a head that stays while rows pass below it: write a surface. They let through what lies beneath.
+  - `getComputedStyle(element).font` in a script: it is empty now, since every figure has the same width. Put it together from `fontWeight`, `fontSize` and `fontFamily`.
+  - The font's files by name, `atkinson-hyperlegible-next`: they begin with `hanken-grotesk`.
+- **Left alone.** A name that is gone takes its whole declaration with it: a transition or an animation with `--cp-ease-move` does not run, and text with `--cp-text-2xl` has the size around it.
 - **Apps affected.** Every app.
 - **Check.** Run your `system:sync` once more, for the browser's bar follows the menu now. Then look at each page in light and dark.
 - **Page templates.** None.

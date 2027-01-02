@@ -14,19 +14,11 @@
   align-items: center;
   gap: var(--cp-space-4);
   min-inline-size: 0;
-  min-block-size: 3.25rem;
+  min-block-size: 3.5rem;
   padding-right: max(var(--cp-page-gutter), var(--cp-safe-right));
   padding-left: max(var(--cp-page-gutter), var(--cp-safe-left));
   background: var(--cp-shell-bg);
   color: var(--cp-shell-ink);
-  /* The accent ring is the shell's own fill in light (1:1); its ink clears 3:1. */
-  --cp-focus-ring: var(--cp-shell-ink);
-}
-
-/* An overlay the header opens sits on its own surface, where the page's ring
- * (roles.css) shows. */
-.cp-header :is([popover], dialog) {
-  --cp-focus-ring: var(--cp-accent-9);
 }
 
 .cp-rail {
@@ -37,7 +29,7 @@
   inline-size: var(--cp-rail-w);
   /* The same top as main's, so the rail's first line meets main's. */
   padding: var(--cp-space-6) var(--cp-space-3) max(var(--cp-space-4), var(--cp-safe-bottom));
-  background: light-dark(var(--cp-accent-2), var(--cp-accent-1));
+  background: var(--cp-shell-bg);
   border-inline-end: var(--cp-line-w) solid var(--cp-line);
   overflow-y: auto;
 }

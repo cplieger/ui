@@ -191,6 +191,25 @@ const ON_GREY: readonly (readonly [number, number])[] = [
 ];
 export const DEFAULT_NEUTRAL = { hue: 45, chroma: 0.012 };
 
+/** What leaves sRGB or under its contrast floor in the mark, the one thing a
+ *  brand seed draws: its ground, and white or black on it. */
+export function brandFailures(hue: number, chroma: number): string[] {
+  const out: string[] = [];
+  for (const mode of ["normal", "more"] as const) {
+    const ground = linearSrgb(LADDER.accent[mode].light[8] ?? 0, chroma, hue);
+    const y = luminance(ground);
+    const r = Math.max(ratio(1, y), ratio(0, y));
+    const need = mode === "normal" ? 4.5 : 7;
+    if (!inGamut(ground)) {
+      out.push(`${mode} mark is outside sRGB`);
+    }
+    if (r < need) {
+      out.push(`${mode} mark's ink is ${r.toFixed(2)}:1, needs ${String(need)}:1`);
+    }
+  }
+  return out;
+}
+
 /** What leaves sRGB or under its contrast floor in the twelve steps a hue
  *  and chroma seed draw, in both themes and both contrast modes. */
 export function ladderFailures(

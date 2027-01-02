@@ -565,6 +565,8 @@ describe("a segment's tip", () => {
     await expect.poll(tipText).toBe(`${span(0, 15)}: Announce 12.`);
     key(document.body, "Escape");
     await expect.poll(tipText).toBe("");
+    // As when the legend's words take a fraction of a pixel more.
+    b.plot.style.paddingBlockStart = "0.4px";
     point(b, "pointermove", x + 1, y);
     await new Promise((r) => setTimeout(r, 150));
     expect(tipText()).toBe("");

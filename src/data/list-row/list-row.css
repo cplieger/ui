@@ -1,4 +1,4 @@
-/* A list: rows in one outlined box with no fill of its own, a line between
+/* A list: rows in one box, a line between
  * them, so a chart in a row takes the surface the list sits on. */
 /* Rows keep their height in a list stretched taller than them, such as
  * beside a taller detail. */
@@ -1462,6 +1462,17 @@
  * picked row does. */
 .cp-list-row:has(> label[data-part="select"] > input:checked) {
   background: var(--cp-selected);
+}
+
+/* The fill alone is a pale step, so with more contrast an edge tells too. */
+@media (prefers-contrast: more) {
+  .cp-list-row[aria-current]:not([aria-current="false"]),
+  .cp-list-row[data-current],
+  /* stylelint-disable-next-line selector-max-pseudo-class -- the checked input names the row's state */
+  :where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked),
+  .cp-list-row:has(> label[data-part="select"] > input:checked) {
+    box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
+  }
 }
 
 /* A checkbox or radio row's wash turns the whole row on or off, so it fades

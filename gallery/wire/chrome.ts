@@ -123,8 +123,8 @@ if (demos.length > 0) {
   carry();
 }
 
-// Each family's twelve steps, with the ink a step takes for words, then the
-// solid step under its on-colour.
+// Each family's twelve steps, with the ink a step takes for words, then its
+// fill under its own ink.
 for (const host of all<HTMLElement>("[data-ladder]")) {
   for (const family of (host.dataset["ladder"] ?? "").split(" ").filter((f) => f !== "")) {
     const row = make("div", "", "g-ladder");
@@ -132,16 +132,16 @@ for (const host of all<HTMLElement>("[data-ladder]")) {
     for (let i = 1; i <= 12; i++) {
       const step = make("span", String(i));
       step.style.background = `var(--cp-${family}-${String(i)})`;
-      // Step 8's fill sits between the inks: neither 12 nor on reaches 4.5:1
-      // on it in every family and theme, black or white does.
+      // From step 8 on no step is an ink that reaches 4.5:1 in every family and
+      // theme, black or white does.
       step.style.color =
-        i === 8
-          ? `contrast-color(var(--cp-${family}-8))`
-          : `var(--cp-${family}-${i >= 9 ? "on" : i >= 6 ? "12" : "11"})`;
+        i >= 8
+          ? `contrast-color(var(--cp-${family}-${String(i)}))`
+          : `var(--cp-${family}-${i >= 6 ? "12" : "11"})`;
       row.append(step);
     }
     const on = make("span", "Aa");
-    on.style.background = `var(--cp-${family}-9)`;
+    on.style.background = `var(--cp-${family}-fill)`;
     on.style.color = `var(--cp-${family}-on)`;
     on.style.fontWeight = "600";
     row.append(on);

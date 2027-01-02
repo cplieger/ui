@@ -6,6 +6,7 @@
  */
 
 import {
+  brandFailures,
   type Colour,
   clamp,
   DEFAULT_NEUTRAL,
@@ -202,12 +203,12 @@ function newlines(s: string): number {
   return s.split("\n").length - 1;
 }
 
-/** What leaves sRGB or under its contrast floor in the brand's and the neutral
+/** What leaves sRGB or under its contrast floor in the mark and the neutral
  *  ladder the seeds draw, in contrast.ts's words, each line led by its family;
  *  empty when the seeds are inside the envelope. */
 export function envelopeFailures(seeds: Seeds): string[] {
   return [
-    ...ladderFailures("accent", seeds.brandH, seeds.brandC).map((f) => `brand ${f}`),
+    ...brandFailures(seeds.brandH, seeds.brandC).map((f) => `brand ${f}`),
     ...ladderFailures("neutral", seeds.neutralH, seeds.neutralC).map((f) => `neutral ${f}`),
   ];
 }

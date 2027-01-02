@@ -318,6 +318,14 @@ th[aria-sort="descending"] > .cp-sort::after {
   background: var(--cp-selected);
 }
 
+@media (prefers-contrast: more), (forced-colors: active) {
+  .cp-table tr:has(> td[data-col="select"] input:checked),
+  .cp-table tr:has([aria-current="true"]) {
+    outline: var(--cp-line-w) solid var(--cp-border-strong);
+    outline-offset: calc(-1 * var(--cp-line-w));
+  }
+}
+
 /* The actions for the selected rows, above the table, with their count,
  * and a held list's offer line: one drawing. */
 .cp-batchbar,

@@ -122,6 +122,22 @@ var ON_GREY = [
   [11, 4.5]
 ];
 var DEFAULT_NEUTRAL = { hue: 45, chroma: 0.012 };
+function brandFailures(hue, chroma) {
+  const out = [];
+  for (const mode of ["normal", "more"]) {
+    const ground = linearSrgb(LADDER.accent[mode].light[8] ?? 0, chroma, hue);
+    const y = luminance(ground);
+    const r = Math.max(ratio(1, y), ratio(0, y));
+    const need = mode === "normal" ? 4.5 : 7;
+    if (!inGamut(ground)) {
+      out.push(`${mode} mark is outside sRGB`);
+    }
+    if (r < need) {
+      out.push(`${mode} mark's ink is ${r.toFixed(2)}:1, needs ${String(need)}:1`);
+    }
+  }
+  return out;
+}
 function ladderFailures(shape, hue, chroma, lad = LADDER) {
   const out = [];
   for (const theme of ["light", "dark"]) {
@@ -313,7 +329,7 @@ function newlines(s) {
 }
 function envelopeFailures(seeds) {
   return [
-    ...ladderFailures("accent", seeds.brandH, seeds.brandC).map((f) => `brand ${f}`),
+    ...brandFailures(seeds.brandH, seeds.brandC).map((f) => `brand ${f}`),
     ...ladderFailures("neutral", seeds.neutralH, seeds.neutralC).map((f) => `neutral ${f}`)
   ];
 }

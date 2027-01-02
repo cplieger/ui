@@ -58,7 +58,9 @@
 
 .cp-radio:checked {
   background: var(--cp-accent-fill);
-  box-shadow: inset 0 0 0 calc(var(--cp-radio-size) / 2) var(--cp-accent-fill);
+  box-shadow:
+    inset 0 0 0 var(--cp-line-w) var(--cp-accent),
+    inset 0 0 0 calc(var(--cp-radio-size) / 2) var(--cp-accent-fill);
 }
 
 .cp-radio:checked::before {

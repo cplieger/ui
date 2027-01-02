@@ -18,8 +18,6 @@
   --cp-surface: var(--cp-surface-page);
   --cp-surface-page: light-dark(var(--cp-neutral-4), var(--cp-neutral-1));
   --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-3));
-  /* What stands beside a list: the thing that is chosen in it. */
-  --cp-surface-beside: light-dark(var(--cp-neutral-3), var(--cp-neutral-4));
   --cp-surface-sunken: light-dark(
     oklch(93% calc(var(--cp-neutral-c) * 0.6) var(--cp-neutral-h)),
     oklch(14% calc(var(--cp-neutral-c) * 0.7) var(--cp-neutral-h))
@@ -85,6 +83,7 @@
 }
 
 /* A tone inside such an element starts at its accent. */
+:root,
 :where(.cp:not(html)) {
   --cp-tone-3: var(--cp-accent-wash);
   --cp-tone-4: var(--cp-selected);

@@ -60,6 +60,17 @@
   translate: calc((var(--cp-switch-w) - var(--cp-switch-h)) * var(--cp-switch-dir)) 0;
 }
 
+/* Each track is bright or deep then, so the knob is what stands out from it. */
+@media (prefers-contrast: more) {
+  .cp-switch::after {
+    background: contrast-color(var(--cp-border-strong));
+  }
+
+  .cp-switch:checked::after {
+    background: contrast-color(var(--cp-accent));
+  }
+}
+
 .cp-switch:focus-visible {
   outline: var(--cp-focus-w) solid var(--cp-focus-ring);
   outline-offset: var(--cp-focus-offset);

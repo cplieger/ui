@@ -4,7 +4,7 @@ Which icon size to use, and what an icon needs beside it. The drawings, their st
 
 ## Which size
 
-- `ui` (18px) beside a label, as in a button, a list row or a field. It is the default.
+- `ui` (16px) beside a label, as in a button, a list row or a field. It is the default.
 - `sm` (14px) beside small text, such as a chip's, a state's or a breadcrumb's.
 - `inline` (1em) inside running text, at the size of the words around it.
 - `lg` (24px) for a glyph that leads a larger block, such as a file drop area's, a confirmation dialog's or a danger figure's mark.

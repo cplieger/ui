@@ -3,8 +3,7 @@
  * stylesheet draws its glyph and fill, and the words are the app's: the
  * state's words, then an optional data-part="detail", such as a running
  * check. A state that needs the person fills the button in its tone. The
- * rest fill moves away from the shell ink, as the nav's hover does: a tint
- * of the ink itself dropped its words to 3.94:1 on a light shell. */
+ * rest has the fill of any quiet control. */
 .cp-header-status {
   --cp-status-glyph: none;
 

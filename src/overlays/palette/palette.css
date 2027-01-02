@@ -50,8 +50,14 @@
   background: transparent;
   color: var(--cp-ink);
   font: inherit;
-  font-size: var(--cp-text-sm);
+  font-size: max(16px, var(--cp-text-ui));
   outline: none;
+}
+
+@container style(--cp-pointer: fine) {
+  .cp-palette input {
+    font-size: var(--cp-text-ui);
+  }
 }
 
 .cp-palette [role="listbox"] {

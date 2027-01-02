@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { ladderFailures } from "./contrast.js";
+import { brandFailures, ladderFailures } from "./contrast.js";
 import {
   DEFAULT_SEEDS,
   envelopeFailures,
@@ -180,8 +180,8 @@ describe("envelopeFailures", () => {
     expect(envelopeFailures(DEFAULT_SEEDS)).toEqual([]);
   });
 
-  it("refuses a brand chroma of 0.4 in ladderFailures' words", () => {
-    const words = ladderFailures("accent", 255, 0.4).map((w) => `brand ${w}`);
+  it("refuses a brand chroma of 0.4 in brandFailures' words", () => {
+    const words = brandFailures(255, 0.4).map((w) => `brand ${w}`);
     expect(words.length).toBeGreaterThan(0);
     expect(envelopeFailures({ ...DEFAULT_SEEDS, brandC: 0.4 })).toEqual(words);
   });
