@@ -55,7 +55,7 @@
 }
 
 .cp-track > li > progress::-webkit-progress-bar {
-  background: var(--cp-track-rest);
+  background: none;
 }
 
 .cp-track > li > progress::-webkit-progress-value {

@@ -20,8 +20,6 @@
 .cp-toggle {
   --cp-toggle-on: currentcolor;
   --cp-toggle-ink: currentcolor;
-  --cp-toggle-swing: cubic-bezier(0.4, 0, 0.2, 1);
-  --cp-toggle-settle: cubic-bezier(0.2, 0, 0, 1);
 
   padding-block: 1px;
 }
@@ -171,7 +169,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 
   62% {
     translate: 0 3px;
-    animation-timing-function: var(--cp-toggle-swing);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   82% {
@@ -215,37 +213,37 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 @keyframes cp-toggle-ring {
   0% {
     rotate: 0deg;
-    animation-timing-function: var(--cp-toggle-settle);
+    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
   }
 
   12% {
     rotate: 16deg;
-    animation-timing-function: var(--cp-toggle-swing);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   30% {
     rotate: -12deg;
-    animation-timing-function: var(--cp-toggle-swing);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   47% {
     rotate: 8deg;
-    animation-timing-function: var(--cp-toggle-swing);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   63% {
     rotate: -5deg;
-    animation-timing-function: var(--cp-toggle-swing);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   78% {
     rotate: 2.5deg;
-    animation-timing-function: var(--cp-toggle-swing);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   90% {
     rotate: -1deg;
-    animation-timing-function: var(--cp-toggle-swing);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   100% {
@@ -259,37 +257,37 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   0% {
     --cp-toggle-clapper: 0deg;
 
-    animation-timing-function: var(--cp-toggle-settle);
+    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
   }
 
   16% {
     --cp-toggle-clapper: -11deg;
 
-    animation-timing-function: var(--cp-toggle-swing);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   34% {
     --cp-toggle-clapper: 8deg;
 
-    animation-timing-function: var(--cp-toggle-swing);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   51% {
     --cp-toggle-clapper: -5.5deg;
 
-    animation-timing-function: var(--cp-toggle-swing);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   67% {
     --cp-toggle-clapper: 3.5deg;
 
-    animation-timing-function: var(--cp-toggle-swing);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   82% {
     --cp-toggle-clapper: -1.5deg;
 
-    animation-timing-function: var(--cp-toggle-swing);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   100% {

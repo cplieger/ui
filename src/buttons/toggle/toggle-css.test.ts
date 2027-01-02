@@ -48,8 +48,7 @@ function at(icon: HTMLElement, ms: number): [rotate: number, clapper: number] {
 
 /** The angle halfway through one leg from `from` to `to` degrees, eased by
  *  the token `ease` names, from a reference animation. */
-function midLeg(el: Element, ease: string, ms: number, from: number, to: number): number {
-  const easing = getComputedStyle(el).getPropertyValue(ease).trim();
+function midLeg(easing: string, ms: number, from: number, to: number): number {
   const probe = build("<span></span>").firstElementChild as HTMLElement;
   // WebKit computes no rotate on a non-replaced inline box.
   probe.style.display = "inline-block";
@@ -97,19 +96,19 @@ describe("the bell's ring", () => {
     }
     // Halfway through a leg the easing shows: the first settles, the next swings.
     expect(at(icon, 54)[0], "rotate at 54ms").toBeCloseTo(
-      midLeg(b, "--cp-toggle-settle", 108, 0, 16),
+      midLeg("cubic-bezier(0.2, 0, 0, 1)", 108, 0, 16),
       1,
     );
     expect(at(icon, 189)[0], "rotate at 189ms").toBeCloseTo(
-      midLeg(b, "--cp-toggle-swing", 162, 16, -12),
+      midLeg("cubic-bezier(0.4, 0, 0.2, 1)", 162, 16, -12),
       1,
     );
     expect(at(icon, 72)[1], "clapper at 72ms").toBeCloseTo(
-      midLeg(b, "--cp-toggle-settle", 144, 0, -11),
+      midLeg("cubic-bezier(0.2, 0, 0, 1)", 144, 0, -11),
       1,
     );
     expect(at(icon, 225)[1], "clapper at 225ms").toBeCloseTo(
-      midLeg(b, "--cp-toggle-swing", 162, -11, 8),
+      midLeg("cubic-bezier(0.4, 0, 0.2, 1)", 162, -11, 8),
       1,
     );
     // The clapper layer turns on the pivot: 18 of 24 units below it.

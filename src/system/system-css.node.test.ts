@@ -1167,7 +1167,7 @@ describe("css/system.css", () => {
       [":where(.cp) :where(progress)", "block-size", H],
       [":where(.cp) :where(progress)", "border-radius", R],
       [":where(.cp) :where(progress)", "background", "var(--cp-fill)"],
-      [":where(.cp) :where(progress)::-webkit-progress-bar", "background", "var(--cp-fill)"],
+      [":where(.cp) :where(progress)::-webkit-progress-bar", "background", "none"],
       [".cp-track > li", "--cp-track-todo", "var(--cp-fill)"],
       [".cp-track > li::before", "block-size", H],
       [".cp-track > li::before", "border-radius", R],

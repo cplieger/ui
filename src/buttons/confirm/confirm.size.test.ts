@@ -1,7 +1,7 @@
 import { ASYNC_TIMING } from "@cplieger/reactive/dom";
 import { describe, expect, it, vi } from "vitest";
 
-import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
+import { build, fontOf, q, useSystemSheet } from "../../system/test-helpers/css.js";
 import { enhanceConfirm } from "./confirm.js";
 
 useSystemSheet();
@@ -23,7 +23,7 @@ describe("a fixed confirm under css/system", () => {
     // The busy words are the widest, so the busy face sets the width. A
     // face laid in the fallback font before the page's font loads would
     // measure other words than the busy state shows.
-    await document.fonts.load(getComputedStyle(b).font, "Saving every change");
+    await document.fonts.load(fontOf(b), "Saving every change");
     const rest = b.getBoundingClientRect().width;
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {

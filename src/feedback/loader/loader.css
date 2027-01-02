@@ -5,7 +5,6 @@
  * beside words that say what is loading. */
 .cp-loader {
   --cp-loader-shape: 1.125rem;
-  --cp-loader-ease: cubic-bezier(0.6, 0, 0.3, 1.2);
   --cp-loader-beat: 2.4s cubic-bezier(0.6, 0, 0.3, 1.25);
   --cp-loader-turn: 1.6s;
   --cp-loader-delay: 0s;
@@ -225,7 +224,7 @@
 @keyframes cp-twirl-quarter {
   0% {
     rotate: 0deg;
-    animation-timing-function: var(--cp-loader-ease);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1.2);
   }
 
   25%,
@@ -237,12 +236,12 @@
 @keyframes cp-twirl-round {
   0% {
     opacity: 1;
-    animation-timing-function: var(--cp-loader-ease);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1.2);
   }
 
   12.5% {
     opacity: 0;
-    animation-timing-function: var(--cp-loader-ease);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1.2);
   }
 
   25%,

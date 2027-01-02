@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
+import { build, fontOf, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 
 useSystemSheet({ still: true });
 
@@ -163,7 +163,7 @@ describe("the look an app gives a part of its page", () => {
         return [
           style.background,
           style.color,
-          style.font,
+          fontOf(node),
           style.borderRadius,
           style.minHeight,
           style.padding,

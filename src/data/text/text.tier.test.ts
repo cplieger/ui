@@ -2,7 +2,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { TARGET, TIER } from "../../core/test-helpers/tier.js";
-import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
+import { build, fontOf, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { listRow, STACKS, status } from "./test-helpers/markup.js";
 
 useSystemSheet();
@@ -274,7 +274,7 @@ describe(`a two-line stack's presses under a ${TIER} pointer`, () => {
         // A cut line's clip and its ellipsis hide the words past them.
         const shown = box(line);
         const ink = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
-        ink.font = getComputedStyle(line).font;
+        ink.font = fontOf(line);
         const cut = getComputedStyle(line).textOverflow === "ellipsis";
         const end = shown.right - (cut ? ink.measureText("\u2026").width + 1 : 0);
         const start = shown.left + (cut ? ink.measureText("\u2026").width + 1 : 0);

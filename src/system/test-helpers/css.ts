@@ -127,6 +127,13 @@ function luminance([r, g, b]: [number, number, number]): number {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
+/** The font of `el` as a canvas and `document.fonts` take it. The short form of
+ *  a computed style is empty where its figures have equal width. */
+export function fontOf(el: Element): string {
+  const s = getComputedStyle(el);
+  return `${s.fontStyle} ${s.fontWeight} ${s.fontSize}/${s.lineHeight} ${s.fontFamily}`;
+}
+
 /** `colour`, which may be translucent, as it shows on the opaque `under`. */
 export function over(colour: string, under: string): string {
   const ctx = new OffscreenCanvas(1, 1).getContext("2d");

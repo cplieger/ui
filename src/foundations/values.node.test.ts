@@ -3,7 +3,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import postcss from "postcss";
+import postcss, { type AtRule } from "postcss";
 import { describe, expect, it } from "vitest";
 
 const SRC = join(import.meta.dirname, "..");
@@ -21,7 +21,12 @@ function written(css: string): string[] {
   const out: string[] = [];
   postcss.parse(css).walkDecls((decl) => {
     const value = decl.value.replaceAll(/\s+/gu, " ").replaceAll(/url\([^)]*\)/gu, "");
-    if (decl.prop.startsWith("--")) {
+    // Chromium resolves no var() in a keyframe's own curve, and plays `ease`.
+    const inKeyframe =
+      decl.prop === "animation-timing-function" &&
+      decl.parent?.parent?.type === "atrule" &&
+      (decl.parent.parent as AtRule).name === "keyframes";
+    if (decl.prop.startsWith("--") || inKeyframe) {
       return;
     }
     for (const [kind, like] of Object.entries(KINDS)) {
@@ -43,6 +48,17 @@ describe("the values of the look", () => {
       ),
     );
     expect(found.flat()).toEqual([]);
+  });
+
+  it("have no name in a keyframe's own curve, where the browser reads none", async () => {
+    const files = (await readdir(SRC, { recursive: true })).filter((f) => f.endsWith(".css"));
+    for (const f of files) {
+      postcss.parse(await readFile(join(SRC, f), "utf8")).walkAtRules("keyframes", (at) => {
+        at.walkDecls("animation-timing-function", (decl) => {
+          expect(decl.value, `src/${f}: ${at.params}`).not.toContain("var(");
+        });
+      });
+    }
   });
 
   it("are found when they are written out, and not where a name or nothing stands", () => {

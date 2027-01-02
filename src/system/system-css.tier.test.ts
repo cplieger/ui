@@ -4,7 +4,7 @@ import { page, server, userEvent } from "vitest/browser";
 import { TARGET, TIER } from "../core/test-helpers/tier.js";
 import { enhanceShareBar } from "../data/share-bar/share-bar.js";
 import { toast } from "../feedback/toast/toast.js";
-import { build, q, useSystemSheet } from "./test-helpers/css.js";
+import { build, fontOf, q, useSystemSheet } from "./test-helpers/css.js";
 import { popupLists, popupRows } from "./test-helpers/popups.js";
 
 declare module "vitest/browser" {
@@ -1167,7 +1167,7 @@ it.each([320, 390, 1440])(
     const input = el.querySelector("input") as HTMLInputElement;
     const s = getComputedStyle(input);
     const ch = build("").appendChild(document.createElement("span"));
-    ch.style.cssText = `font: ${s.font}; display: inline-block; inline-size: 8ch`;
+    ch.style.cssText = `font: ${fontOf(input)}; display: inline-block; inline-size: 8ch`;
     // An input's clientWidth is its content box in Chromium and Firefox, so
     // the room is read from its border box.
     const px = (v: string) => Number.parseFloat(v);
