@@ -79,7 +79,9 @@ const REFUSED: Readonly<Record<string, string>> = {
   backup_older:
     "It is from before an update. Only the version of then can go back to it, with the command on the server.",
   backup_damaged: "It cannot be read.",
-  backup_no_access: "The app may not read it. On the host, give it to the user the app runs as.",
+  // Two servers can share the folder, each as a user of its own.
+  backup_no_access:
+    "The app may not read it. Only if you are sure that this server made it, give it to the user the app runs as, on the machine whose disk it is on. Else leave it alone: it can belong to another server that uses this folder.",
   backup_other_app: "Another app made it.",
 };
 /** The same as a word in a row. */

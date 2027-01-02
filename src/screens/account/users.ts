@@ -805,23 +805,16 @@ export function mountUsers(region: HTMLElement, options: UsersOptions): UsersScr
       ...life,
     });
     d.submit.dataset["tone"] = "danger";
-    const box = h("input", { class: "cp-checkbox" });
-    box.type = "checkbox";
-    box.checked = true;
-    const choice = h("label", { class: "cp-list-row" });
-    choice.append(box, h("span", {}, w["users.temporaryKeys"]));
-    d.stack.append(choice);
     d.cancel.focus();
     d.form.addEventListener("submit", () => {
       if (d.held()) {
         return;
       }
-      const kept = box.checked ? {} : { keep_keys: true };
       void sendForm(
         d,
         "auth.admin_temporary_password",
         key,
-        () => client.adminTemporaryPassword(u.id, kept),
+        () => client.adminTemporaryPassword(u.id, { keep_keys: true }),
         undefined,
         (r) => {
           const why = w["users.temporaryRefused"](authReason(r));
