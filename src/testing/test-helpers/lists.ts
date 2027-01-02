@@ -105,6 +105,11 @@ interface Parsed {
   readonly refs: ReadonlyMap<TSESTree.Identifier, TSESLint.Scope.Reference>;
 }
 
+/** The trees of the `sources` that name `word`. What the lists look for needs it,
+ *  and to parse every file of ui twice took 15 seconds. */
+const parsed = (sources: readonly Source[], word: string): readonly Parsed[] =>
+  sources.filter(({ text }) => text.includes(word)).map(parse);
+
 function parse({ path, text }: Source): Parsed {
   const { ast, scopeManager, visitorKeys } = parseForESLint(text, {
     range: true,
@@ -282,7 +287,11 @@ function writes(p: Parsed): string[] {
  *  `"app"`: the properties ui leaves for an app to set. Sorted by name. */
 export function styleProperties(sources: readonly Source[], css: string): [string, "app" | "ui"][] {
   // `all` expands to every longhand, so listing it would let checkDOM pass any inline style.
-  const ui = new Set(sources.flatMap((s) => writes(parse(s))).filter((n) => n !== "all"));
+  const ui = new Set(
+    parsed(sources, "style")
+      .flatMap(writes)
+      .filter((n) => n !== "all"),
+  );
   const sheet = bare(css);
   const declared = new Set(
     [...sheet.matchAll(/(?:^|[{;\s])(--[\w-]+)\s*:|@property\s+(--[\w-]+)/g)].map(
@@ -327,9 +336,8 @@ export function icons(files: readonly string[]): string[] {
 /** Every custom element `sources` define, sorted. */
 export function elements(sources: readonly Source[]): string[] {
   return sorted(
-    sources.flatMap((source) => {
-      const p = parse(source);
-      return [...nodes(p)].flatMap((node) => {
+    parsed(sources, "customElements").flatMap((p) =>
+      [...nodes(p)].flatMap((node) => {
         const callee =
           node.type === AST_NODE_TYPES.CallExpression ? bareNode(node.callee) : undefined;
         const name = node.type === AST_NODE_TYPES.CallExpression ? node.arguments[0] : undefined;
@@ -339,8 +347,8 @@ export function elements(sources: readonly Source[]): string[] {
           name !== undefined
           ? (strings(p, name) ?? [])
           : [];
-      });
-    }),
+      }),
+    ),
   );
 }
 
