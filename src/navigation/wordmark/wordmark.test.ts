@@ -160,13 +160,11 @@ it.each(["light", "dark"] as const)(
 );
 
 it.each(["light", "dark"] as const)(
-  "draws an inline svg on a gate page in the name's ink, at the gate's size, in %s",
+  "draws an inline svg on a gate page in the brand's colour, at the gate's size, in %s",
   (theme) => {
     const host = build(gate(`<span class="cp-mark">${SVG}</span>`), theme);
     expect(getComputedStyle(q(host, ".cp-mark")).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-    expect(getComputedStyle(q(host, "svg")).color).toBe(
-      getComputedStyle(q(host, ".cp-wordmark")).color,
-    );
+    expect(getComputedStyle(q(host, "svg")).color).toBe(resolved("var(--cp-brand)"));
     expect(size(q(host, "svg"))).toEqual([36, 36]);
   },
 );

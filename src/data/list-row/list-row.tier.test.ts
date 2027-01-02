@@ -229,7 +229,8 @@ describe("skeletonListRow", () => {
           const ul = listOf("", markup);
           drawMarks(ul);
           const reach = reachIntoOtherLine(ul.querySelector(".cp-cell-stack") as Element);
-          if (reach.some((px) => px > 0.01)) {
+          // Firefox lays out in 60ths of a pixel, so two lines can meet by one.
+          if (reach.some((px) => px > 0.02)) {
             off.push(`${mark} in the ${line} line reaches ${String(reach)}px`);
           }
           ul.remove();

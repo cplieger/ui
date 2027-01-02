@@ -103,8 +103,9 @@ export function explore(
   // Over the chosen segment, where the tip reading it is placed.
   let anchor: HTMLElement | undefined;
   let tipped = "";
-  // The words and box last tipped: a move within the same segment asks for
-  // nothing, so a tip Escape hid stays hidden there.
+  // The words last tipped and the segment's own box in the plot: a move within it
+  // asks for nothing, so a tip Escape hid stays hidden there, also where the
+  // legend's new words moved the plot by a fraction of a pixel.
   let asked = "";
   const tipOn = (): void => {
     const box = sel === undefined ? undefined : nav?.segment(sel);
@@ -136,7 +137,7 @@ export function explore(
     if (anchor.parentElement !== plot) {
       plot.append(anchor);
     }
-    const ask = `${anchor.style.cssText}\n${tipped}`;
+    const ask = `${[box.left, box.top, box.right, box.bottom].join()}\n${tipped}`;
     if (ask !== asked) {
       asked = ask;
       anchorTip(anchor, tipped);

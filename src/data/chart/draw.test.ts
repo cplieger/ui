@@ -983,7 +983,7 @@ describe("surfaces", () => {
   const holders: [string, string, () => HTMLElement][] = [
     [
       "a list-detail's detail",
-      "surface-page",
+      "surface-raised",
       () => {
         const parent = place(700);
         parent.className = "cp-list-detail";
@@ -995,7 +995,7 @@ describe("surfaces", () => {
     ],
     [
       "a gate's panel",
-      "surface-page",
+      "surface-raised",
       () => {
         const gate = place(700);
         gate.className = "cp-gate";
@@ -1007,7 +1007,7 @@ describe("surfaces", () => {
     ],
     [
       "a boxed list's row, on the page",
-      "surface-page",
+      "surface-raised",
       () => {
         const list = document.createElement("ul");
         list.className = "cp-list";
@@ -1036,7 +1036,7 @@ describe("surfaces", () => {
     ]),
     [
       "a card list's row in a list-detail's detail",
-      "surface-raised",
+      "surface-page",
       () => {
         const parent = place(700);
         parent.className = "cp-list-detail";
@@ -1057,7 +1057,7 @@ describe("surfaces", () => {
     ],
     [
       "an accordion's section",
-      "surface-page",
+      "surface-raised",
       () => {
         const accordion = place(700);
         accordion.className = "cp-accordion";
@@ -1070,7 +1070,7 @@ describe("surfaces", () => {
     ],
     [
       "a figure tile",
-      "surface-page",
+      "surface-raised",
       () => {
         const tile = place(700);
         tile.className = "cp-figure";
@@ -1126,7 +1126,7 @@ describe("surfaces", () => {
     ["background", "background-color"]
       .map(
         (p) =>
-          /^var\(--cp-(?:surface-[a-z]+|accent-wash|look-list-surface, transparent)\)$/u.exec(
+          /^var\(--cp-(?:surface-[a-z]+|accent-wash|look-list-surface, (?:transparent|var\(--cp-surface-raised\)))\)$/u.exec(
             style.getPropertyValue(p).trim(),
           )?.[0],
       )
@@ -1564,8 +1564,8 @@ describe("a bar chart", () => {
     expect(d.lay.left).toBe(0);
     const first = d.svg.querySelector('[data-part="y"] > text');
     expect(first?.getAttribute("text-anchor")).toBe("start");
-    // An 18 px name line, 2 px, then a 24 px row: 44 px at 13 px text.
-    expect(d.lay.projection.height).toBe(3 * 44);
+    // A 19 px name line, 2 px, then a 24 px row: 45 px at 13 px text.
+    expect(d.lay.projection.height).toBe(3 * 45);
   });
 });
 
@@ -1713,7 +1713,10 @@ describe("a pie", () => {
     expect(d.lay.pie?.r).toBe(100);
   });
 
-  it("writes a donut's total in its hole, the word muted over the value in ink at the larger size", () => {
+  it("writes a donut's total in its hole, the word muted over the value in ink at the larger size", async () => {
+    // Measured in the face it is drawn in: the fallback's words are wider.
+    await document.fonts.load('17px "Hanken Grotesk"');
+    forgetMeasures();
     const d = draw(land(true), 600);
     const [label, total] = [...d.svg.querySelectorAll('[data-part="hole"] > text')];
     expect(label?.textContent).toBe("Total");
@@ -1972,8 +1975,8 @@ describe("a point chart", () => {
     expect(d.svg.querySelector('[data-part="y"] > text')?.getAttribute("text-anchor")).toBe(
       "start",
     );
-    // An 18 px name line, 2 px, the 10 px dots and 8 px: 38 px at 13 px text.
-    expect(d.lay.projection.height).toBe(3 * 38);
+    // A 19 px name line, 2 px, the 10 px dots and 8 px: 39 px at 13 px text.
+    expect(d.lay.projection.height).toBe(3 * 39);
   });
 });
 

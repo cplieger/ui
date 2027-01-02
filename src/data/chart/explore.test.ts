@@ -901,15 +901,15 @@ describe("keys and the pointer on a slope chart", () => {
     await document.fonts.ready;
     await new Promise((done) => requestAnimationFrame(done));
     b.plot.focus();
-    // To a tenth of a pixel: the engine lays out in 64ths.
     const widths = () =>
-      [...b.legend.querySelectorAll(".cp-chip")].map((c) =>
-        c.getBoundingClientRect().width.toFixed(1),
-      );
+      [...b.legend.querySelectorAll(".cp-chip")].map((c) => c.getBoundingClientRect().width);
     const before = widths();
     expect(key(b.plot, "ArrowUp").defaultPrevented).toBe(true);
     await spoken("Dogs: 2005 40, 2015 31. Change -9.");
-    expect(widths()).toEqual(before);
+    // To a tenth of a pixel: the engines lay out in 60ths and 64ths.
+    widths().forEach((w, i) => {
+      expect(w).toBeCloseTo(before[i] ?? 0, 1);
+    });
     expect(
       getComputedStyle(b.legend.querySelectorAll(".cp-chip > bdi")[1] as Element).fontWeight,
     ).toBe("600");

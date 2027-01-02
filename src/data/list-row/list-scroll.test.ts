@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { enhanceKeyedList } from "../keyed-list/keyed-list.js";
 
-import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
+import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 
 useSystemSheet();
 
@@ -61,18 +61,20 @@ describe("list scroll region", () => {
     expect(region.scrollHeight).toBe(region.clientHeight);
   });
 
-  it("is outlined with no fill of its own", () => {
-    const region = q(
-      build(
-        `<div class="cp-list-scroll"><ul class="cp-list" data-surface="plain">${rows(2)}</ul></div>`,
-      ),
-      ".cp-list-scroll",
-    );
-    const cs = getComputedStyle(region);
-    expect(cs.borderTopStyle).toBe("solid");
-    expect(parseFloat(cs.borderTopWidth)).toBeGreaterThan(0);
-    expect(parseFloat(cs.borderTopLeftRadius)).toBeGreaterThan(0);
-    expect(cs.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  it("has the raised ground on the page, and in a panel one line with no fill", () => {
+    const region = `<div class="cp-list-scroll"><ul class="cp-list" data-surface="plain">${rows(2)}</ul></div>`;
+    const el = build(`${region}<div class="cp-panel">${region}</div>`);
+    const look = (at: string): readonly string[] => {
+      const s = getComputedStyle(q(el, at));
+      return [s.backgroundColor, s.borderTopColor, s.borderTopWidth];
+    };
+    const NONE = "rgba(0, 0, 0, 0)";
+    expect(look(":scope > .cp-list-scroll")).toEqual([
+      resolved("var(--cp-surface-raised)"),
+      NONE,
+      "1px",
+    ]);
+    expect(look(".cp-panel > .cp-list-scroll")).toEqual([NONE, resolved("var(--cp-line)"), "1px"]);
   });
 
   it.each([

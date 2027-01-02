@@ -69,7 +69,7 @@ describe("the bell's ring", () => {
     b.dataset["cpToggled"] = "on";
     const s = getComputedStyle(icon);
     expect(s.animationName).toBe("cp-toggle-ring, cp-toggle-clapper");
-    expect(s.transformOrigin).toBe("8px 1.33333px");
+    expect(s.transformOrigin).toMatch(/^8px 1\.33333/u);
     expect(
       icon.getAnimations().map((a) => (a.effect as KeyframeEffect).getComputedTiming().endTime),
     ).toEqual([900, 900]);

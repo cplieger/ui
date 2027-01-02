@@ -8,7 +8,7 @@
   display: inline-flex;
   align-items: center;
   min-block-size: var(--cp-control-h-sm);
-  padding-inline: var(--cp-space-3);
+  padding: 0 var(--cp-space-3);
   border: var(--cp-line-w) solid var(--cp-border-strong);
   border-radius: var(--cp-radius-round);
   background: var(--cp-surface-raised);
