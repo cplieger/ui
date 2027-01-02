@@ -799,7 +799,7 @@ describe("mountSecurity: the password", () => {
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe("Password saved.");
     });
-    expect(fake.named("setPassword")[1]?.args).toEqual([
+    expect(fake.named("setPassword")[1]?.args).toMatchObject([
       { current_password: "right words here", password: "lantern harbour quietly" },
     ]);
     expect(fake.named("storePasswordCredential")[0]?.args).toEqual([
@@ -809,90 +809,30 @@ describe("mountSecurity: the password", () => {
     expect(ran.filter((n) => n === "auth.password_set")).toHaveLength(2);
   });
 
-  it.each([
-    ["with API keys", [BACKUP], [], "End my API keys too"],
-    [
-      "with API keys and invitations",
-      [BACKUP],
-      counting("users"),
-      "End my API keys and open invitations too",
-    ],
-    ["who may invite", [], counting("users"), "End my open invitations too"],
-  ])(
-    "ends what a person %s has made, unless they take the tick out",
-    async (_, keys, rights, text) => {
-      const me = ok(meWith({}, { user: { ...MIKA, rights } }));
-      const fake = new Fake().always("me", me).always("keys", ok(keys));
-      const { region } = mount(fake);
-      await ready(region);
-      for (const isKept of [false, true]) {
-        await press(rowOf(region, "Password"), "Change password…");
-        const d = await dialogOf("Change password");
-        const box = await vi.waitFor(() => {
-          const one = d.querySelector<HTMLInputElement>("input[type=checkbox]");
-          expect(one).not.toBeNull();
-          return one!;
-        });
-        expect(box.checked).toBe(true);
-        expect(box.labels?.[0]?.textContent).toBe(text);
-        if (isKept) {
-          await userEvent.click(box);
-        }
-        await userEvent.fill(field(d, "current_password"), "right words here");
-        await userEvent.fill(field(d, "password"), "lantern harbour quietly");
-        await userEvent.click(button(d, "Save password"));
-        await vi.waitFor(() => {
-          expect(d.isConnected).toBe(false);
-        });
-      }
-      const sent = { current_password: "right words here", password: "lantern harbour quietly" };
-      expect(fake.named("setPassword").map(({ args }) => args)).toEqual([
-        [sent],
-        [{ ...sent, keep_keys: true }],
-      ]);
-    },
-  );
-
-  it("opens the form for a new password once it is known what it would end", async () => {
-    const fake = new Fake().always("keys", ok([BACKUP]));
-    const { region } = mount(fake, { parts: ["password", "keys"] });
-    await ready(region);
-    const release = fake.hold("keys");
-    await press(rowOf(region, "Password"), "Change password…");
-    await nextTask();
-    expect(document.querySelector("dialog[open]")).toBeNull();
-    release();
-    const d = await dialogOf("Change password");
-    expect(d.querySelector<HTMLInputElement>("input[type=checkbox]")?.checked).toBe(true);
-    await userEvent.fill(field(d, "current_password"), "right words here");
-    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
-    const reads = fake.named("keys").length;
-    await userEvent.click(button(d, "Save password"));
-    await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe("Password saved.");
-    });
-    expect(fake.named("setPassword")[0]?.args).toEqual([
-      { current_password: "right words here", password: "lantern harbour quietly" },
-    ]);
-    // The list shows what is left of them.
-    await vi.waitFor(() => {
-      expect(fake.named("keys").length).toBeGreaterThan(reads);
-    });
-  });
-
-  it("keeps the API key made since the form for a new password opened", async () => {
-    const fake = new Fake();
+  it("leaves the API keys of somebody who sets a new password, and asks nothing about them", async () => {
+    const me = ok(meWith({}, { user: { ...MIKA, rights: counting("users") } }));
+    const fake = new Fake().always("me", me).always("keys", ok([BACKUP]));
     const { region } = mount(fake, { parts: ["password", "keys"] });
     await ready(region);
     await press(rowOf(region, "Password"), "Change password…");
     const d = await dialogOf("Change password");
     expect(d.querySelector("input[type=checkbox]")).toBeNull();
+    expect(d.textContent).not.toMatch(/API key|invitation/u);
     await userEvent.fill(field(d, "current_password"), "right words here");
     await userEvent.fill(field(d, "password"), "lantern harbour quietly");
     await userEvent.click(button(d, "Save password"));
     await vi.waitFor(() => {
-      expect(fake.named("setPassword")[0]?.args[0]).toMatchObject({ keep_keys: true });
+      expect(noticeOf(region)).toBe("Password saved.");
     });
+    expect(fake.named("setPassword").map(({ args }) => args)).toEqual([
+      [
+        {
+          current_password: "right words here",
+          password: "lantern harbour quietly",
+          keep_keys: true,
+        },
+      ],
+    ]);
   });
 
   it.each([

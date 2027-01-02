@@ -495,16 +495,6 @@ export const defaultAccountWords = {
   "password.change": "Change password…",
   "password.changeShort": "Change…",
   "password.set": "Set a password…",
-  /** Beside a new password: `keys` for whoever has API keys, `invitations` for
-   *  whoever may invite. */
-  "password.endToo": (keys: boolean, invitations: boolean): string =>
-    keys && invitations
-      ? "End my API keys and open invitations too"
-      : keys
-        ? "End my API keys too"
-        : "End my open invitations too",
-  /** Behind the "i" beside it, when there was a password before. */
-  "password.endWhy": "Somebody who knew the old password can have made some.",
   "password.setShort": "Set…",
   /** The state of a password that "Only an owner may use a password" keeps
    *  asleep, and the line under it. */
@@ -513,7 +503,6 @@ export const defaultAccountWords = {
   "password.remove": "Remove password…",
   "password.changeTitle": "Change password",
   /** While it is asked what a new password would end. */
-  "password.opening": "Opening…",
   "password.setTitle": "Set a password",
   "password.current": "Current password",
   "password.new": "New password",
@@ -1063,7 +1052,6 @@ export const defaultAccountWords = {
         : undefined,
   "users.temporarySentence":
     "Their password stops working now, and they are signed out everywhere. A passkey or an authenticator app they have stays, and is asked for at the sign-in.",
-  "users.temporaryKeys": "End their API keys and open invitations too",
   "users.temporaryAnswer": "Make one",
   "users.temporaryBusy": "Making…",
   "users.temporaryShown": (name: string): string => `Temporary password for ${name}`,

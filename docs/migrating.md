@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A new password leaves API keys and invitations alone
+
+- **Before and now.** "Change password…", "Set a password…" and "Temporary password…" had a box that ended the person's API keys and open invitations too, ticked at first. The box is gone, and they stay.
+- **Why.** Changing a password takes a minute. A new API key means going through every script and app that has it. Whoever wants to end one does it in the list of API keys.
+- **Search for.** In your own words: `password.endToo`, `password.endWhy` and `users.temporaryKeys`. Browser tests of yours that look for the box.
+- **Write instead.** Nothing.
+- **Left alone.** TypeScript names a word that is gone.
+- **Apps affected.** Every app that mounts "Account and security" or the users list.
+- **Check.** Make an API key, change your password, and look at the list of API keys: it is still there.
+- **Page templates.** None.
+
 ## The test helpers for a page in several tabs are gone
 
 - **Before and now.** `@cplieger/ui/testing` had `openTabs`, `settle`, `heldRead`, `missFrame`, `expectRowsEqualFreshRead` and `recordFeed`. Now it has the checks of the design language alone.
@@ -59,7 +70,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Write instead.** Add `step_up_with_code: false`. A changed account is `{ ok: false, code: "account_mismatch" }` from `me()`. `stepUpPassword` can get a `code` beside the password.
 - **Left alone.** TypeScript names the missing member.
 - **Apps affected.** Every app that mounts an account screen.
-- **Check.** Make an API key, change your password with the box ticked, and look at the list of API keys: it is empty.
+- **Check.** Change your password, and sign in with the new one.
 - **Page templates.** None.
 
 ## The account screens follow `@cplieger/access` 1.0.0-dev.97
