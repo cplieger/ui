@@ -26,20 +26,22 @@ it("says what helps for the reasons why the store did not open", () => {
     SHARED_WORDS.get(`conditions.store_unreadable.${reason}`) ?? "";
   const helps = {
     // Whoever still has every change is told how to keep them before any backup.
-    copied: /stop the app .*“store confirm \{id\}”.* backup back/u,
+    copied:
+      /its own log lies beside it.*stop the app .*“store confirm \{id\}”.*put the file back beside its log.* backup back/u,
     damaged: /backup back/u,
     full: /Make room, then restart the app/u,
-    // A backup beside the log, or an older copy, would let the store empty the log.
+    // A backup beside the log, or an older copy, would let the store empty the log,
+    // and SQLite lays an older log over newer rows without a word.
     log_alone:
       /copy the log .*keep it.*no older copy and no backup, and restart the app.*move the log away, then bring a backup back/u,
     log_missing:
-      /put it back beside the file and restart the app.*stop the app .*“store confirm \{id\} --without-log”.* backup back/u,
+      /the very log that was here, put it back beside the file and restart the app.*Never take one from an older copy.*closed it in order.*stop the app .*“store confirm \{id\} --without-log”.* backup back/u,
     missing: /disk is there.*put it back.*restart the app.* backup back/u,
     newer: /newer version again.*stop the app .*“store back”.*30 days/u,
     next_start: /Restart the app/u,
     no_access:
       /data folder and everything in it to the user the app runs as, then restart the app/u,
-    read_only: /mounted read-only.*restart the app/u,
+    read_only: /mounted read-only, and mount it so that the app can write.*restart the app/u,
   };
   for (const [reason, steps] of Object.entries(helps)) {
     expect(said(reason), reason).toMatch(steps);
@@ -48,5 +50,8 @@ it("says what helps for the reasons why the store did not open", () => {
   for (const reason of ["full", "newer", "next_start", "no_access", "read_only"]) {
     expect(said(reason), reason).not.toContain("backup");
   }
-  expect(SHARED_WORDS.get("conditions.store_unreadable")).toMatch(/log says why\.$/u);
+  // For "other", and for a reason that came later.
+  const whole = SHARED_WORDS.get("conditions.store_unreadable");
+  expect(whole).toMatch(/log says why\.$/u);
+  expect(whole).not.toContain("backup");
 });

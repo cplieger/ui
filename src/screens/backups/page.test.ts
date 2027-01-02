@@ -164,7 +164,7 @@ describe("the backups", () => {
     b.app.attempts["a1"] = { ended: "2026-12-30T10:00:03Z", failed: "store_lost" };
     await until(() =>
       expect(host.textContent).toContain(
-        "No backup was made. The data that was here is gone. Look whether the right disk is mounted. If it is, bring a backup back, or start fresh. Until then none is made.",
+        "No backup was made. The data that was here is gone. Look whether the right disk and folder are mounted. If they are, bring a backup back, or start fresh. Until then none is made.",
       ),
     );
   });
