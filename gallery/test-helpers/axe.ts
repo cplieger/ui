@@ -7,7 +7,7 @@ import type * as Axe from "axe-core";
 import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { frameNames, pageNames } from "../build.js";
+import { frameNames, pageNames, templateNames } from "../build.js";
 import { serveGallery, type Served } from "../serve.js";
 
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -18,7 +18,6 @@ const SYSTEM = join(import.meta.dirname, "..", "..", "docs", "system");
 const LEFT_OUT = [
   "aria-roledescription",
   "audio-caption",
-  "focus-order-semantics",
   "frame-tested",
   "hidden-content",
   "landmark-complementary-is-top-level",
@@ -50,7 +49,7 @@ const STATES = {
 
 /** What a person presses to open something over the page. */
 const OPENERS =
-  "button:is([popovertarget], [commandfor], [aria-haspopup], [data-ask], [data-toast], [data-toast-kind])";
+  "button:is([popovertarget], [commandfor], [aria-haspopup], [data-ask], [data-toast], [data-toast-kind], [data-toast-undo], [data-toast-sticky], [data-toast-busy], [data-toast-again], [data-full])";
 
 declare const axe: typeof Axe;
 
@@ -63,6 +62,11 @@ async function look(to: {
   doubtFails: string[];
   rule: string;
 }): Promise<string[]> {
+  // axe takes a separator for plain structure. One that holds the focus is a
+  // widget: https://www.w3.org/TR/wai-aria-1.2/#separator
+  axe.configure({
+    standards: { ariaRoles: { separator: { type: "widget" } } },
+  } as unknown as Axe.Spec);
   const rules = to.enhanced
     ? [to.rule]
     : axe
@@ -96,7 +100,7 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
     beforeAll(async () => {
       [browser, served] = await Promise.all([chromium.launch(), serveGallery()]);
       pages = new Map([
-        ...[...pageNames, ...frameNames].map(
+        ...[...pageNames, ...frameNames, ...templateNames].map(
           (name) => [name, `${served.origin}/${name}.html`] as const,
         ),
         ...readdirSync(SYSTEM)
@@ -118,6 +122,18 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
         rule: ENHANCED,
       });
 
+    it("sees a button without a name", async () => {
+      const page = await browser.newPage();
+      await page.setContent(
+        '<!doctype html><html lang="en"><title>A</title><main><h1>A</h1><button></button></main></html>',
+      );
+      await page.addScriptTag({ path: AXE });
+      expect(await check(page, null, false)).toEqual([
+        expect.stringMatching(/^button-name: button /u),
+      ]);
+      await page.close();
+    });
+
     it.for(states)("%s", async (state) => {
       const options: BrowserContextOptions = STATES[state];
       const enhanced = options.contrast === "more";
@@ -135,12 +151,31 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
       const left = [...pages];
       const one = async ([name, url]: readonly [string, string]): Promise<void> => {
         const page = await context.newPage();
+        const broken: string[] = [];
+        page.on("pageerror", (e) => broken.push(String(e)));
         await page.goto(url);
+        // A gallery page is written in the light theme, whatever the device
+        // asks for.
+        await page.evaluate(
+          (theme) => {
+            document.documentElement.dataset["theme"] = theme;
+          },
+          state.startsWith("dark") ? "dark" : "light",
+        );
         await page.addScriptTag({ path: AXE });
         // A page that draws itself late is looked at once it has come to rest.
         await page.evaluate(
           () =>
             new Promise<void>((done) => {
+              for (const el of document.querySelectorAll<HTMLDetailsElement>(
+                "details:not([open])",
+              )) {
+                el.removeAttribute("name");
+                el.open = true;
+              }
+              // The app puts its task here, with the page's heading.
+              const task = document.querySelector("#gate-panel:empty");
+              task?.append(Object.assign(document.createElement("h1"), { textContent: "Sign in" }));
               const end = setTimeout(done, 4000);
               let quiet = setTimeout(done, 400);
               new MutationObserver(() => {
@@ -153,10 +188,6 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
             }),
         );
         const openers = await page.evaluate((sel) => {
-          for (const el of document.querySelectorAll<HTMLDetailsElement>("details:not([open])")) {
-            el.removeAttribute("name");
-            el.open = true;
-          }
           return [...document.querySelectorAll<HTMLElement>(sel)]
             .filter((el) => el.checkVisibility())
             .map((el, n) => {
@@ -168,12 +199,13 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
         for (const [n, words] of openers) {
           const open = await page.evaluate(async (at) => {
             document.querySelector<HTMLElement>(`[data-axe-opener="${String(at)}"]`)?.click();
-            // A colour is measured once what opened has stopped fading.
+            // A colour is measured once what opened has stopped fading. What
+            // runs longer is no fade, such as the time a toast stays.
             await new Promise((done) => setTimeout(done, 50));
             await Promise.allSettled(
               document
                 .getAnimations()
-                .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+                .filter((a) => Number(a.effect?.getComputedTiming().endTime) <= 1000)
                 .map((a) => a.finished),
             );
             const shown = [
@@ -186,6 +218,8 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
           }, n);
           if (open) {
             add(`${name}, "${words}" pressed`, await check(page, "[data-axe-at]", enhanced));
+          } else {
+            add(`${name}, "${words}"`, ["opens nothing"]);
           }
           await page.evaluate(() => {
             for (const el of document.querySelectorAll<HTMLElement>("[data-axe-at]")) {
@@ -199,6 +233,7 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
             }
           });
         }
+        add(`${name}, its script`, broken);
         await page.close();
       };
       await Promise.all(

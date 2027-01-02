@@ -282,6 +282,15 @@ describe("enhanceScrollRegion", () => {
     q.panel.setAttribute("role", "group");
     enhanceScrollRegion(q.panel, { signal: life.signal });
     await expect.poll(() => stop(q.panel)).toEqual([null, "group", null, "Own"]);
+
+    // A named section is a region without our help.
+    const r = panel("60rem");
+    const section = document.createElement("section");
+    section.setAttribute("aria-label", "Own");
+    section.append(...r.panel.childNodes);
+    r.panel.replaceWith(section);
+    enhanceScrollRegion(section, { signal: life.signal });
+    await expect.poll(() => stop(section)).toEqual([null, null, null, "Own"]);
   });
 
   it("gives back the page's own attributes when the content fits and when its signal aborts", async () => {

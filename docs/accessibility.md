@@ -795,7 +795,7 @@ Level A. Adopted. Met by ui. [Understanding 4.1.2](https://www.w3.org/WAI/WCAG22
 
 Native elements first. A custom widget has its APG role, its name, and each state and value in ARIA 1.2, kept current by its module. A list row's cut line is a button named by its whole text. A key shown for copying takes focus only while it overflows, as a region named by its field's label, and a finished upload's row that takes focus when its Retry leaves is a group named by its file and its state.
 
-- axe: `aria-*`, `button-name`, `input-button-name`, `input-image-alt`, `link-name`, `area-alt`, `label`, `select-name`, `summary-name`, `nested-interactive`, `presentation-role-conflict`, `duplicate-id`, `duplicate-id-active`, `duplicate-id-aria`, `frame-title`, `frame-title-unique`.
+- axe: `aria-*`, `button-name`, `input-button-name`, `input-image-alt`, `link-name`, `area-alt`, `label`, `select-name`, `summary-name`, `nested-interactive`, `presentation-role-conflict`, `focus-order-semantics`, `duplicate-id`, `duplicate-id-active`, `duplicate-id-aria`, `frame-title`, `frame-title-unique`.
 - Not in the [axe check](#the-axe-check): its own measure of an `aria-disabled` element with no role.
 - The gallery test's check that every exposed tip toggle, info glyphs, compact step tracks and cut lines included, is a `button type="button"` named by its own words, and that one under `aria-hidden` takes no focus.
 - Unit: a figure link's and button's name in Chromium's own accessibility tree, each part and badge apart and the value followed as it changes (src/system/system-css.test.ts, "names a figure link and button by each part and badge apart, the value as it changes"). Firefox and WebKit are read by hand.
@@ -1956,20 +1956,20 @@ Contrast uses the WCAG 2 ratios: 4.5:1 for text, 3:1 for large text, boundaries 
 
 ### The axe check
 
-`gallery/test-helpers/axe.ts` runs axe-core over every gallery page and frame and every reference page in `docs/system/`, in Chromium. CI runs it with the other tests, and any violation fails the pull request.
+`gallery/test-helpers/axe.ts` runs axe-core over every gallery page, frame and template and every reference page in `docs/system/`, in Chromium. CI runs it with the other tests, and any violation fails the pull request.
 
 - The check pins axe-core as an exact dev dependency and runs every rule axe has, but for those the [table of rules](#axe-rules) leaves out. A rule that a new version adds runs by itself, and one that axe marks experimental runs too.
 - Each page runs in the light and dark themes at 1440 by 900 and 390 by 844 CSS pixels. Both themes at 1440 also run under `prefers-contrast: more`, where `color-contrast-enhanced` holds the 7:1 pairs and the other rules have nothing new to find.
-- A page is looked at once it has come to rest, with every `details` open. Each button that opens a menu, a panel, a question or a toast is pressed, and what it opened is checked on its own once it has stopped fading.
+- A page is looked at once it has come to rest, with every `details` open. Each button that says it opens a menu, a panel or a question, or shows a toast, is pressed, and what it opened is checked on its own once it has stopped fading. A button that opens nothing and a script that breaks fail the run too.
 - A run fails unless axe reports every rule it was given, but for `bypass`, which it runs only on a whole page.
-- axe reports some failures only as needs review. The check fails on those results for `aria-braille-equivalent`, `aria-prohibited-attr`, `bypass`, `duplicate-id-aria`, `frame-title-unique`, `identical-links-same-purpose` and `no-autoplay-audio`, because axe files their real failures there.
+- axe reports some failures only as needs review. The check fails on those results for `aria-braille-equivalent`, `aria-prohibited-attr`, `bypass`, `duplicate-id-aria`, `frame-title-unique`, `identical-links-same-purpose` and `no-autoplay-audio`, because axe files their real failures there. Every other result that axe cannot judge, such as the contrast of text over a picture, goes to the checks by hand.
 - Firefox and WebKit, a list of suggestions, the tooltip and text inside SVG are left to the [checks by hand](#checks-by-hand).
 
 ### The SVG text check
 
 axe files text inside SVG, such as a chart's axis labels, as needs review, so its contrast is measured by hand in each theme: 4.5:1 between the text's fill and what is behind the glyphs, or 3:1 for large text, and 7:1 and 4.5:1 under `prefers-contrast: more`. For text on a wide opaque halo, a stroke painted under its fill at least a quarter of the font size wide, the halo is what is behind it. A narrower stroke is part of the letter, as WCAG's definition of the contrast ratio says in its Note 5.
 
-Of axe 4.13.0's 105 rules, 97 run in every state, 1 runs only under `prefers-contrast: more`, and 7 do not run: `aria-roledescription`, `audio-caption`, `focus-order-semantics`, `frame-tested`, `hidden-content`, `landmark-complementary-is-top-level` and `target-size`. The [table of rules](#axe-rules) gives the reason for each.
+Of axe 4.13.0's 105 rules, 98 run in every state without more contrast, 1 runs only under `prefers-contrast: more`, and 6 do not run: `aria-roledescription`, `audio-caption`, `frame-tested`, `hidden-content`, `landmark-complementary-is-top-level` and `target-size`. The [table of rules](#axe-rules) gives the reason for each.
 
 ### No tolerated violations
 
@@ -2061,7 +2061,7 @@ The flows below depend on what is spoken, so only the owner can check them, by e
 | [`duplicate-id`](https://dequeuniversity.com/rules/axe/4.13/duplicate-id) | every state | no | [4.1.2](#412-name-role-value) | Deprecated and off in axe with 4.1.1 ([axe-core #4071](https://github.com/dequelabs/axe-core/pull/4071)). Kept for the same reason as duplicate-id-active: it covers the ids neither duplicate-id-active nor duplicate-id-aria checks, among them a popover's own id that `popovertarget` and `commandfor` resolve. |
 | [`empty-heading`](https://dequeuniversity.com/rules/axe/4.13/empty-heading) | every state | no | [1.3.1](#131-info-and-relationships), [2.4.6](#246-headings-and-labels) | An empty heading is a stop in the headings list with nothing to read. |
 | [`empty-table-header`](https://dequeuniversity.com/rules/axe/4.13/empty-table-header) | every state | no | [1.3.1](#131-info-and-relationships) | An empty header cell gives every cell under it no header to read. |
-| [`focus-order-semantics`](https://dequeuniversity.com/rules/axe/4.13/focus-order-semantics) | no | no | [4.1.2](#412-name-role-value) | Experimental in 4.13.0. It takes a focusable `separator` for plain structure, while ARIA 1.2 makes it a widget, so it fails the splitter. Each focus stop that is no native control is checked by hand against its APG pattern. |
+| [`focus-order-semantics`](https://dequeuniversity.com/rules/axe/4.13/focus-order-semantics) | every state | no | [4.1.2](#412-name-role-value) | Experimental in 4.13.0. A focusable `div`, `span`, `p` or heading with no widget role is a tab stop a screen reader cannot name or describe. A scroll region must carry its region role and name. axe takes a `separator` for plain structure, while ARIA 1.2 makes one that holds the focus a widget, so the check tells axe that. |
 | [`form-field-multiple-labels`](https://dequeuniversity.com/rules/axe/4.13/form-field-multiple-labels) | every state | no | [3.3.2](#332-labels-or-instructions) | Tests an adopted A or AA criterion. |
 | [`frame-focusable-content`](https://dequeuniversity.com/rules/axe/4.13/frame-focusable-content) | every state | no | [2.1.1](#211-keyboard) | Tests an adopted A or AA criterion. |
 | [`frame-tested`](https://dequeuniversity.com/rules/axe/4.13/frame-tested) | no | no | none | It checks that axe ran inside every frame. The gallery's frames are pages of their own, and the check opens each of them. |

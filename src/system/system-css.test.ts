@@ -2099,7 +2099,7 @@ describe("css/system.css", () => {
     theme("light");
     const el = build(
       '<div class="cp-affix"><span>https://</span><input class="cp-input" aria-label="Host"></div>' +
-        '<div class="cp-tokens"><input aria-label="Tags"></div>' +
+        '<div class="cp-tokens"><span class="cp-token"><span>dub</span></span><input aria-label="Tags"></div>' +
         '<div class="cp-stepper"><button class="cp-button" type="button">-</button><input type="number" value="3" aria-label="Checks"><button class="cp-button" type="button">+</button></div>',
     );
     const ink = host("");
@@ -2129,12 +2129,11 @@ describe("css/system.css", () => {
       edge("--cp-line");
       expect(getComputedStyle(box).backgroundColor, box.className).toBe(token("--cp-fill"));
       expect(getComputedStyle(field).color, box.className).toBe(token("--cp-ink-disabled"));
-      const chip = box.querySelector(".cp-token");
-      if (chip !== null) {
-        // What the field holds stays readable while nobody can change it.
-        expect(getComputedStyle(chip).color).toBe(token("--cp-ink-muted"));
-      }
     }
+    // What a field holds stays readable while nobody can change it.
+    expect(getComputedStyle(el.querySelector(".cp-token") as Element).color).toBe(
+      token("--cp-ink-muted"),
+    );
   });
 
   it("sizes a search's clear as a field's end button, Show on a password", () => {
