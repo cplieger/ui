@@ -41,7 +41,7 @@
 
 .cp-filter-chip[aria-pressed="true"] {
   border-color: transparent;
-  background: var(--cp-accent);
+  background: var(--cp-accent-fill);
   color: var(--cp-on-accent);
   font-weight: var(--cp-weight-medium);
 }
@@ -60,7 +60,7 @@
 
 .cp-filter-chip[aria-pressed="true"] > .cp-badge {
   background: var(--cp-on-accent);
-  color: var(--cp-accent);
+  color: var(--cp-accent-fill);
 }
 
 /* Under reduced motion the check takes its width at once and only fades. */

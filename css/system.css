@@ -52,17 +52,17 @@
 /* Seeds: the only colour values an app chooses, in its own unlayered :root.
  * Hue in degrees, chroma in oklch units, under docs/design.md's envelope. */
 :root {
-  --cp-neutral-h: 260;
-  --cp-neutral-c: 0.008;
+  --cp-neutral-h: 45;
+  --cp-neutral-c: 0.012;
   --cp-accent-h: 255;
-  --cp-accent-c: 0.13;
+  --cp-accent-c: 0.17;
   --cp-brand-h: var(--cp-accent-h);
   --cp-brand-c: var(--cp-accent-c);
-  --cp-danger-h: 27;
-  --cp-danger-c: 0.15;
-  --cp-warning-h: 75;
+  --cp-danger-h: 25;
+  --cp-danger-c: 0.17;
+  --cp-warning-h: 70;
   --cp-warning-c: 0.12;
-  --cp-success-h: 150;
+  --cp-success-h: 158;
   --cp-success-c: 0.12;
   --cp-tone-h: var(--cp-accent-h);
   --cp-tone-c: var(--cp-accent-c);
@@ -113,93 +113,87 @@
 :root {
   --cp-solid-hover-mix: 12%;
   --cp-brand-l: 54.8%;
-  --cp-shell-dark-l: 34%;
-  --cp-shell-dark-k: 0.7;
-  --cp-shell-ink-l: 96%;
-  --cp-shell-ink-k: 0.15;
   --cp-neutral-1: light-dark(
-    oklch(99.3% calc(var(--cp-neutral-c) * 0.35) var(--cp-neutral-h)),
-    oklch(18.5% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+    oklch(100% calc(var(--cp-neutral-c) * 0) var(--cp-neutral-h)),
+    oklch(16.5% calc(var(--cp-neutral-c) * 0.67) var(--cp-neutral-h))
   );
   --cp-neutral-2: light-dark(
-    oklch(97.5% calc(var(--cp-neutral-c) * 0.55) var(--cp-neutral-h)),
-    oklch(21.5% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+    oklch(97.5% calc(var(--cp-neutral-c) * 0.33) var(--cp-neutral-h)),
+    oklch(20% calc(var(--cp-neutral-c) * 0.75) var(--cp-neutral-h))
   );
   --cp-neutral-3: light-dark(
-    oklch(95.5% calc(var(--cp-neutral-c) * 0.75) var(--cp-neutral-h)),
-    oklch(25% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+    oklch(96.8% calc(var(--cp-neutral-c) * 0.42) var(--cp-neutral-h)),
+    oklch(22.5% calc(var(--cp-neutral-c) * 0.83) var(--cp-neutral-h))
   );
   --cp-neutral-4: light-dark(
-    oklch(93.2% calc(var(--cp-neutral-c) * 0.9) var(--cp-neutral-h)),
-    oklch(28.2% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+    oklch(94.5% calc(var(--cp-neutral-c) * 0.5) var(--cp-neutral-h)),
+    oklch(27% calc(var(--cp-neutral-c) * 0.92) var(--cp-neutral-h))
   );
   --cp-neutral-5: light-dark(
-    oklch(90.8% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
-    oklch(31.5% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+    oklch(91.5% calc(var(--cp-neutral-c) * 0.6) var(--cp-neutral-h)),
+    oklch(30% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
   );
   --cp-neutral-6: light-dark(
-    oklch(88% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
+    oklch(88% calc(var(--cp-neutral-c) * 0.7) var(--cp-neutral-h)),
     oklch(35% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
   );
   --cp-neutral-7: light-dark(
-    oklch(82% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
+    oklch(82% calc(var(--cp-neutral-c) * 0.8) var(--cp-neutral-h)),
     oklch(42% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
   );
   --cp-neutral-8: light-dark(
     oklch(62% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
-    oklch(56% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+    oklch(58% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
   );
   --cp-neutral-9: light-dark(
-    oklch(
-      calc(54.8% - 2.4% * pow(max(0, cos((var(--cp-neutral-h) - 189) * 1deg)), 4))
-        calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)
-    ),
+    oklch(54.8% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
     oklch(64% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
   );
   --cp-neutral-10: color-mix(
     in oklab,
-    var(--cp-neutral-9),
-    contrast-color(contrast-color(var(--cp-neutral-9))) var(--cp-solid-hover-mix)
+    var(--cp-neutral-fill),
+    contrast-color(contrast-color(var(--cp-neutral-fill))) var(--cp-solid-hover-mix)
   );
   --cp-neutral-11: light-dark(
-    oklch(47.5% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
-    oklch(79% calc(var(--cp-neutral-c) * 0.6) var(--cp-neutral-h))
+    oklch(47% calc(var(--cp-neutral-c) * 1.17) var(--cp-neutral-h)),
+    oklch(78% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
   );
   --cp-neutral-12: light-dark(
-    oklch(25% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
-    oklch(94.5% calc(var(--cp-neutral-c) * 0.3) var(--cp-neutral-h))
+    oklch(24% calc(var(--cp-neutral-c) * 1.25) var(--cp-neutral-h)),
+    oklch(96% calc(var(--cp-neutral-c) * 0.5) var(--cp-neutral-h))
   );
-  --cp-neutral-on: contrast-color(var(--cp-neutral-9));
+  --cp-neutral-fill: var(--cp-neutral-9);
+  --cp-neutral-on: contrast-color(var(--cp-neutral-fill));
   --cp-accent-1: light-dark(
-    oklch(99.3% calc(var(--cp-accent-c) * 0.04) var(--cp-accent-h)),
-    oklch(18.5% calc(var(--cp-accent-c) * 0.1) var(--cp-accent-h))
+    oklch(99.3% calc(min(var(--cp-accent-c), 0.145) * 0.04) var(--cp-accent-h)),
+    oklch(18.5% calc(min(var(--cp-accent-c), 0.145) * 0.1) var(--cp-accent-h))
   );
   --cp-accent-2: light-dark(
-    oklch(97.5% calc(var(--cp-accent-c) * 0.08) var(--cp-accent-h)),
-    oklch(21.5% calc(var(--cp-accent-c) * 0.13) var(--cp-accent-h))
+    oklch(97.5% calc(min(var(--cp-accent-c), 0.145) * 0.08) var(--cp-accent-h)),
+    oklch(21.5% calc(min(var(--cp-accent-c), 0.145) * 0.13) var(--cp-accent-h))
   );
   --cp-accent-3: light-dark(
-    oklch(95.5% calc(var(--cp-accent-c) * 0.13) var(--cp-accent-h)),
-    oklch(25% calc(var(--cp-accent-c) * 0.17) var(--cp-accent-h))
+    oklch(94% calc(min(var(--cp-accent-c), 0.145) * 0.2) var(--cp-accent-h)),
+    oklch(26% calc(min(var(--cp-accent-c), 0.145) * 0.3) var(--cp-accent-h))
   );
   --cp-accent-4: light-dark(
-    oklch(93.2% calc(var(--cp-accent-c) * 0.18) var(--cp-accent-h)),
-    oklch(28.2% calc(var(--cp-accent-c) * 0.21) var(--cp-accent-h))
+    oklch(89% calc(min(var(--cp-accent-c), 0.145) * 0.35) var(--cp-accent-h)),
+    oklch(34% calc(min(var(--cp-accent-c), 0.145) * 0.48) var(--cp-accent-h))
   );
   --cp-accent-5: light-dark(
-    oklch(90.8% calc(var(--cp-accent-c) * 0.24) var(--cp-accent-h)),
-    oklch(31.5% calc(var(--cp-accent-c) * 0.26) var(--cp-accent-h))
+    oklch(87% calc(min(var(--cp-accent-c), 0.145) * 0.38) var(--cp-accent-h)),
+    oklch(37% calc(min(var(--cp-accent-c), 0.145) * 0.48) var(--cp-accent-h))
   );
   --cp-accent-6: light-dark(
-    oklch(88% calc(var(--cp-accent-c) * 0.3) var(--cp-accent-h)),
-    oklch(35% calc(var(--cp-accent-c) * 0.32) var(--cp-accent-h))
+    oklch(84% calc(min(var(--cp-accent-c), 0.145) * 0.42) var(--cp-accent-h)),
+    oklch(40% calc(min(var(--cp-accent-c), 0.145) * 0.48) var(--cp-accent-h))
   );
   --cp-accent-7: light-dark(
-    oklch(82% calc(var(--cp-accent-c) * 0.4) var(--cp-accent-h)),
-    oklch(42% calc(var(--cp-accent-c) * 0.42) var(--cp-accent-h))
+    oklch(78% calc(min(var(--cp-accent-c), 0.145) * 0.5) var(--cp-accent-h)),
+    oklch(46% calc(min(var(--cp-accent-c), 0.145) * 0.5) var(--cp-accent-h))
   );
   --cp-accent-8: light-dark(
-    oklch(62% calc(var(--cp-accent-c) * 0.7) var(--cp-accent-h)),
+    oklch(61% calc(var(--cp-accent-c) * 0.7) var(--cp-accent-h)),
     oklch(56% calc(var(--cp-accent-c) * 0.65) var(--cp-accent-h))
   );
   --cp-accent-9: light-dark(
@@ -207,52 +201,56 @@
       calc(54.8% - 2.4% * pow(max(0, cos((var(--cp-accent-h) - 189) * 1deg)), 4))
         calc(var(--cp-accent-c) * 1) var(--cp-accent-h)
     ),
-    oklch(64% calc(var(--cp-accent-c) * 1) var(--cp-accent-h))
+    oklch(64% calc(var(--cp-accent-c) * 0.9) var(--cp-accent-h))
   );
   --cp-accent-10: color-mix(
     in oklab,
-    var(--cp-accent-9),
-    contrast-color(contrast-color(var(--cp-accent-9))) var(--cp-solid-hover-mix)
+    var(--cp-accent-fill),
+    contrast-color(contrast-color(var(--cp-accent-fill))) var(--cp-solid-hover-mix)
   );
   --cp-accent-11: light-dark(
-    oklch(47.5% calc(var(--cp-accent-c) * 0.85) var(--cp-accent-h)),
+    oklch(46.5% calc(var(--cp-accent-c) * 0.85) var(--cp-accent-h)),
     oklch(79% calc(var(--cp-accent-c) * 0.55) var(--cp-accent-h))
   );
   --cp-accent-12: light-dark(
     oklch(25% calc(var(--cp-accent-c) * 0.35) var(--cp-accent-h)),
-    oklch(94.5% calc(var(--cp-accent-c) * 0.18) var(--cp-accent-h))
+    oklch(94.5% calc(min(var(--cp-accent-c), 0.145) * 0.18) var(--cp-accent-h))
   );
-  --cp-accent-on: contrast-color(var(--cp-accent-9));
+  --cp-accent-fill: oklch(
+    calc(54.8% - 2.4% * pow(max(0, cos((var(--cp-accent-h) - 189) * 1deg)), 4))
+      calc(var(--cp-accent-c) * 1) var(--cp-accent-h)
+  );
+  --cp-accent-on: contrast-color(var(--cp-accent-fill));
   --cp-danger-1: light-dark(
-    oklch(99.3% calc(var(--cp-danger-c) * 0.04) var(--cp-danger-h)),
-    oklch(18.5% calc(var(--cp-danger-c) * 0.1) var(--cp-danger-h))
+    oklch(99.3% calc(min(var(--cp-danger-c), 0.145) * 0.04) var(--cp-danger-h)),
+    oklch(18.5% calc(min(var(--cp-danger-c), 0.145) * 0.1) var(--cp-danger-h))
   );
   --cp-danger-2: light-dark(
-    oklch(97.5% calc(var(--cp-danger-c) * 0.08) var(--cp-danger-h)),
-    oklch(21.5% calc(var(--cp-danger-c) * 0.13) var(--cp-danger-h))
+    oklch(97.5% calc(min(var(--cp-danger-c), 0.145) * 0.08) var(--cp-danger-h)),
+    oklch(21.5% calc(min(var(--cp-danger-c), 0.145) * 0.13) var(--cp-danger-h))
   );
   --cp-danger-3: light-dark(
-    oklch(95.5% calc(var(--cp-danger-c) * 0.13) var(--cp-danger-h)),
-    oklch(25% calc(var(--cp-danger-c) * 0.17) var(--cp-danger-h))
+    oklch(94% calc(min(var(--cp-danger-c), 0.145) * 0.2) var(--cp-danger-h)),
+    oklch(26% calc(min(var(--cp-danger-c), 0.145) * 0.3) var(--cp-danger-h))
   );
   --cp-danger-4: light-dark(
-    oklch(93.2% calc(var(--cp-danger-c) * 0.18) var(--cp-danger-h)),
-    oklch(28.2% calc(var(--cp-danger-c) * 0.21) var(--cp-danger-h))
+    oklch(89% calc(min(var(--cp-danger-c), 0.145) * 0.35) var(--cp-danger-h)),
+    oklch(34% calc(min(var(--cp-danger-c), 0.145) * 0.48) var(--cp-danger-h))
   );
   --cp-danger-5: light-dark(
-    oklch(90.8% calc(var(--cp-danger-c) * 0.24) var(--cp-danger-h)),
-    oklch(31.5% calc(var(--cp-danger-c) * 0.26) var(--cp-danger-h))
+    oklch(87% calc(min(var(--cp-danger-c), 0.145) * 0.38) var(--cp-danger-h)),
+    oklch(37% calc(min(var(--cp-danger-c), 0.145) * 0.48) var(--cp-danger-h))
   );
   --cp-danger-6: light-dark(
-    oklch(88% calc(var(--cp-danger-c) * 0.3) var(--cp-danger-h)),
-    oklch(35% calc(var(--cp-danger-c) * 0.32) var(--cp-danger-h))
+    oklch(84% calc(min(var(--cp-danger-c), 0.145) * 0.42) var(--cp-danger-h)),
+    oklch(40% calc(min(var(--cp-danger-c), 0.145) * 0.48) var(--cp-danger-h))
   );
   --cp-danger-7: light-dark(
-    oklch(82% calc(var(--cp-danger-c) * 0.4) var(--cp-danger-h)),
-    oklch(42% calc(var(--cp-danger-c) * 0.42) var(--cp-danger-h))
+    oklch(78% calc(min(var(--cp-danger-c), 0.145) * 0.5) var(--cp-danger-h)),
+    oklch(46% calc(min(var(--cp-danger-c), 0.145) * 0.5) var(--cp-danger-h))
   );
   --cp-danger-8: light-dark(
-    oklch(62% calc(var(--cp-danger-c) * 0.7) var(--cp-danger-h)),
+    oklch(61% calc(var(--cp-danger-c) * 0.7) var(--cp-danger-h)),
     oklch(56% calc(var(--cp-danger-c) * 0.65) var(--cp-danger-h))
   );
   --cp-danger-9: light-dark(
@@ -260,52 +258,56 @@
       calc(54.8% - 2.4% * pow(max(0, cos((var(--cp-danger-h) - 189) * 1deg)), 4))
         calc(var(--cp-danger-c) * 1) var(--cp-danger-h)
     ),
-    oklch(64% calc(var(--cp-danger-c) * 1) var(--cp-danger-h))
+    oklch(64% calc(var(--cp-danger-c) * 0.9) var(--cp-danger-h))
   );
   --cp-danger-10: color-mix(
     in oklab,
-    var(--cp-danger-9),
-    contrast-color(contrast-color(var(--cp-danger-9))) var(--cp-solid-hover-mix)
+    var(--cp-danger-fill),
+    contrast-color(contrast-color(var(--cp-danger-fill))) var(--cp-solid-hover-mix)
   );
   --cp-danger-11: light-dark(
-    oklch(47.5% calc(var(--cp-danger-c) * 0.85) var(--cp-danger-h)),
+    oklch(46.5% calc(var(--cp-danger-c) * 0.85) var(--cp-danger-h)),
     oklch(79% calc(var(--cp-danger-c) * 0.55) var(--cp-danger-h))
   );
   --cp-danger-12: light-dark(
     oklch(25% calc(var(--cp-danger-c) * 0.35) var(--cp-danger-h)),
-    oklch(94.5% calc(var(--cp-danger-c) * 0.18) var(--cp-danger-h))
+    oklch(94.5% calc(min(var(--cp-danger-c), 0.145) * 0.18) var(--cp-danger-h))
   );
-  --cp-danger-on: contrast-color(var(--cp-danger-9));
+  --cp-danger-fill: oklch(
+    calc(54.8% - 2.4% * pow(max(0, cos((var(--cp-danger-h) - 189) * 1deg)), 4))
+      calc(var(--cp-danger-c) * 1) var(--cp-danger-h)
+  );
+  --cp-danger-on: contrast-color(var(--cp-danger-fill));
   --cp-warning-1: light-dark(
-    oklch(99.3% calc(var(--cp-warning-c) * 0.04) var(--cp-warning-h)),
-    oklch(18.5% calc(var(--cp-warning-c) * 0.1) var(--cp-warning-h))
+    oklch(99.3% calc(min(var(--cp-warning-c), 0.145) * 0.04) var(--cp-warning-h)),
+    oklch(18.5% calc(min(var(--cp-warning-c), 0.145) * 0.1) var(--cp-warning-h))
   );
   --cp-warning-2: light-dark(
-    oklch(97.5% calc(var(--cp-warning-c) * 0.08) var(--cp-warning-h)),
-    oklch(21.5% calc(var(--cp-warning-c) * 0.13) var(--cp-warning-h))
+    oklch(97.5% calc(min(var(--cp-warning-c), 0.145) * 0.08) var(--cp-warning-h)),
+    oklch(21.5% calc(min(var(--cp-warning-c), 0.145) * 0.13) var(--cp-warning-h))
   );
   --cp-warning-3: light-dark(
-    oklch(95.5% calc(var(--cp-warning-c) * 0.13) var(--cp-warning-h)),
-    oklch(25% calc(var(--cp-warning-c) * 0.17) var(--cp-warning-h))
+    oklch(94% calc(min(var(--cp-warning-c), 0.145) * 0.2) var(--cp-warning-h)),
+    oklch(26% calc(min(var(--cp-warning-c), 0.145) * 0.3) var(--cp-warning-h))
   );
   --cp-warning-4: light-dark(
-    oklch(93.2% calc(var(--cp-warning-c) * 0.18) var(--cp-warning-h)),
-    oklch(28.2% calc(var(--cp-warning-c) * 0.21) var(--cp-warning-h))
+    oklch(89% calc(min(var(--cp-warning-c), 0.145) * 0.35) var(--cp-warning-h)),
+    oklch(34% calc(min(var(--cp-warning-c), 0.145) * 0.48) var(--cp-warning-h))
   );
   --cp-warning-5: light-dark(
-    oklch(90.8% calc(var(--cp-warning-c) * 0.24) var(--cp-warning-h)),
-    oklch(31.5% calc(var(--cp-warning-c) * 0.26) var(--cp-warning-h))
+    oklch(87% calc(min(var(--cp-warning-c), 0.145) * 0.38) var(--cp-warning-h)),
+    oklch(37% calc(min(var(--cp-warning-c), 0.145) * 0.48) var(--cp-warning-h))
   );
   --cp-warning-6: light-dark(
-    oklch(88% calc(var(--cp-warning-c) * 0.3) var(--cp-warning-h)),
-    oklch(35% calc(var(--cp-warning-c) * 0.32) var(--cp-warning-h))
+    oklch(84% calc(min(var(--cp-warning-c), 0.145) * 0.42) var(--cp-warning-h)),
+    oklch(40% calc(min(var(--cp-warning-c), 0.145) * 0.48) var(--cp-warning-h))
   );
   --cp-warning-7: light-dark(
-    oklch(82% calc(var(--cp-warning-c) * 0.4) var(--cp-warning-h)),
-    oklch(42% calc(var(--cp-warning-c) * 0.42) var(--cp-warning-h))
+    oklch(78% calc(min(var(--cp-warning-c), 0.145) * 0.5) var(--cp-warning-h)),
+    oklch(46% calc(min(var(--cp-warning-c), 0.145) * 0.5) var(--cp-warning-h))
   );
   --cp-warning-8: light-dark(
-    oklch(62% calc(var(--cp-warning-c) * 0.7) var(--cp-warning-h)),
+    oklch(61% calc(var(--cp-warning-c) * 0.7) var(--cp-warning-h)),
     oklch(56% calc(var(--cp-warning-c) * 0.65) var(--cp-warning-h))
   );
   --cp-warning-9: light-dark(
@@ -313,52 +315,56 @@
       calc(54.8% - 2.4% * pow(max(0, cos((var(--cp-warning-h) - 189) * 1deg)), 4))
         calc(var(--cp-warning-c) * 1) var(--cp-warning-h)
     ),
-    oklch(64% calc(var(--cp-warning-c) * 1) var(--cp-warning-h))
+    oklch(64% calc(var(--cp-warning-c) * 0.9) var(--cp-warning-h))
   );
   --cp-warning-10: color-mix(
     in oklab,
-    var(--cp-warning-9),
-    contrast-color(contrast-color(var(--cp-warning-9))) var(--cp-solid-hover-mix)
+    var(--cp-warning-fill),
+    contrast-color(contrast-color(var(--cp-warning-fill))) var(--cp-solid-hover-mix)
   );
   --cp-warning-11: light-dark(
-    oklch(47.5% calc(var(--cp-warning-c) * 0.85) var(--cp-warning-h)),
+    oklch(46.5% calc(var(--cp-warning-c) * 0.85) var(--cp-warning-h)),
     oklch(79% calc(var(--cp-warning-c) * 0.55) var(--cp-warning-h))
   );
   --cp-warning-12: light-dark(
     oklch(25% calc(var(--cp-warning-c) * 0.35) var(--cp-warning-h)),
-    oklch(94.5% calc(var(--cp-warning-c) * 0.18) var(--cp-warning-h))
+    oklch(94.5% calc(min(var(--cp-warning-c), 0.145) * 0.18) var(--cp-warning-h))
   );
-  --cp-warning-on: contrast-color(var(--cp-warning-9));
+  --cp-warning-fill: oklch(
+    calc(54.8% - 2.4% * pow(max(0, cos((var(--cp-warning-h) - 189) * 1deg)), 4))
+      calc(var(--cp-warning-c) * 1) var(--cp-warning-h)
+  );
+  --cp-warning-on: contrast-color(var(--cp-warning-fill));
   --cp-success-1: light-dark(
-    oklch(99.3% calc(var(--cp-success-c) * 0.04) var(--cp-success-h)),
-    oklch(18.5% calc(var(--cp-success-c) * 0.1) var(--cp-success-h))
+    oklch(99.3% calc(min(var(--cp-success-c), 0.145) * 0.04) var(--cp-success-h)),
+    oklch(18.5% calc(min(var(--cp-success-c), 0.145) * 0.1) var(--cp-success-h))
   );
   --cp-success-2: light-dark(
-    oklch(97.5% calc(var(--cp-success-c) * 0.08) var(--cp-success-h)),
-    oklch(21.5% calc(var(--cp-success-c) * 0.13) var(--cp-success-h))
+    oklch(97.5% calc(min(var(--cp-success-c), 0.145) * 0.08) var(--cp-success-h)),
+    oklch(21.5% calc(min(var(--cp-success-c), 0.145) * 0.13) var(--cp-success-h))
   );
   --cp-success-3: light-dark(
-    oklch(95.5% calc(var(--cp-success-c) * 0.13) var(--cp-success-h)),
-    oklch(25% calc(var(--cp-success-c) * 0.17) var(--cp-success-h))
+    oklch(94% calc(min(var(--cp-success-c), 0.145) * 0.2) var(--cp-success-h)),
+    oklch(26% calc(min(var(--cp-success-c), 0.145) * 0.3) var(--cp-success-h))
   );
   --cp-success-4: light-dark(
-    oklch(93.2% calc(var(--cp-success-c) * 0.18) var(--cp-success-h)),
-    oklch(28.2% calc(var(--cp-success-c) * 0.21) var(--cp-success-h))
+    oklch(89% calc(min(var(--cp-success-c), 0.145) * 0.35) var(--cp-success-h)),
+    oklch(34% calc(min(var(--cp-success-c), 0.145) * 0.48) var(--cp-success-h))
   );
   --cp-success-5: light-dark(
-    oklch(90.8% calc(var(--cp-success-c) * 0.24) var(--cp-success-h)),
-    oklch(31.5% calc(var(--cp-success-c) * 0.26) var(--cp-success-h))
+    oklch(87% calc(min(var(--cp-success-c), 0.145) * 0.38) var(--cp-success-h)),
+    oklch(37% calc(min(var(--cp-success-c), 0.145) * 0.48) var(--cp-success-h))
   );
   --cp-success-6: light-dark(
-    oklch(88% calc(var(--cp-success-c) * 0.3) var(--cp-success-h)),
-    oklch(35% calc(var(--cp-success-c) * 0.32) var(--cp-success-h))
+    oklch(84% calc(min(var(--cp-success-c), 0.145) * 0.42) var(--cp-success-h)),
+    oklch(40% calc(min(var(--cp-success-c), 0.145) * 0.48) var(--cp-success-h))
   );
   --cp-success-7: light-dark(
-    oklch(82% calc(var(--cp-success-c) * 0.4) var(--cp-success-h)),
-    oklch(42% calc(var(--cp-success-c) * 0.42) var(--cp-success-h))
+    oklch(78% calc(min(var(--cp-success-c), 0.145) * 0.5) var(--cp-success-h)),
+    oklch(46% calc(min(var(--cp-success-c), 0.145) * 0.5) var(--cp-success-h))
   );
   --cp-success-8: light-dark(
-    oklch(62% calc(var(--cp-success-c) * 0.7) var(--cp-success-h)),
+    oklch(61% calc(var(--cp-success-c) * 0.7) var(--cp-success-h)),
     oklch(56% calc(var(--cp-success-c) * 0.65) var(--cp-success-h))
   );
   --cp-success-9: light-dark(
@@ -366,56 +372,60 @@
       calc(54.8% - 2.4% * pow(max(0, cos((var(--cp-success-h) - 189) * 1deg)), 4))
         calc(var(--cp-success-c) * 1) var(--cp-success-h)
     ),
-    oklch(64% calc(var(--cp-success-c) * 1) var(--cp-success-h))
+    oklch(64% calc(var(--cp-success-c) * 0.9) var(--cp-success-h))
   );
   --cp-success-10: color-mix(
     in oklab,
-    var(--cp-success-9),
-    contrast-color(contrast-color(var(--cp-success-9))) var(--cp-solid-hover-mix)
+    var(--cp-success-fill),
+    contrast-color(contrast-color(var(--cp-success-fill))) var(--cp-solid-hover-mix)
   );
   --cp-success-11: light-dark(
-    oklch(47.5% calc(var(--cp-success-c) * 0.85) var(--cp-success-h)),
+    oklch(46.5% calc(var(--cp-success-c) * 0.85) var(--cp-success-h)),
     oklch(79% calc(var(--cp-success-c) * 0.55) var(--cp-success-h))
   );
   --cp-success-12: light-dark(
     oklch(25% calc(var(--cp-success-c) * 0.35) var(--cp-success-h)),
-    oklch(94.5% calc(var(--cp-success-c) * 0.18) var(--cp-success-h))
+    oklch(94.5% calc(min(var(--cp-success-c), 0.145) * 0.18) var(--cp-success-h))
   );
-  --cp-success-on: contrast-color(var(--cp-success-9));
+  --cp-success-fill: oklch(
+    calc(54.8% - 2.4% * pow(max(0, cos((var(--cp-success-h) - 189) * 1deg)), 4))
+      calc(var(--cp-success-c) * 1) var(--cp-success-h)
+  );
+  --cp-success-on: contrast-color(var(--cp-success-fill));
 }
 :root,
 [data-tone],
 [data-series] {
   --cp-tone-1: light-dark(
-    oklch(99.3% calc(var(--cp-tone-c) * 0.04) var(--cp-tone-h)),
-    oklch(18.5% calc(var(--cp-tone-c) * 0.1) var(--cp-tone-h))
+    oklch(99.3% calc(min(var(--cp-tone-c), 0.145) * 0.04) var(--cp-tone-h)),
+    oklch(18.5% calc(min(var(--cp-tone-c), 0.145) * 0.1) var(--cp-tone-h))
   );
   --cp-tone-2: light-dark(
-    oklch(97.5% calc(var(--cp-tone-c) * 0.08) var(--cp-tone-h)),
-    oklch(21.5% calc(var(--cp-tone-c) * 0.13) var(--cp-tone-h))
+    oklch(97.5% calc(min(var(--cp-tone-c), 0.145) * 0.08) var(--cp-tone-h)),
+    oklch(21.5% calc(min(var(--cp-tone-c), 0.145) * 0.13) var(--cp-tone-h))
   );
   --cp-tone-3: light-dark(
-    oklch(95.5% calc(var(--cp-tone-c) * 0.13) var(--cp-tone-h)),
-    oklch(25% calc(var(--cp-tone-c) * 0.17) var(--cp-tone-h))
+    oklch(94% calc(min(var(--cp-tone-c), 0.145) * 0.2) var(--cp-tone-h)),
+    oklch(26% calc(min(var(--cp-tone-c), 0.145) * 0.3) var(--cp-tone-h))
   );
   --cp-tone-4: light-dark(
-    oklch(93.2% calc(var(--cp-tone-c) * 0.18) var(--cp-tone-h)),
-    oklch(28.2% calc(var(--cp-tone-c) * 0.21) var(--cp-tone-h))
+    oklch(89% calc(min(var(--cp-tone-c), 0.145) * 0.35) var(--cp-tone-h)),
+    oklch(34% calc(min(var(--cp-tone-c), 0.145) * 0.48) var(--cp-tone-h))
   );
   --cp-tone-5: light-dark(
-    oklch(90.8% calc(var(--cp-tone-c) * 0.24) var(--cp-tone-h)),
-    oklch(31.5% calc(var(--cp-tone-c) * 0.26) var(--cp-tone-h))
+    oklch(87% calc(min(var(--cp-tone-c), 0.145) * 0.38) var(--cp-tone-h)),
+    oklch(37% calc(min(var(--cp-tone-c), 0.145) * 0.48) var(--cp-tone-h))
   );
   --cp-tone-6: light-dark(
-    oklch(88% calc(var(--cp-tone-c) * 0.3) var(--cp-tone-h)),
-    oklch(35% calc(var(--cp-tone-c) * 0.32) var(--cp-tone-h))
+    oklch(84% calc(min(var(--cp-tone-c), 0.145) * 0.42) var(--cp-tone-h)),
+    oklch(40% calc(min(var(--cp-tone-c), 0.145) * 0.48) var(--cp-tone-h))
   );
   --cp-tone-7: light-dark(
-    oklch(82% calc(var(--cp-tone-c) * 0.4) var(--cp-tone-h)),
-    oklch(42% calc(var(--cp-tone-c) * 0.42) var(--cp-tone-h))
+    oklch(78% calc(min(var(--cp-tone-c), 0.145) * 0.5) var(--cp-tone-h)),
+    oklch(46% calc(min(var(--cp-tone-c), 0.145) * 0.5) var(--cp-tone-h))
   );
   --cp-tone-8: light-dark(
-    oklch(62% calc(var(--cp-tone-c) * 0.7) var(--cp-tone-h)),
+    oklch(61% calc(var(--cp-tone-c) * 0.7) var(--cp-tone-h)),
     oklch(56% calc(var(--cp-tone-c) * 0.65) var(--cp-tone-h))
   );
   --cp-tone-9: light-dark(
@@ -423,335 +433,341 @@
       calc(54.8% - 2.4% * pow(max(0, cos((var(--cp-tone-h) - 189) * 1deg)), 4))
         calc(var(--cp-tone-c) * 1) var(--cp-tone-h)
     ),
-    oklch(64% calc(var(--cp-tone-c) * 1) var(--cp-tone-h))
+    oklch(64% calc(var(--cp-tone-c) * 0.9) var(--cp-tone-h))
   );
   --cp-tone-10: color-mix(
     in oklab,
-    var(--cp-tone-9),
-    contrast-color(contrast-color(var(--cp-tone-9))) var(--cp-solid-hover-mix)
+    var(--cp-tone-fill),
+    contrast-color(contrast-color(var(--cp-tone-fill))) var(--cp-solid-hover-mix)
   );
   --cp-tone-11: light-dark(
-    oklch(47.5% calc(var(--cp-tone-c) * 0.85) var(--cp-tone-h)),
+    oklch(46.5% calc(var(--cp-tone-c) * 0.85) var(--cp-tone-h)),
     oklch(79% calc(var(--cp-tone-c) * 0.55) var(--cp-tone-h))
   );
   --cp-tone-12: light-dark(
     oklch(25% calc(var(--cp-tone-c) * 0.35) var(--cp-tone-h)),
-    oklch(94.5% calc(var(--cp-tone-c) * 0.18) var(--cp-tone-h))
+    oklch(94.5% calc(min(var(--cp-tone-c), 0.145) * 0.18) var(--cp-tone-h))
   );
-  --cp-tone-on: contrast-color(var(--cp-tone-9));
+  --cp-tone-fill: oklch(
+    calc(54.8% - 2.4% * pow(max(0, cos((var(--cp-tone-h) - 189) * 1deg)), 4))
+      calc(var(--cp-tone-c) * 1) var(--cp-tone-h)
+  );
+  --cp-tone-on: contrast-color(var(--cp-tone-fill));
 }
 
 @media (prefers-contrast: more) {
   :root {
     --cp-brand-l: 43%;
-    --cp-shell-dark-l: 30%;
-    --cp-shell-dark-k: 0.7;
-    --cp-shell-ink-l: 98.5%;
-    --cp-shell-ink-k: 0.06;
     --cp-neutral-1: light-dark(
-      oklch(99.3% calc(var(--cp-neutral-c) * 0.35) var(--cp-neutral-h)),
-      oklch(18.5% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+      oklch(100% calc(var(--cp-neutral-c) * 0) var(--cp-neutral-h)),
+      oklch(16.5% calc(var(--cp-neutral-c) * 0.67) var(--cp-neutral-h))
     );
     --cp-neutral-2: light-dark(
-      oklch(97.5% calc(var(--cp-neutral-c) * 0.55) var(--cp-neutral-h)),
-      oklch(21.5% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+      oklch(97.5% calc(var(--cp-neutral-c) * 0.33) var(--cp-neutral-h)),
+      oklch(20% calc(var(--cp-neutral-c) * 0.75) var(--cp-neutral-h))
     );
     --cp-neutral-3: light-dark(
-      oklch(95.5% calc(var(--cp-neutral-c) * 0.75) var(--cp-neutral-h)),
-      oklch(25% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+      oklch(96.8% calc(var(--cp-neutral-c) * 0.42) var(--cp-neutral-h)),
+      oklch(22.5% calc(var(--cp-neutral-c) * 0.83) var(--cp-neutral-h))
     );
     --cp-neutral-4: light-dark(
-      oklch(93.2% calc(var(--cp-neutral-c) * 0.9) var(--cp-neutral-h)),
-      oklch(28.2% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+      oklch(94.5% calc(var(--cp-neutral-c) * 0.5) var(--cp-neutral-h)),
+      oklch(27% calc(var(--cp-neutral-c) * 0.92) var(--cp-neutral-h))
     );
     --cp-neutral-5: light-dark(
-      oklch(90.8% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
-      oklch(31.5% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+      oklch(91.5% calc(var(--cp-neutral-c) * 0.6) var(--cp-neutral-h)),
+      oklch(30% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
     );
     --cp-neutral-6: light-dark(
-      oklch(86% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
+      oklch(86% calc(var(--cp-neutral-c) * 0.7) var(--cp-neutral-h)),
       oklch(42% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
     );
     --cp-neutral-7: light-dark(
-      oklch(70% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
+      oklch(70% calc(var(--cp-neutral-c) * 0.8) var(--cp-neutral-h)),
       oklch(56% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
     );
     --cp-neutral-8: light-dark(
-      oklch(50% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
-      oklch(70% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+      oklch(24% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
+      oklch(90% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
     );
     --cp-neutral-9: light-dark(
-      oklch(43% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h)),
-      oklch(72% calc(var(--cp-neutral-c) * 1) var(--cp-neutral-h))
+      oklch(43% calc(var(--cp-neutral-c) * 0.8) var(--cp-neutral-h)),
+      oklch(72% calc(var(--cp-neutral-c) * 0.8) var(--cp-neutral-h))
     );
     --cp-neutral-10: color-mix(
       in oklab,
-      var(--cp-neutral-9),
-      contrast-color(contrast-color(var(--cp-neutral-9))) var(--cp-solid-hover-mix)
+      var(--cp-neutral-fill),
+      contrast-color(contrast-color(var(--cp-neutral-fill))) var(--cp-solid-hover-mix)
     );
     --cp-neutral-11: light-dark(
-      oklch(38% calc(var(--cp-neutral-c) * 0.4) var(--cp-neutral-h)),
-      oklch(88% calc(var(--cp-neutral-c) * 0.24) var(--cp-neutral-h))
+      oklch(24% calc(var(--cp-neutral-c) * 0.468) var(--cp-neutral-h)),
+      oklch(94% calc(var(--cp-neutral-c) * 0.4) var(--cp-neutral-h))
     );
     --cp-neutral-12: light-dark(
-      oklch(18% calc(var(--cp-neutral-c) * 0.4) var(--cp-neutral-h)),
-      oklch(96.5% calc(var(--cp-neutral-c) * 0.12) var(--cp-neutral-h))
+      oklch(16% calc(var(--cp-neutral-c) * 0.5) var(--cp-neutral-h)),
+      oklch(98.5% calc(var(--cp-neutral-c) * 0.2) var(--cp-neutral-h))
     );
-    --cp-neutral-on: contrast-color(var(--cp-neutral-9));
+    --cp-neutral-fill: var(--cp-neutral-9);
+    --cp-neutral-on: contrast-color(var(--cp-neutral-fill));
     --cp-accent-1: light-dark(
-      oklch(99.3% calc(var(--cp-accent-c) * 0.04) var(--cp-accent-h)),
-      oklch(18.5% calc(var(--cp-accent-c) * 0.1) var(--cp-accent-h))
+      oklch(99.3% calc(min(var(--cp-accent-c), 0.145) * 0.04) var(--cp-accent-h)),
+      oklch(18.5% calc(min(var(--cp-accent-c), 0.145) * 0.1) var(--cp-accent-h))
     );
     --cp-accent-2: light-dark(
-      oklch(97.5% calc(var(--cp-accent-c) * 0.08) var(--cp-accent-h)),
-      oklch(21.5% calc(var(--cp-accent-c) * 0.13) var(--cp-accent-h))
+      oklch(97.5% calc(min(var(--cp-accent-c), 0.145) * 0.08) var(--cp-accent-h)),
+      oklch(21.5% calc(min(var(--cp-accent-c), 0.145) * 0.13) var(--cp-accent-h))
     );
     --cp-accent-3: light-dark(
-      oklch(95.5% calc(var(--cp-accent-c) * 0.13) var(--cp-accent-h)),
-      oklch(25% calc(var(--cp-accent-c) * 0.17) var(--cp-accent-h))
+      oklch(94% calc(min(var(--cp-accent-c), 0.145) * 0.2) var(--cp-accent-h)),
+      oklch(26% calc(min(var(--cp-accent-c), 0.145) * 0.3) var(--cp-accent-h))
     );
     --cp-accent-4: light-dark(
-      oklch(93.2% calc(var(--cp-accent-c) * 0.18) var(--cp-accent-h)),
-      oklch(28.2% calc(var(--cp-accent-c) * 0.21) var(--cp-accent-h))
+      oklch(89% calc(min(var(--cp-accent-c), 0.145) * 0.35) var(--cp-accent-h)),
+      oklch(34% calc(min(var(--cp-accent-c), 0.145) * 0.48) var(--cp-accent-h))
     );
     --cp-accent-5: light-dark(
-      oklch(90.8% calc(var(--cp-accent-c) * 0.24) var(--cp-accent-h)),
-      oklch(31.5% calc(var(--cp-accent-c) * 0.26) var(--cp-accent-h))
+      oklch(87% calc(min(var(--cp-accent-c), 0.145) * 0.38) var(--cp-accent-h)),
+      oklch(37% calc(min(var(--cp-accent-c), 0.145) * 0.48) var(--cp-accent-h))
     );
     --cp-accent-6: light-dark(
-      oklch(86% calc(var(--cp-accent-c) * 0.3) var(--cp-accent-h)),
-      oklch(42% calc(var(--cp-accent-c) * 0.32) var(--cp-accent-h))
+      oklch(82% calc(min(var(--cp-accent-c), 0.145) * 0.42) var(--cp-accent-h)),
+      oklch(43% calc(min(var(--cp-accent-c), 0.145) * 0.48) var(--cp-accent-h))
     );
     --cp-accent-7: light-dark(
-      oklch(70% calc(var(--cp-accent-c) * 0.4) var(--cp-accent-h)),
-      oklch(56% calc(var(--cp-accent-c) * 0.42) var(--cp-accent-h))
+      oklch(68% calc(min(var(--cp-accent-c), 0.145) * 0.5) var(--cp-accent-h)),
+      oklch(58% calc(min(var(--cp-accent-c), 0.145) * 0.5) var(--cp-accent-h))
     );
     --cp-accent-8: light-dark(
       oklch(50% calc(var(--cp-accent-c) * 0.7) var(--cp-accent-h)),
       oklch(70% calc(var(--cp-accent-c) * 0.65) var(--cp-accent-h))
     );
     --cp-accent-9: light-dark(
-      oklch(43% calc(var(--cp-accent-c) * 1) var(--cp-accent-h)),
-      oklch(72% calc(var(--cp-accent-c) * 1) var(--cp-accent-h))
+      oklch(43% calc(var(--cp-accent-c) * 0.8) var(--cp-accent-h)),
+      oklch(72% calc(var(--cp-accent-c) * 0.72) var(--cp-accent-h))
     );
     --cp-accent-10: color-mix(
       in oklab,
-      var(--cp-accent-9),
-      contrast-color(contrast-color(var(--cp-accent-9))) var(--cp-solid-hover-mix)
+      var(--cp-accent-fill),
+      contrast-color(contrast-color(var(--cp-accent-fill))) var(--cp-solid-hover-mix)
     );
     --cp-accent-11: light-dark(
-      oklch(38% calc(var(--cp-accent-c) * 0.34) var(--cp-accent-h)),
+      oklch(36% calc(var(--cp-accent-c) * 0.34) var(--cp-accent-h)),
       oklch(88% calc(var(--cp-accent-c) * 0.22) var(--cp-accent-h))
     );
     --cp-accent-12: light-dark(
       oklch(18% calc(var(--cp-accent-c) * 0.14) var(--cp-accent-h)),
-      oklch(96.5% calc(var(--cp-accent-c) * 0.072) var(--cp-accent-h))
+      oklch(96.5% calc(min(var(--cp-accent-c), 0.145) * 0.072) var(--cp-accent-h))
     );
-    --cp-accent-on: contrast-color(var(--cp-accent-9));
+    --cp-accent-fill: var(--cp-accent-9);
+    --cp-accent-on: contrast-color(var(--cp-accent-fill));
     --cp-danger-1: light-dark(
-      oklch(99.3% calc(var(--cp-danger-c) * 0.04) var(--cp-danger-h)),
-      oklch(18.5% calc(var(--cp-danger-c) * 0.1) var(--cp-danger-h))
+      oklch(99.3% calc(min(var(--cp-danger-c), 0.145) * 0.04) var(--cp-danger-h)),
+      oklch(18.5% calc(min(var(--cp-danger-c), 0.145) * 0.1) var(--cp-danger-h))
     );
     --cp-danger-2: light-dark(
-      oklch(97.5% calc(var(--cp-danger-c) * 0.08) var(--cp-danger-h)),
-      oklch(21.5% calc(var(--cp-danger-c) * 0.13) var(--cp-danger-h))
+      oklch(97.5% calc(min(var(--cp-danger-c), 0.145) * 0.08) var(--cp-danger-h)),
+      oklch(21.5% calc(min(var(--cp-danger-c), 0.145) * 0.13) var(--cp-danger-h))
     );
     --cp-danger-3: light-dark(
-      oklch(95.5% calc(var(--cp-danger-c) * 0.13) var(--cp-danger-h)),
-      oklch(25% calc(var(--cp-danger-c) * 0.17) var(--cp-danger-h))
+      oklch(94% calc(min(var(--cp-danger-c), 0.145) * 0.2) var(--cp-danger-h)),
+      oklch(26% calc(min(var(--cp-danger-c), 0.145) * 0.3) var(--cp-danger-h))
     );
     --cp-danger-4: light-dark(
-      oklch(93.2% calc(var(--cp-danger-c) * 0.18) var(--cp-danger-h)),
-      oklch(28.2% calc(var(--cp-danger-c) * 0.21) var(--cp-danger-h))
+      oklch(89% calc(min(var(--cp-danger-c), 0.145) * 0.35) var(--cp-danger-h)),
+      oklch(34% calc(min(var(--cp-danger-c), 0.145) * 0.48) var(--cp-danger-h))
     );
     --cp-danger-5: light-dark(
-      oklch(90.8% calc(var(--cp-danger-c) * 0.24) var(--cp-danger-h)),
-      oklch(31.5% calc(var(--cp-danger-c) * 0.26) var(--cp-danger-h))
+      oklch(87% calc(min(var(--cp-danger-c), 0.145) * 0.38) var(--cp-danger-h)),
+      oklch(37% calc(min(var(--cp-danger-c), 0.145) * 0.48) var(--cp-danger-h))
     );
     --cp-danger-6: light-dark(
-      oklch(86% calc(var(--cp-danger-c) * 0.3) var(--cp-danger-h)),
-      oklch(42% calc(var(--cp-danger-c) * 0.32) var(--cp-danger-h))
+      oklch(82% calc(min(var(--cp-danger-c), 0.145) * 0.42) var(--cp-danger-h)),
+      oklch(43% calc(min(var(--cp-danger-c), 0.145) * 0.48) var(--cp-danger-h))
     );
     --cp-danger-7: light-dark(
-      oklch(70% calc(var(--cp-danger-c) * 0.4) var(--cp-danger-h)),
-      oklch(56% calc(var(--cp-danger-c) * 0.42) var(--cp-danger-h))
+      oklch(68% calc(min(var(--cp-danger-c), 0.145) * 0.5) var(--cp-danger-h)),
+      oklch(58% calc(min(var(--cp-danger-c), 0.145) * 0.5) var(--cp-danger-h))
     );
     --cp-danger-8: light-dark(
       oklch(50% calc(var(--cp-danger-c) * 0.7) var(--cp-danger-h)),
       oklch(70% calc(var(--cp-danger-c) * 0.65) var(--cp-danger-h))
     );
     --cp-danger-9: light-dark(
-      oklch(43% calc(var(--cp-danger-c) * 1) var(--cp-danger-h)),
-      oklch(72% calc(var(--cp-danger-c) * 1) var(--cp-danger-h))
+      oklch(43% calc(var(--cp-danger-c) * 0.8) var(--cp-danger-h)),
+      oklch(72% calc(var(--cp-danger-c) * 0.72) var(--cp-danger-h))
     );
     --cp-danger-10: color-mix(
       in oklab,
-      var(--cp-danger-9),
-      contrast-color(contrast-color(var(--cp-danger-9))) var(--cp-solid-hover-mix)
+      var(--cp-danger-fill),
+      contrast-color(contrast-color(var(--cp-danger-fill))) var(--cp-solid-hover-mix)
     );
     --cp-danger-11: light-dark(
-      oklch(38% calc(var(--cp-danger-c) * 0.34) var(--cp-danger-h)),
+      oklch(36% calc(var(--cp-danger-c) * 0.34) var(--cp-danger-h)),
       oklch(88% calc(var(--cp-danger-c) * 0.22) var(--cp-danger-h))
     );
     --cp-danger-12: light-dark(
       oklch(18% calc(var(--cp-danger-c) * 0.14) var(--cp-danger-h)),
-      oklch(96.5% calc(var(--cp-danger-c) * 0.072) var(--cp-danger-h))
+      oklch(96.5% calc(min(var(--cp-danger-c), 0.145) * 0.072) var(--cp-danger-h))
     );
-    --cp-danger-on: contrast-color(var(--cp-danger-9));
+    --cp-danger-fill: var(--cp-danger-9);
+    --cp-danger-on: contrast-color(var(--cp-danger-fill));
     --cp-warning-1: light-dark(
-      oklch(99.3% calc(var(--cp-warning-c) * 0.04) var(--cp-warning-h)),
-      oklch(18.5% calc(var(--cp-warning-c) * 0.1) var(--cp-warning-h))
+      oklch(99.3% calc(min(var(--cp-warning-c), 0.145) * 0.04) var(--cp-warning-h)),
+      oklch(18.5% calc(min(var(--cp-warning-c), 0.145) * 0.1) var(--cp-warning-h))
     );
     --cp-warning-2: light-dark(
-      oklch(97.5% calc(var(--cp-warning-c) * 0.08) var(--cp-warning-h)),
-      oklch(21.5% calc(var(--cp-warning-c) * 0.13) var(--cp-warning-h))
+      oklch(97.5% calc(min(var(--cp-warning-c), 0.145) * 0.08) var(--cp-warning-h)),
+      oklch(21.5% calc(min(var(--cp-warning-c), 0.145) * 0.13) var(--cp-warning-h))
     );
     --cp-warning-3: light-dark(
-      oklch(95.5% calc(var(--cp-warning-c) * 0.13) var(--cp-warning-h)),
-      oklch(25% calc(var(--cp-warning-c) * 0.17) var(--cp-warning-h))
+      oklch(94% calc(min(var(--cp-warning-c), 0.145) * 0.2) var(--cp-warning-h)),
+      oklch(26% calc(min(var(--cp-warning-c), 0.145) * 0.3) var(--cp-warning-h))
     );
     --cp-warning-4: light-dark(
-      oklch(93.2% calc(var(--cp-warning-c) * 0.18) var(--cp-warning-h)),
-      oklch(28.2% calc(var(--cp-warning-c) * 0.21) var(--cp-warning-h))
+      oklch(89% calc(min(var(--cp-warning-c), 0.145) * 0.35) var(--cp-warning-h)),
+      oklch(34% calc(min(var(--cp-warning-c), 0.145) * 0.48) var(--cp-warning-h))
     );
     --cp-warning-5: light-dark(
-      oklch(90.8% calc(var(--cp-warning-c) * 0.24) var(--cp-warning-h)),
-      oklch(31.5% calc(var(--cp-warning-c) * 0.26) var(--cp-warning-h))
+      oklch(87% calc(min(var(--cp-warning-c), 0.145) * 0.38) var(--cp-warning-h)),
+      oklch(37% calc(min(var(--cp-warning-c), 0.145) * 0.48) var(--cp-warning-h))
     );
     --cp-warning-6: light-dark(
-      oklch(86% calc(var(--cp-warning-c) * 0.3) var(--cp-warning-h)),
-      oklch(42% calc(var(--cp-warning-c) * 0.32) var(--cp-warning-h))
+      oklch(82% calc(min(var(--cp-warning-c), 0.145) * 0.42) var(--cp-warning-h)),
+      oklch(43% calc(min(var(--cp-warning-c), 0.145) * 0.48) var(--cp-warning-h))
     );
     --cp-warning-7: light-dark(
-      oklch(70% calc(var(--cp-warning-c) * 0.4) var(--cp-warning-h)),
-      oklch(56% calc(var(--cp-warning-c) * 0.42) var(--cp-warning-h))
+      oklch(68% calc(min(var(--cp-warning-c), 0.145) * 0.5) var(--cp-warning-h)),
+      oklch(58% calc(min(var(--cp-warning-c), 0.145) * 0.5) var(--cp-warning-h))
     );
     --cp-warning-8: light-dark(
       oklch(50% calc(var(--cp-warning-c) * 0.7) var(--cp-warning-h)),
       oklch(70% calc(var(--cp-warning-c) * 0.65) var(--cp-warning-h))
     );
     --cp-warning-9: light-dark(
-      oklch(43% calc(var(--cp-warning-c) * 1) var(--cp-warning-h)),
-      oklch(72% calc(var(--cp-warning-c) * 1) var(--cp-warning-h))
+      oklch(43% calc(var(--cp-warning-c) * 0.8) var(--cp-warning-h)),
+      oklch(72% calc(var(--cp-warning-c) * 0.72) var(--cp-warning-h))
     );
     --cp-warning-10: color-mix(
       in oklab,
-      var(--cp-warning-9),
-      contrast-color(contrast-color(var(--cp-warning-9))) var(--cp-solid-hover-mix)
+      var(--cp-warning-fill),
+      contrast-color(contrast-color(var(--cp-warning-fill))) var(--cp-solid-hover-mix)
     );
     --cp-warning-11: light-dark(
-      oklch(38% calc(var(--cp-warning-c) * 0.34) var(--cp-warning-h)),
+      oklch(36% calc(var(--cp-warning-c) * 0.34) var(--cp-warning-h)),
       oklch(88% calc(var(--cp-warning-c) * 0.22) var(--cp-warning-h))
     );
     --cp-warning-12: light-dark(
       oklch(18% calc(var(--cp-warning-c) * 0.14) var(--cp-warning-h)),
-      oklch(96.5% calc(var(--cp-warning-c) * 0.072) var(--cp-warning-h))
+      oklch(96.5% calc(min(var(--cp-warning-c), 0.145) * 0.072) var(--cp-warning-h))
     );
-    --cp-warning-on: contrast-color(var(--cp-warning-9));
+    --cp-warning-fill: var(--cp-warning-9);
+    --cp-warning-on: contrast-color(var(--cp-warning-fill));
     --cp-success-1: light-dark(
-      oklch(99.3% calc(var(--cp-success-c) * 0.04) var(--cp-success-h)),
-      oklch(18.5% calc(var(--cp-success-c) * 0.1) var(--cp-success-h))
+      oklch(99.3% calc(min(var(--cp-success-c), 0.145) * 0.04) var(--cp-success-h)),
+      oklch(18.5% calc(min(var(--cp-success-c), 0.145) * 0.1) var(--cp-success-h))
     );
     --cp-success-2: light-dark(
-      oklch(97.5% calc(var(--cp-success-c) * 0.08) var(--cp-success-h)),
-      oklch(21.5% calc(var(--cp-success-c) * 0.13) var(--cp-success-h))
+      oklch(97.5% calc(min(var(--cp-success-c), 0.145) * 0.08) var(--cp-success-h)),
+      oklch(21.5% calc(min(var(--cp-success-c), 0.145) * 0.13) var(--cp-success-h))
     );
     --cp-success-3: light-dark(
-      oklch(95.5% calc(var(--cp-success-c) * 0.13) var(--cp-success-h)),
-      oklch(25% calc(var(--cp-success-c) * 0.17) var(--cp-success-h))
+      oklch(94% calc(min(var(--cp-success-c), 0.145) * 0.2) var(--cp-success-h)),
+      oklch(26% calc(min(var(--cp-success-c), 0.145) * 0.3) var(--cp-success-h))
     );
     --cp-success-4: light-dark(
-      oklch(93.2% calc(var(--cp-success-c) * 0.18) var(--cp-success-h)),
-      oklch(28.2% calc(var(--cp-success-c) * 0.21) var(--cp-success-h))
+      oklch(89% calc(min(var(--cp-success-c), 0.145) * 0.35) var(--cp-success-h)),
+      oklch(34% calc(min(var(--cp-success-c), 0.145) * 0.48) var(--cp-success-h))
     );
     --cp-success-5: light-dark(
-      oklch(90.8% calc(var(--cp-success-c) * 0.24) var(--cp-success-h)),
-      oklch(31.5% calc(var(--cp-success-c) * 0.26) var(--cp-success-h))
+      oklch(87% calc(min(var(--cp-success-c), 0.145) * 0.38) var(--cp-success-h)),
+      oklch(37% calc(min(var(--cp-success-c), 0.145) * 0.48) var(--cp-success-h))
     );
     --cp-success-6: light-dark(
-      oklch(86% calc(var(--cp-success-c) * 0.3) var(--cp-success-h)),
-      oklch(42% calc(var(--cp-success-c) * 0.32) var(--cp-success-h))
+      oklch(82% calc(min(var(--cp-success-c), 0.145) * 0.42) var(--cp-success-h)),
+      oklch(43% calc(min(var(--cp-success-c), 0.145) * 0.48) var(--cp-success-h))
     );
     --cp-success-7: light-dark(
-      oklch(70% calc(var(--cp-success-c) * 0.4) var(--cp-success-h)),
-      oklch(56% calc(var(--cp-success-c) * 0.42) var(--cp-success-h))
+      oklch(68% calc(min(var(--cp-success-c), 0.145) * 0.5) var(--cp-success-h)),
+      oklch(58% calc(min(var(--cp-success-c), 0.145) * 0.5) var(--cp-success-h))
     );
     --cp-success-8: light-dark(
       oklch(50% calc(var(--cp-success-c) * 0.7) var(--cp-success-h)),
       oklch(70% calc(var(--cp-success-c) * 0.65) var(--cp-success-h))
     );
     --cp-success-9: light-dark(
-      oklch(43% calc(var(--cp-success-c) * 1) var(--cp-success-h)),
-      oklch(72% calc(var(--cp-success-c) * 1) var(--cp-success-h))
+      oklch(43% calc(var(--cp-success-c) * 0.8) var(--cp-success-h)),
+      oklch(72% calc(var(--cp-success-c) * 0.72) var(--cp-success-h))
     );
     --cp-success-10: color-mix(
       in oklab,
-      var(--cp-success-9),
-      contrast-color(contrast-color(var(--cp-success-9))) var(--cp-solid-hover-mix)
+      var(--cp-success-fill),
+      contrast-color(contrast-color(var(--cp-success-fill))) var(--cp-solid-hover-mix)
     );
     --cp-success-11: light-dark(
-      oklch(38% calc(var(--cp-success-c) * 0.34) var(--cp-success-h)),
+      oklch(36% calc(var(--cp-success-c) * 0.34) var(--cp-success-h)),
       oklch(88% calc(var(--cp-success-c) * 0.22) var(--cp-success-h))
     );
     --cp-success-12: light-dark(
       oklch(18% calc(var(--cp-success-c) * 0.14) var(--cp-success-h)),
-      oklch(96.5% calc(var(--cp-success-c) * 0.072) var(--cp-success-h))
+      oklch(96.5% calc(min(var(--cp-success-c), 0.145) * 0.072) var(--cp-success-h))
     );
-    --cp-success-on: contrast-color(var(--cp-success-9));
+    --cp-success-fill: var(--cp-success-9);
+    --cp-success-on: contrast-color(var(--cp-success-fill));
   }
   :root,
   [data-tone],
   [data-series] {
     --cp-tone-1: light-dark(
-      oklch(99.3% calc(var(--cp-tone-c) * 0.04) var(--cp-tone-h)),
-      oklch(18.5% calc(var(--cp-tone-c) * 0.1) var(--cp-tone-h))
+      oklch(99.3% calc(min(var(--cp-tone-c), 0.145) * 0.04) var(--cp-tone-h)),
+      oklch(18.5% calc(min(var(--cp-tone-c), 0.145) * 0.1) var(--cp-tone-h))
     );
     --cp-tone-2: light-dark(
-      oklch(97.5% calc(var(--cp-tone-c) * 0.08) var(--cp-tone-h)),
-      oklch(21.5% calc(var(--cp-tone-c) * 0.13) var(--cp-tone-h))
+      oklch(97.5% calc(min(var(--cp-tone-c), 0.145) * 0.08) var(--cp-tone-h)),
+      oklch(21.5% calc(min(var(--cp-tone-c), 0.145) * 0.13) var(--cp-tone-h))
     );
     --cp-tone-3: light-dark(
-      oklch(95.5% calc(var(--cp-tone-c) * 0.13) var(--cp-tone-h)),
-      oklch(25% calc(var(--cp-tone-c) * 0.17) var(--cp-tone-h))
+      oklch(94% calc(min(var(--cp-tone-c), 0.145) * 0.2) var(--cp-tone-h)),
+      oklch(26% calc(min(var(--cp-tone-c), 0.145) * 0.3) var(--cp-tone-h))
     );
     --cp-tone-4: light-dark(
-      oklch(93.2% calc(var(--cp-tone-c) * 0.18) var(--cp-tone-h)),
-      oklch(28.2% calc(var(--cp-tone-c) * 0.21) var(--cp-tone-h))
+      oklch(89% calc(min(var(--cp-tone-c), 0.145) * 0.35) var(--cp-tone-h)),
+      oklch(34% calc(min(var(--cp-tone-c), 0.145) * 0.48) var(--cp-tone-h))
     );
     --cp-tone-5: light-dark(
-      oklch(90.8% calc(var(--cp-tone-c) * 0.24) var(--cp-tone-h)),
-      oklch(31.5% calc(var(--cp-tone-c) * 0.26) var(--cp-tone-h))
+      oklch(87% calc(min(var(--cp-tone-c), 0.145) * 0.38) var(--cp-tone-h)),
+      oklch(37% calc(min(var(--cp-tone-c), 0.145) * 0.48) var(--cp-tone-h))
     );
     --cp-tone-6: light-dark(
-      oklch(86% calc(var(--cp-tone-c) * 0.3) var(--cp-tone-h)),
-      oklch(42% calc(var(--cp-tone-c) * 0.32) var(--cp-tone-h))
+      oklch(82% calc(min(var(--cp-tone-c), 0.145) * 0.42) var(--cp-tone-h)),
+      oklch(43% calc(min(var(--cp-tone-c), 0.145) * 0.48) var(--cp-tone-h))
     );
     --cp-tone-7: light-dark(
-      oklch(70% calc(var(--cp-tone-c) * 0.4) var(--cp-tone-h)),
-      oklch(56% calc(var(--cp-tone-c) * 0.42) var(--cp-tone-h))
+      oklch(68% calc(min(var(--cp-tone-c), 0.145) * 0.5) var(--cp-tone-h)),
+      oklch(58% calc(min(var(--cp-tone-c), 0.145) * 0.5) var(--cp-tone-h))
     );
     --cp-tone-8: light-dark(
       oklch(50% calc(var(--cp-tone-c) * 0.7) var(--cp-tone-h)),
       oklch(70% calc(var(--cp-tone-c) * 0.65) var(--cp-tone-h))
     );
     --cp-tone-9: light-dark(
-      oklch(43% calc(var(--cp-tone-c) * 1) var(--cp-tone-h)),
-      oklch(72% calc(var(--cp-tone-c) * 1) var(--cp-tone-h))
+      oklch(43% calc(var(--cp-tone-c) * 0.8) var(--cp-tone-h)),
+      oklch(72% calc(var(--cp-tone-c) * 0.72) var(--cp-tone-h))
     );
     --cp-tone-10: color-mix(
       in oklab,
-      var(--cp-tone-9),
-      contrast-color(contrast-color(var(--cp-tone-9))) var(--cp-solid-hover-mix)
+      var(--cp-tone-fill),
+      contrast-color(contrast-color(var(--cp-tone-fill))) var(--cp-solid-hover-mix)
     );
     --cp-tone-11: light-dark(
-      oklch(38% calc(var(--cp-tone-c) * 0.34) var(--cp-tone-h)),
+      oklch(36% calc(var(--cp-tone-c) * 0.34) var(--cp-tone-h)),
       oklch(88% calc(var(--cp-tone-c) * 0.22) var(--cp-tone-h))
     );
     --cp-tone-12: light-dark(
       oklch(18% calc(var(--cp-tone-c) * 0.14) var(--cp-tone-h)),
-      oklch(96.5% calc(var(--cp-tone-c) * 0.072) var(--cp-tone-h))
+      oklch(96.5% calc(min(var(--cp-tone-c), 0.145) * 0.072) var(--cp-tone-h))
     );
-    --cp-tone-on: contrast-color(var(--cp-tone-9));
+    --cp-tone-fill: var(--cp-tone-9);
+    --cp-tone-on: contrast-color(var(--cp-tone-fill));
   }
 }
 
@@ -989,13 +1005,13 @@
   --cp-series-1: light-dark(
     oklch(
       calc(
-          0.6276 + 0.019 * cos((var(--cp-series-1-h) + 7) * 1deg) + 0.0023 *
+          0.615 + 0.019 * cos((var(--cp-series-1-h) + 7) * 1deg) + 0.0023 *
             cos((2 * (var(--cp-series-1-h) - 80)) * 1deg)
         )
         min(
           clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.2),
           calc(
-            0.18 - 0.038 * pow(max(0, cos((var(--cp-series-1-h) - 91) * 1deg)), 5) - 0.073 *
+            0.175 - 0.038 * pow(max(0, cos((var(--cp-series-1-h) - 91) * 1deg)), 5) - 0.073 *
               pow(max(0, cos((var(--cp-series-1-h) - 199) * 1deg)), 3)
           )
         )
@@ -1017,13 +1033,13 @@
   --cp-series-2: light-dark(
     oklch(
       calc(
-          0.4476 + 0.019 * cos((var(--cp-series-2-h) + 7) * 1deg) + 0.0023 *
+          0.435 + 0.019 * cos((var(--cp-series-2-h) + 7) * 1deg) + 0.0023 *
             cos((2 * (var(--cp-series-2-h) - 80)) * 1deg)
         )
         min(
           clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.2),
           calc(
-            0.154 - 0.034 * pow(max(0, cos((var(--cp-series-2-h) - 91) * 1deg)), 7) - 0.07 *
+            0.15 - 0.034 * pow(max(0, cos((var(--cp-series-2-h) - 91) * 1deg)), 7) - 0.07 *
               pow(max(0, cos((var(--cp-series-2-h) - 199) * 1deg)), 3)
           )
         )
@@ -1045,13 +1061,13 @@
   --cp-series-3: light-dark(
     oklch(
       calc(
-          0.6276 + 0.019 * cos((var(--cp-series-3-h) + 7) * 1deg) + 0.0023 *
+          0.615 + 0.019 * cos((var(--cp-series-3-h) + 7) * 1deg) + 0.0023 *
             cos((2 * (var(--cp-series-3-h) - 80)) * 1deg)
         )
         min(
           clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.2),
           calc(
-            0.18 - 0.038 * pow(max(0, cos((var(--cp-series-3-h) - 91) * 1deg)), 5) - 0.073 *
+            0.175 - 0.038 * pow(max(0, cos((var(--cp-series-3-h) - 91) * 1deg)), 5) - 0.073 *
               pow(max(0, cos((var(--cp-series-3-h) - 199) * 1deg)), 3)
           )
         )
@@ -1081,13 +1097,13 @@
   --cp-series-4: light-dark(
     oklch(
       calc(
-          0.4476 + 0.019 * cos((var(--cp-series-4-h) + 7) * 1deg) + 0.0023 *
+          0.435 + 0.019 * cos((var(--cp-series-4-h) + 7) * 1deg) + 0.0023 *
             cos((2 * (var(--cp-series-4-h) - 80)) * 1deg)
         )
         min(
           clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.2),
           calc(
-            0.154 - 0.034 * pow(max(0, cos((var(--cp-series-4-h) - 91) * 1deg)), 7) - 0.07 *
+            0.15 - 0.034 * pow(max(0, cos((var(--cp-series-4-h) - 91) * 1deg)), 7) - 0.07 *
               pow(max(0, cos((var(--cp-series-4-h) - 199) * 1deg)), 3)
           )
         )
@@ -1117,13 +1133,13 @@
   --cp-series-5: light-dark(
     oklch(
       calc(
-          0.6276 + 0.019 * cos((var(--cp-series-5-h) + 7) * 1deg) + 0.0023 *
+          0.615 + 0.019 * cos((var(--cp-series-5-h) + 7) * 1deg) + 0.0023 *
             cos((2 * (var(--cp-series-5-h) - 80)) * 1deg)
         )
         min(
           clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.2),
           calc(
-            0.18 - 0.038 * pow(max(0, cos((var(--cp-series-5-h) - 91) * 1deg)), 5) - 0.073 *
+            0.175 - 0.038 * pow(max(0, cos((var(--cp-series-5-h) - 91) * 1deg)), 5) - 0.073 *
               pow(max(0, cos((var(--cp-series-5-h) - 199) * 1deg)), 3)
           )
         )
@@ -1153,13 +1169,13 @@
   --cp-series-6: light-dark(
     oklch(
       calc(
-          0.4476 + 0.019 * cos((var(--cp-series-6-h) + 7) * 1deg) + 0.0023 *
+          0.435 + 0.019 * cos((var(--cp-series-6-h) + 7) * 1deg) + 0.0023 *
             cos((2 * (var(--cp-series-6-h) - 80)) * 1deg)
         )
         min(
           clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.2),
           calc(
-            0.154 - 0.034 * pow(max(0, cos((var(--cp-series-6-h) - 91) * 1deg)), 7) - 0.07 *
+            0.15 - 0.034 * pow(max(0, cos((var(--cp-series-6-h) - 91) * 1deg)), 7) - 0.07 *
               pow(max(0, cos((var(--cp-series-6-h) - 199) * 1deg)), 3)
           )
         )
@@ -1189,13 +1205,13 @@
   --cp-series-7: light-dark(
     oklch(
       calc(
-          0.6276 + 0.019 * cos((var(--cp-series-7-h) + 7) * 1deg) + 0.0023 *
+          0.615 + 0.019 * cos((var(--cp-series-7-h) + 7) * 1deg) + 0.0023 *
             cos((2 * (var(--cp-series-7-h) - 80)) * 1deg)
         )
         min(
           clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.2),
           calc(
-            0.18 - 0.038 * pow(max(0, cos((var(--cp-series-7-h) - 91) * 1deg)), 5) - 0.073 *
+            0.175 - 0.038 * pow(max(0, cos((var(--cp-series-7-h) - 91) * 1deg)), 5) - 0.073 *
               pow(max(0, cos((var(--cp-series-7-h) - 199) * 1deg)), 3)
           )
         )
@@ -1225,13 +1241,13 @@
   --cp-series-8: light-dark(
     oklch(
       calc(
-          0.4476 + 0.019 * cos((var(--cp-series-8-h) + 7) * 1deg) + 0.0023 *
+          0.435 + 0.019 * cos((var(--cp-series-8-h) + 7) * 1deg) + 0.0023 *
             cos((2 * (var(--cp-series-8-h) - 80)) * 1deg)
         )
         min(
           clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.2),
           calc(
-            0.154 - 0.034 * pow(max(0, cos((var(--cp-series-8-h) - 91) * 1deg)), 7) - 0.07 *
+            0.15 - 0.034 * pow(max(0, cos((var(--cp-series-8-h) - 91) * 1deg)), 7) - 0.07 *
               pow(max(0, cos((var(--cp-series-8-h) - 199) * 1deg)), 3)
           )
         )
@@ -1261,13 +1277,13 @@
   --cp-series-9: light-dark(
     oklch(
       calc(
-          0.6276 + 0.019 * cos((var(--cp-series-9-h) + 7) * 1deg) + 0.0023 *
+          0.615 + 0.019 * cos((var(--cp-series-9-h) + 7) * 1deg) + 0.0023 *
             cos((2 * (var(--cp-series-9-h) - 80)) * 1deg)
         )
         min(
           clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.2),
           calc(
-            0.18 - 0.038 * pow(max(0, cos((var(--cp-series-9-h) - 91) * 1deg)), 5) - 0.073 *
+            0.175 - 0.038 * pow(max(0, cos((var(--cp-series-9-h) - 91) * 1deg)), 5) - 0.073 *
               pow(max(0, cos((var(--cp-series-9-h) - 199) * 1deg)), 3)
           )
         )
@@ -1784,28 +1800,28 @@
   );
   --cp-sequential-1: light-dark(
     oklch(
-      86%
+      83.5%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17) * (1 - 0.6 * 0.11 / 0.19)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15) * (1 - 0.6 * 0.085 / 0.19)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-1-cc) * 0.86 / var(--cp-scale-1-lc),
-              0.89 * var(--cp-scale-1-cc) * pow(0.14 / (1 - var(--cp-scale-1-lc)), 1.2)
+              0.88 * var(--cp-scale-1-cc) * 0.835 / var(--cp-scale-1-lc),
+              0.89 * var(--cp-scale-1-cc) * pow(0.165 / (1 - var(--cp-scale-1-lc)), 1.2)
             )
           )
         )
         var(--cp-scale-1-h)
     ),
     oklch(
-      40%
+      43.5%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-9-cc) * 0.4 / var(--cp-scale-9-lc),
-              0.89 * var(--cp-scale-9-cc) * pow(0.6 / (1 - var(--cp-scale-9-lc)), 1.2)
+              0.88 * var(--cp-scale-9-cc) * 0.435 / var(--cp-scale-9-lc),
+              0.89 * var(--cp-scale-9-cc) * pow(0.565 / (1 - var(--cp-scale-9-lc)), 1.2)
             )
           )
         )
@@ -1814,28 +1830,28 @@
   );
   --cp-sequential-2: light-dark(
     oklch(
-      78.87%
+      76.37%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17) * (1 - 0.6 * 0.0387 / 0.19)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15) * (1 - 0.6 * 0.0137 / 0.19)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-2-cc) * 0.7887 / var(--cp-scale-2-lc),
-              0.89 * var(--cp-scale-2-cc) * pow(0.2113 / (1 - var(--cp-scale-2-lc)), 1.2)
+              0.88 * var(--cp-scale-2-cc) * 0.7637 / var(--cp-scale-2-lc),
+              0.89 * var(--cp-scale-2-cc) * pow(0.2363 / (1 - var(--cp-scale-2-lc)), 1.2)
             )
           )
         )
         var(--cp-scale-2-h)
     ),
     oklch(
-      46.5%
+      49.94%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-8-cc) * 0.465 / var(--cp-scale-8-lc),
-              0.89 * var(--cp-scale-8-cc) * pow(0.535 / (1 - var(--cp-scale-8-lc)), 1.2)
+              0.88 * var(--cp-scale-8-cc) * 0.4994 / var(--cp-scale-8-lc),
+              0.89 * var(--cp-scale-8-cc) * pow(0.5006 / (1 - var(--cp-scale-8-lc)), 1.2)
             )
           )
         )
@@ -1844,28 +1860,28 @@
   );
   --cp-sequential-3: light-dark(
     oklch(
-      71.75%
+      69.25%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-3-cc) * 0.7175 / var(--cp-scale-3-lc),
-              0.89 * var(--cp-scale-3-cc) * pow(0.2825 / (1 - var(--cp-scale-3-lc)), 1.2)
+              0.88 * var(--cp-scale-3-cc) * 0.6925 / var(--cp-scale-3-lc),
+              0.89 * var(--cp-scale-3-cc) * pow(0.3075 / (1 - var(--cp-scale-3-lc)), 1.2)
             )
           )
         )
         var(--cp-scale-3-h)
     ),
     oklch(
-      53%
+      56.37%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-7-cc) * 0.53 / var(--cp-scale-7-lc),
-              0.89 * var(--cp-scale-7-cc) * pow(0.47 / (1 - var(--cp-scale-7-lc)), 1.2)
+              0.88 * var(--cp-scale-7-cc) * 0.5637 / var(--cp-scale-7-lc),
+              0.89 * var(--cp-scale-7-cc) * pow(0.4363 / (1 - var(--cp-scale-7-lc)), 1.2)
             )
           )
         )
@@ -1874,28 +1890,28 @@
   );
   --cp-sequential-4: light-dark(
     oklch(
-      64.62%
+      62.12%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-4-cc) * 0.6462 / var(--cp-scale-4-lc),
-              0.89 * var(--cp-scale-4-cc) * pow(0.3538 / (1 - var(--cp-scale-4-lc)), 1.2)
+              0.88 * var(--cp-scale-4-cc) * 0.6212 / var(--cp-scale-4-lc),
+              0.89 * var(--cp-scale-4-cc) * pow(0.3788 / (1 - var(--cp-scale-4-lc)), 1.2)
             )
           )
         )
         var(--cp-scale-4-h)
     ),
     oklch(
-      59.5%
+      62.81%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-6-cc) * 0.595 / var(--cp-scale-6-lc),
-              0.89 * var(--cp-scale-6-cc) * pow(0.405 / (1 - var(--cp-scale-6-lc)), 1.2)
+              0.88 * var(--cp-scale-6-cc) * 0.6281 / var(--cp-scale-6-lc),
+              0.89 * var(--cp-scale-6-cc) * pow(0.3719 / (1 - var(--cp-scale-6-lc)), 1.2)
             )
           )
         )
@@ -1904,28 +1920,28 @@
   );
   --cp-sequential-5: light-dark(
     oklch(
-      57.5%
+      55%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-5-cc) * 0.575 / var(--cp-scale-5-lc),
-              0.89 * var(--cp-scale-5-cc) * pow(0.425 / (1 - var(--cp-scale-5-lc)), 1.2)
+              0.88 * var(--cp-scale-5-cc) * 0.55 / var(--cp-scale-5-lc),
+              0.89 * var(--cp-scale-5-cc) * pow(0.45 / (1 - var(--cp-scale-5-lc)), 1.2)
             )
           )
         )
         var(--cp-scale-5-h)
     ),
     oklch(
-      66%
+      69.25%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-5-cc) * 0.66 / var(--cp-scale-5-lc),
-              0.89 * var(--cp-scale-5-cc) * pow(0.34 / (1 - var(--cp-scale-5-lc)), 1.2)
+              0.88 * var(--cp-scale-5-cc) * 0.6925 / var(--cp-scale-5-lc),
+              0.89 * var(--cp-scale-5-cc) * pow(0.3075 / (1 - var(--cp-scale-5-lc)), 1.2)
             )
           )
         )
@@ -1934,28 +1950,28 @@
   );
   --cp-sequential-6: light-dark(
     oklch(
-      50.37%
+      47.88%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-6-cc) * 0.5037 / var(--cp-scale-6-lc),
-              0.89 * var(--cp-scale-6-cc) * pow(0.4963 / (1 - var(--cp-scale-6-lc)), 1.2)
+              0.88 * var(--cp-scale-6-cc) * 0.4788 / var(--cp-scale-6-lc),
+              0.89 * var(--cp-scale-6-cc) * pow(0.5212 / (1 - var(--cp-scale-6-lc)), 1.2)
             )
           )
         )
         var(--cp-scale-6-h)
     ),
     oklch(
-      72.5%
+      75.69%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15) * (1 - 0.6 * 0.0069 / 0.19)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-4-cc) * 0.725 / var(--cp-scale-4-lc),
-              0.89 * var(--cp-scale-4-cc) * pow(0.275 / (1 - var(--cp-scale-4-lc)), 1.2)
+              0.88 * var(--cp-scale-4-cc) * 0.7569 / var(--cp-scale-4-lc),
+              0.89 * var(--cp-scale-4-cc) * pow(0.2431 / (1 - var(--cp-scale-4-lc)), 1.2)
             )
           )
         )
@@ -1964,28 +1980,28 @@
   );
   --cp-sequential-7: light-dark(
     oklch(
-      43.25%
+      40.75%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-7-cc) * 0.4325 / var(--cp-scale-7-lc),
-              0.89 * var(--cp-scale-7-cc) * pow(0.5675 / (1 - var(--cp-scale-7-lc)), 1.2)
+              0.88 * var(--cp-scale-7-cc) * 0.4075 / var(--cp-scale-7-lc),
+              0.89 * var(--cp-scale-7-cc) * pow(0.5925 / (1 - var(--cp-scale-7-lc)), 1.2)
             )
           )
         )
         var(--cp-scale-7-h)
     ),
     oklch(
-      79%
+      82.12%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17) * (1 - 0.6 * 0.04 / 0.19)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15) * (1 - 0.6 * 0.0712 / 0.19)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-3-cc) * 0.79 / var(--cp-scale-3-lc),
-              0.89 * var(--cp-scale-3-cc) * pow(0.21 / (1 - var(--cp-scale-3-lc)), 1.2)
+              0.88 * var(--cp-scale-3-cc) * 0.8212 / var(--cp-scale-3-lc),
+              0.89 * var(--cp-scale-3-cc) * pow(0.1788 / (1 - var(--cp-scale-3-lc)), 1.2)
             )
           )
         )
@@ -1994,28 +2010,28 @@
   );
   --cp-sequential-8: light-dark(
     oklch(
-      36.12%
+      33.62%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-8-cc) * 0.3612 / var(--cp-scale-8-lc),
-              0.89 * var(--cp-scale-8-cc) * pow(0.6388 / (1 - var(--cp-scale-8-lc)), 1.2)
+              0.88 * var(--cp-scale-8-cc) * 0.3362 / var(--cp-scale-8-lc),
+              0.89 * var(--cp-scale-8-cc) * pow(0.6638 / (1 - var(--cp-scale-8-lc)), 1.2)
             )
           )
         )
         var(--cp-scale-8-h)
     ),
     oklch(
-      85.5%
+      88.56%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17) * (1 - 0.6 * 0.105 / 0.19)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15) * (1 - 0.6 * 0.1356 / 0.19)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-2-cc) * 0.855 / var(--cp-scale-2-lc),
-              0.89 * var(--cp-scale-2-cc) * pow(0.145 / (1 - var(--cp-scale-2-lc)), 1.2)
+              0.88 * var(--cp-scale-2-cc) * 0.8856 / var(--cp-scale-2-lc),
+              0.89 * var(--cp-scale-2-cc) * pow(0.1144 / (1 - var(--cp-scale-2-lc)), 1.2)
             )
           )
         )
@@ -2024,28 +2040,28 @@
   );
   --cp-sequential-9: light-dark(
     oklch(
-      29%
+      26.5%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-9-cc) * 0.29 / var(--cp-scale-9-lc),
-              0.89 * var(--cp-scale-9-cc) * pow(0.71 / (1 - var(--cp-scale-9-lc)), 1.2)
+              0.88 * var(--cp-scale-9-cc) * 0.265 / var(--cp-scale-9-lc),
+              0.89 * var(--cp-scale-9-cc) * pow(0.735 / (1 - var(--cp-scale-9-lc)), 1.2)
             )
           )
         )
         var(--cp-scale-9-h)
     ),
     oklch(
-      92%
+      95%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17) * (1 - 0.6 * 0.17 / 0.19)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15) * (1 - 0.6 * 0.2 / 0.19)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-1-cc) * 0.92 / var(--cp-scale-1-lc),
-              0.89 * var(--cp-scale-1-cc) * pow(0.08 / (1 - var(--cp-scale-1-lc)), 1.2)
+              0.88 * var(--cp-scale-1-cc) * 0.95 / var(--cp-scale-1-lc),
+              0.89 * var(--cp-scale-1-cc) * pow(0.05 / (1 - var(--cp-scale-1-lc)), 1.2)
             )
           )
         )
@@ -2056,7 +2072,7 @@
     oklch(
       42%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
@@ -2071,7 +2087,7 @@
     oklch(
       81%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17) * (1 - 0.6 * 0.06 / 0.19)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15) * (1 - 0.6 * 0.06 / 0.19)),
           max(
             0,
             min(
@@ -2086,15 +2102,15 @@
   );
   --cp-diverging-2: light-dark(
     oklch(
-      53%
+      52.5%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-opposite-cc) * 0.53 / var(--cp-scale-opposite-lc),
+              0.88 * var(--cp-scale-opposite-cc) * 0.525 / var(--cp-scale-opposite-lc),
               0.89 * var(--cp-scale-opposite-cc) *
-                pow(0.47 / (1 - var(--cp-scale-opposite-lc)), 1.2)
+                pow(0.475 / (1 - var(--cp-scale-opposite-lc)), 1.2)
             )
           )
         )
@@ -2103,7 +2119,7 @@
     oklch(
       72%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
@@ -2118,15 +2134,15 @@
   );
   --cp-diverging-3: light-dark(
     oklch(
-      64%
+      63%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-opposite-cc) * 0.64 / var(--cp-scale-opposite-lc),
+              0.88 * var(--cp-scale-opposite-cc) * 0.63 / var(--cp-scale-opposite-lc),
               0.89 * var(--cp-scale-opposite-cc) *
-                pow(0.36 / (1 - var(--cp-scale-opposite-lc)), 1.2)
+                pow(0.37 / (1 - var(--cp-scale-opposite-lc)), 1.2)
             )
           )
         )
@@ -2135,7 +2151,7 @@
     oklch(
       63%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
@@ -2150,15 +2166,15 @@
   );
   --cp-diverging-4: light-dark(
     oklch(
-      75%
+      73.5%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-opposite-cc) * 0.75 / var(--cp-scale-opposite-lc),
+              0.88 * var(--cp-scale-opposite-cc) * 0.735 / var(--cp-scale-opposite-lc),
               0.89 * var(--cp-scale-opposite-cc) *
-                pow(0.25 / (1 - var(--cp-scale-opposite-lc)), 1.2)
+                pow(0.265 / (1 - var(--cp-scale-opposite-lc)), 1.2)
             )
           )
         )
@@ -2167,7 +2183,7 @@
     oklch(
       54%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
@@ -2181,19 +2197,19 @@
     )
   );
   --cp-diverging-5: light-dark(
-    oklch(86% var(--cp-neutral-c) var(--cp-neutral-h)),
+    oklch(84.5% var(--cp-neutral-c) var(--cp-neutral-h)),
     oklch(38% var(--cp-neutral-c) var(--cp-neutral-h))
   );
   --cp-diverging-6: light-dark(
     oklch(
-      75%
+      73.5%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-accent-cc) * 0.75 / var(--cp-scale-accent-lc),
-              0.89 * var(--cp-scale-accent-cc) * pow(0.25 / (1 - var(--cp-scale-accent-lc)), 1.2)
+              0.88 * var(--cp-scale-accent-cc) * 0.735 / var(--cp-scale-accent-lc),
+              0.89 * var(--cp-scale-accent-cc) * pow(0.265 / (1 - var(--cp-scale-accent-lc)), 1.2)
             )
           )
         )
@@ -2202,7 +2218,7 @@
     oklch(
       54%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
@@ -2216,14 +2232,14 @@
   );
   --cp-diverging-7: light-dark(
     oklch(
-      64%
+      63%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-accent-cc) * 0.64 / var(--cp-scale-accent-lc),
-              0.89 * var(--cp-scale-accent-cc) * pow(0.36 / (1 - var(--cp-scale-accent-lc)), 1.2)
+              0.88 * var(--cp-scale-accent-cc) * 0.63 / var(--cp-scale-accent-lc),
+              0.89 * var(--cp-scale-accent-cc) * pow(0.37 / (1 - var(--cp-scale-accent-lc)), 1.2)
             )
           )
         )
@@ -2232,7 +2248,7 @@
     oklch(
       63%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
@@ -2246,14 +2262,14 @@
   );
   --cp-diverging-8: light-dark(
     oklch(
-      53%
+      52.5%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
-              0.88 * var(--cp-scale-accent-cc) * 0.53 / var(--cp-scale-accent-lc),
-              0.89 * var(--cp-scale-accent-cc) * pow(0.47 / (1 - var(--cp-scale-accent-lc)), 1.2)
+              0.88 * var(--cp-scale-accent-cc) * 0.525 / var(--cp-scale-accent-lc),
+              0.89 * var(--cp-scale-accent-cc) * pow(0.475 / (1 - var(--cp-scale-accent-lc)), 1.2)
             )
           )
         )
@@ -2262,7 +2278,7 @@
     oklch(
       72%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
@@ -2278,7 +2294,7 @@
     oklch(
       42%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15)),
           max(
             0,
             min(
@@ -2292,7 +2308,7 @@
     oklch(
       81%
         min(
-          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.17) * (1 - 0.6 * 0.06 / 0.19)),
+          calc(clamp(0.13, calc(var(--cp-accent-c) * 1.3), 0.15) * (1 - 0.6 * 0.06 / 0.19)),
           max(
             0,
             min(
@@ -2325,26 +2341,24 @@
   --cp-white: oklch(100% 0 0deg);
   --cp-black: oklch(0% 0 0deg);
   --cp-surface: var(--cp-surface-page);
-  --cp-surface-page: light-dark(var(--cp-neutral-2), var(--cp-neutral-1));
-  --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-2));
+  --cp-surface-page: light-dark(var(--cp-neutral-4), var(--cp-neutral-1));
+  --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-3));
+  /* What stands beside a list: the thing that is chosen in it. */
+  --cp-surface-beside: light-dark(var(--cp-neutral-3), var(--cp-neutral-4));
   --cp-surface-sunken: light-dark(
-    var(--cp-neutral-3),
-    oklch(16% calc(var(--cp-neutral-c) * 0.8) var(--cp-neutral-h))
+    oklch(93% calc(var(--cp-neutral-c) * 0.6) var(--cp-neutral-h)),
+    oklch(14% calc(var(--cp-neutral-c) * 0.7) var(--cp-neutral-h))
   );
-  --cp-surface-overlay: light-dark(
-    oklch(99.6% calc(var(--cp-neutral-c) * 0.5) var(--cp-neutral-h)),
-    var(--cp-neutral-3)
-  );
-  /* Step 4, not 3: a grey fill on a raised surface stays findable on a
-   * 1x screen (about 1.2:1 in both themes, where step 3 is 1.1). */
-  --cp-fill: var(--cp-neutral-4);
-  --cp-fill-hover: var(--cp-neutral-5);
+  --cp-surface-overlay: light-dark(var(--cp-neutral-1), var(--cp-neutral-5));
+  /* Ink, so a fill is as easy to see on each surface. */
+  --cp-fill: color-mix(in oklab, var(--cp-ink) 8%, transparent);
+  --cp-fill-hover: color-mix(in oklab, var(--cp-ink) 12%, transparent);
   /* A control's hover and press: its own ink over whatever it paints, so the
    * step holds on every fill and surface, where a fixed grey is 1.07:1 on
    * the sunken surface. Unregistered, so currentcolor is the reader's. */
   --cp-wash-hover: color-mix(in oklch, currentcolor 10%, transparent);
   --cp-wash-active: color-mix(in oklch, currentcolor 16%, transparent);
-  --cp-line: var(--cp-neutral-6);
+  --cp-line: color-mix(in oklab, var(--cp-ink) 9%, transparent);
   --cp-border: var(--cp-neutral-7);
   --cp-border-strong: var(--cp-neutral-8);
   --cp-ink: var(--cp-neutral-12);
@@ -2353,12 +2367,15 @@
   --cp-accent-ink: var(--cp-accent-11);
   --cp-accent-wash: var(--cp-accent-3);
   --cp-selected: var(--cp-accent-4);
-  /* A done fill: a green dark enough for white words in both themes, about 5:1. */
-  --cp-done-fill: oklch(from var(--cp-success-9) min(l, 0.52) c h);
+  --cp-done-fill: var(--cp-success-fill);
   --cp-selection-bg: var(--cp-accent-5);
+  /* In the mark alone. */
   --cp-brand: oklch(var(--cp-brand-l) var(--cp-brand-c) var(--cp-brand-h));
   --cp-on-brand: contrast-color(var(--cp-brand));
-  --cp-backdrop: oklch(from var(--cp-neutral-12) 15% c h / 45%);
+  --cp-backdrop: light-dark(
+    oklch(from var(--cp-black) l c h / 16%),
+    oklch(from var(--cp-black) l c h / 45%)
+  );
 
   /* Syntax colours. String, number and key are fixed hues, apart from the
    * status seeds, so a string never reads as a success; each clears 7:1 on
@@ -2372,26 +2389,11 @@
   --cp-syntax-inserted: var(--cp-success-4);
   --cp-syntax-deleted: var(--cp-danger-4);
 
-  /* The shell carries the app's brand: the solid brand in light, a deep tone
-   * of it in dark. Its hover and current fills move away from its ink. */
-  --cp-shell-bg: light-dark(
-    var(--cp-brand),
-    oklch(var(--cp-shell-dark-l) calc(var(--cp-brand-c) * var(--cp-shell-dark-k)) var(--cp-brand-h))
-  );
-  --cp-shell-ink: light-dark(
-    var(--cp-on-brand),
-    oklch(var(--cp-shell-ink-l) calc(var(--cp-brand-c) * var(--cp-shell-ink-k)) var(--cp-brand-h))
-  );
-  --cp-shell-current: color-mix(
-    in oklab,
-    var(--cp-shell-bg),
-    contrast-color(var(--cp-shell-ink)) 24%
-  );
-  --cp-shell-hover: color-mix(
-    in oklab,
-    var(--cp-shell-bg),
-    contrast-color(var(--cp-shell-ink)) 12%
-  );
+  /* The menu and the bar: a quiet grey between the page and a list. */
+  --cp-shell-bg: var(--cp-neutral-2);
+  --cp-shell-ink: var(--cp-ink);
+  --cp-shell-current: var(--cp-selected);
+  --cp-shell-hover: var(--cp-fill);
 }
 
 /* What follows from a role, computed again on every .cp element, so that an
@@ -2400,10 +2402,10 @@
   --cp-ink-disabled: color-mix(in oklab, var(--cp-ink-muted), transparent 45%);
   --cp-accent-hover: color-mix(
     in oklab,
-    var(--cp-accent),
-    contrast-color(contrast-color(var(--cp-accent))) var(--cp-solid-hover-mix)
+    var(--cp-accent-fill),
+    contrast-color(contrast-color(var(--cp-accent-fill))) var(--cp-solid-hover-mix)
   );
-  --cp-on-accent: contrast-color(var(--cp-accent));
+  --cp-on-accent: contrast-color(var(--cp-accent-fill));
   --cp-focus-ring: var(--cp-accent);
 }
 
@@ -2412,6 +2414,7 @@
   --cp-tone-3: var(--cp-accent-wash);
   --cp-tone-4: var(--cp-selected);
   --cp-tone-9: var(--cp-accent);
+  --cp-tone-fill: var(--cp-accent-fill);
   --cp-tone-10: var(--cp-accent-hover);
   --cp-tone-11: var(--cp-accent-ink);
   --cp-tone-on: var(--cp-on-accent);
@@ -2429,11 +2432,9 @@
   --cp-tone-9: var(--cp-series-overflow);
 }
 
-/* At lightness 0.43 at most, white words on the done fill clear 7:1 in both
- * themes. */
 @media (prefers-contrast: more) {
   :root {
-    --cp-done-fill: oklch(from var(--cp-success-9) min(l, 0.43) c h);
+    --cp-line: color-mix(in oklab, var(--cp-ink) 40%, transparent);
   }
 }
 
@@ -2787,8 +2788,9 @@
  * neutral hue; in-flow surfaces separate by a fill or one line, never both. */
 :root {
   --cp-shadow-overlay:
-    0 1px 2px oklch(from var(--cp-neutral-12) 20% c h / 12%),
-    0 8px 24px -4px oklch(from var(--cp-neutral-12) 20% c h / 18%);
+    0 0 0 var(--cp-line-w) var(--cp-line),
+    0 12px 36px
+      light-dark(oklch(from var(--cp-black) l c h / 20%), oklch(from var(--cp-black) l c h / 45%));
   /* A piece that slides on its track: a knob, a pill. */
   --cp-shadow-knob: 0 1px 3px oklch(from var(--cp-neutral-12) 20% c h / 18%);
   /* A sticky bar over the page; anything floating is in the top layer. */
@@ -3963,7 +3965,7 @@ a.cp-wordmark {
   }
 
   .cp-nav > .cp-nav-item > .cp-badge:not([data-variant]) {
-    background: var(--cp-accent);
+    background: var(--cp-accent-fill);
     color: var(--cp-on-accent);
   }
 
@@ -4030,14 +4032,14 @@ a.cp-wordmark {
 .cp-header-status[data-state="problem"] {
   --cp-status-glyph: url("../icons/svg/circle-x.svg");
 
-  background: var(--cp-danger-9);
+  background: var(--cp-danger-fill);
   color: var(--cp-danger-on);
 }
 
 .cp-header-status[data-state="warning"] {
   --cp-status-glyph: url("../icons/svg/triangle-alert.svg");
 
-  background: var(--cp-warning-9);
+  background: var(--cp-warning-fill);
   color: var(--cp-warning-on);
 }
 
@@ -4048,7 +4050,7 @@ a.cp-wordmark {
 
   outline: 2px dashed oklch(from var(--cp-shell-ink) l c h / 70%);
   outline-offset: -2px;
-  background: var(--cp-danger-9);
+  background: var(--cp-danger-fill);
   color: var(--cp-danger-on);
 }
 
@@ -4255,7 +4257,7 @@ a.cp-wordmark {
 }
 
 .cp-button[data-variant="primary"] {
-  background: var(--cp-tone-9);
+  background: var(--cp-tone-fill);
   color: var(--cp-tone-on);
 }
 
@@ -4646,8 +4648,8 @@ span.cp-checkbox::after {
 
 .cp-checkbox:is(:checked, :indeterminate),
 :is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox {
-  background: var(--cp-accent);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-accent);
+  background: var(--cp-accent-fill);
+  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-accent-fill);
 }
 
 .cp-checkbox:checked,
@@ -4785,8 +4787,8 @@ span.cp-checkbox::after {
 }
 
 .cp-radio:checked {
-  background: var(--cp-accent);
-  box-shadow: inset 0 0 0 calc(var(--cp-radio-size) / 2) var(--cp-accent);
+  background: var(--cp-accent-fill);
+  box-shadow: inset 0 0 0 calc(var(--cp-radio-size) / 2) var(--cp-accent-fill);
 }
 
 .cp-radio:checked::before {
@@ -9896,7 +9898,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 .cp-list-row[aria-current]:not([aria-current="false"]) .cp-badge,
 :where(li) > label.cp-list-row > :is(.cp-checkbox, .cp-radio):checked ~ * .cp-badge {
-  background: var(--cp-accent);
+  background: var(--cp-accent-fill);
   color: var(--cp-on-accent);
 }
 
@@ -10837,7 +10839,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 @keyframes cp-chip-flash {
   0%,
   18% {
-    background: var(--cp-tone-9);
+    background: var(--cp-tone-fill);
     color: var(--cp-tone-on);
   }
 }
@@ -10876,7 +10878,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   padding-block: calc(round(nearest, (var(--cp-badge-size) + 1cap) / 2, 1px) - 1cap) 0;
   padding-inline: 0.375rem;
   border-radius: var(--cp-radius-round);
-  background: var(--cp-accent);
+  background: var(--cp-accent-fill);
   color: var(--cp-on-accent);
   font-size: var(--cp-text-xs);
   font-weight: var(--cp-weight-heading);
@@ -13625,8 +13627,8 @@ button.cp-figure[aria-expanded="true"]::after {
 .cp-steps > li[data-state="current"]::before {
   outline: 2px solid var(--cp-accent);
   outline-offset: 2px;
-  background: var(--cp-accent);
-  box-shadow: inset 0 0 0 2px var(--cp-accent);
+  background: var(--cp-accent-fill);
+  box-shadow: inset 0 0 0 2px var(--cp-accent-fill);
   color: var(--cp-on-accent);
 }
 
@@ -14940,7 +14942,7 @@ button.cp-button:is([data-cp-confirm], .cp-copy)[data-async-status="success"]:no
 }
 
 button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled) {
-  background: var(--cp-done-paint, var(--cp-danger-9));
+  background: var(--cp-done-paint, var(--cp-danger-fill));
   color: var(--cp-danger-on);
 }
 
@@ -15042,7 +15044,7 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
   --cp-done-paint: transparent;
 
   border-radius: var(--cp-radius-control);
-  background: var(--cp-tone-9);
+  background: var(--cp-tone-fill);
   transition:
     background-color var(--cp-dur-slow) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out);
@@ -15527,7 +15529,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 
 .cp-filter-chip[aria-pressed="true"] {
   border-color: transparent;
-  background: var(--cp-accent);
+  background: var(--cp-accent-fill);
   color: var(--cp-on-accent);
   font-weight: var(--cp-weight-medium);
 }
@@ -15546,7 +15548,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 
 .cp-filter-chip[aria-pressed="true"] > .cp-badge {
   background: var(--cp-on-accent);
-  color: var(--cp-accent);
+  color: var(--cp-accent-fill);
 }
 
 /* Under reduced motion the check takes its width at once and only fades. */

@@ -2,8 +2,9 @@
  * neutral hue; in-flow surfaces separate by a fill or one line, never both. */
 :root {
   --cp-shadow-overlay:
-    0 1px 2px oklch(from var(--cp-neutral-12) 20% c h / 12%),
-    0 8px 24px -4px oklch(from var(--cp-neutral-12) 20% c h / 18%);
+    0 0 0 var(--cp-line-w) var(--cp-line),
+    0 12px 36px
+      light-dark(oklch(from var(--cp-black) l c h / 20%), oklch(from var(--cp-black) l c h / 45%));
   /* A piece that slides on its track: a knob, a pill. */
   --cp-shadow-knob: 0 1px 3px oklch(from var(--cp-neutral-12) 20% c h / 18%);
   /* A sticky bar over the page; anything floating is in the top layer. */

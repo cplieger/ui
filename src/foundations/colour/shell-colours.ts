@@ -1,5 +1,5 @@
 /**
- * Each theme's header and page colour as sRGB hex, from an app's seeds file,
+ * Each theme's menu and page colour as sRGB hex, from an app's seeds file,
  * for the browser chrome a page's `theme-color` metas paint. The colours come
  * from contrast.ts, the maths ladders.css is drawn from.
  * @module
@@ -8,19 +8,15 @@
 import {
   type Colour,
   clamp,
-  headerFailures,
+  DEFAULT_NEUTRAL,
   LADDER,
   ladderFailures,
   linearSrgb,
-  SHELL,
   steps,
 } from "./contrast.js";
 
-/** The seeds the shell colours depend on, resolved: the brand already
- *  follows the accent where the file says so or is silent. */
+/** The seeds the shell colours depend on. */
 export interface Seeds {
-  brandH: number;
-  brandC: number;
   neutralH: number;
   neutralC: number;
 }
@@ -39,26 +35,14 @@ export class SeedError extends Error {
   }
 }
 
-// seeds.css's values; a node test pins the two together.
-const ACCENT_H = 255;
-const ACCENT_C = 0.13;
-
-/** ui's default seeds, which an empty seeds file resolves to. */
+/** ui's default seeds, which an empty seeds file resolves to; a node test pins
+ *  them to seeds.css. */
 export const DEFAULT_SEEDS: Readonly<Seeds> = {
-  brandH: ACCENT_H,
-  brandC: ACCENT_C,
-  neutralH: 260,
-  neutralC: 0.008,
+  neutralH: DEFAULT_NEUTRAL.hue,
+  neutralC: DEFAULT_NEUTRAL.chroma,
 };
 
-const SEEDS = [
-  "--cp-brand-h",
-  "--cp-brand-c",
-  "--cp-accent-h",
-  "--cp-accent-c",
-  "--cp-neutral-h",
-  "--cp-neutral-c",
-] as const;
+const SEEDS = ["--cp-neutral-h", "--cp-neutral-c"] as const;
 type Seed = (typeof SEEDS)[number];
 const isSeed = (name: string): name is Seed => (SEEDS as readonly string[]).includes(name);
 
@@ -71,8 +55,7 @@ interface Found {
 
 /** Reads the seeds declared directly in the file's top-level `:root` rules.
  *  Throws SeedError for a seed anywhere else, a value other than a plain
- *  number (or, for a brand seed, the accent's `var()`), a negative chroma, a
- *  duplicate, or braces that do not balance. */
+ *  number, a negative chroma, a duplicate, or braces that do not balance. */
 export function parseSeeds(css: string, file: string): Seeds {
   const fail = (line: number, why: string): never => {
     throw new SeedError(file, line, why);
@@ -97,14 +80,8 @@ export function parseSeeds(css: string, file: string): Seeds {
       );
     }
     const value = colon === -1 ? "" : text.slice(colon + 1).trim();
-    const ref =
-      name === "--cp-brand-h"
-        ? "var(--cp-accent-h)"
-        : name === "--cp-brand-c"
-          ? "var(--cp-accent-c)"
-          : null;
-    if (!NUMBER.test(value) && value !== ref) {
-      fail(line, `${name}: ${value} is not a plain number${ref === null ? "" : ` or ${ref}`}`);
+    if (!NUMBER.test(value)) {
+      fail(line, `${name}: ${value} is not a plain number`);
     }
     // oklch() clamps a negative chroma to 0, which the hex would not.
     if (name.endsWith("-c") && value.startsWith("-")) {
@@ -186,13 +163,9 @@ export function parseSeeds(css: string, file: string): Seeds {
 
   const number = (name: Seed, fallback: number): number => {
     const f = found.get(name);
-    return f === undefined || !NUMBER.test(f.value) ? fallback : Number(f.value);
+    return f === undefined ? fallback : Number(f.value);
   };
-  const accentH = number("--cp-accent-h", ACCENT_H);
-  const accentC = number("--cp-accent-c", ACCENT_C);
   return {
-    brandH: number("--cp-brand-h", accentH),
-    brandC: number("--cp-brand-c", accentC),
     neutralH: number("--cp-neutral-h", DEFAULT_SEEDS.neutralH),
     neutralC: number("--cp-neutral-c", DEFAULT_SEEDS.neutralC),
   };
@@ -202,29 +175,25 @@ function newlines(s: string): number {
   return s.split("\n").length - 1;
 }
 
-/** What leaves sRGB or under its contrast floor in the header and the neutral
- *  ladder the seeds draw, in contrast.ts's words, each ladder line led by
- *  "neutral"; empty when the seeds are inside the envelope the hex is exact
- *  for. */
+/** What leaves sRGB or under its contrast floor in the neutral ladder the seeds
+ *  draw, in contrast.ts's words, each line led by "neutral"; empty when the
+ *  seeds are inside the envelope the hex is exact for. */
 export function envelopeFailures(seeds: Seeds): string[] {
-  return [
-    ...headerFailures(seeds.brandH, seeds.brandC),
-    ...ladderFailures("neutral", seeds.neutralH, seeds.neutralC).map((f) => `neutral ${f}`),
-  ];
+  return ladderFailures("neutral", seeds.neutralH, seeds.neutralC).map((f) => `neutral ${f}`);
 }
 
 /** Each theme's `--cp-shell-bg` and `--cp-surface-page`, as lower-case `#rrggbb`.
  *  Exact only for seeds `envelopeFailures` passes, which the caller checks first. */
 export function shellColours(seeds: Seeds): ShellColours {
-  const { brandH, brandC, neutralH, neutralC } = seeds;
-  const page = (theme: "light" | "dark", step: number): string =>
-    hex(steps("neutral", theme, "normal", neutralH, neutralC, LADDER)[step] ?? [0, 0, 0]);
+  const grey = (theme: "light" | "dark", step: number): string =>
+    hex(
+      steps("neutral", theme, "normal", seeds.neutralH, seeds.neutralC, LADDER)[step - 1] ?? [
+        0, 0, 0,
+      ],
+    );
   return {
-    light: { shell: hex([LADDER.normal.light[8] ?? 0, brandC, brandH]), page: page("light", 1) },
-    dark: {
-      shell: hex([SHELL.normal.darkL, brandC * SHELL.normal.darkK, brandH]),
-      page: page("dark", 0),
-    },
+    light: { shell: grey("light", 2), page: grey("light", 4) },
+    dark: { shell: grey("dark", 2), page: grey("dark", 1) },
   };
 }
 

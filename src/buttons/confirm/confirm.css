@@ -98,7 +98,7 @@ button.cp-button:is([data-cp-confirm], .cp-copy)[data-async-status="success"]:no
 }
 
 button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled) {
-  background: var(--cp-done-paint, var(--cp-danger-9));
+  background: var(--cp-done-paint, var(--cp-danger-fill));
   color: var(--cp-danger-on);
 }
 

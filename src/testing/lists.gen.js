@@ -250,15 +250,15 @@ export const SEED_PROPERTIES = [
 ];
 
 export const SEED_DEFAULTS = new Map([
-  ["--cp-neutral-h", 260],
-  ["--cp-neutral-c", 0.008],
+  ["--cp-neutral-h", 45],
+  ["--cp-neutral-c", 0.012],
   ["--cp-accent-h", 255],
-  ["--cp-accent-c", 0.13],
-  ["--cp-danger-h", 27],
-  ["--cp-danger-c", 0.15],
-  ["--cp-warning-h", 75],
+  ["--cp-accent-c", 0.17],
+  ["--cp-danger-h", 25],
+  ["--cp-danger-c", 0.17],
+  ["--cp-warning-h", 70],
   ["--cp-warning-c", 0.12],
-  ["--cp-success-h", 150],
+  ["--cp-success-h", 158],
   ["--cp-success-c", 0.12],
 ]);
 

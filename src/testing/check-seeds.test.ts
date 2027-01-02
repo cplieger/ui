@@ -28,23 +28,21 @@ describe("checkSeeds on an app's colour seeds", () => {
     expect(checkSeeds(SEEDS_AND_LOGO.css)).toEqual([]);
   });
 
-  it("finds an accent whose chroma leaves sRGB, as the accent and as the brand that follows it", () => {
+  it("finds an accent whose chroma leaves sRGB, once, for no brand is set", () => {
     const found = checkSeeds(":root { --cp-accent-h: 195; --cp-accent-c: 0.2; }");
     expect(found.every((f) => f.rule === "seed")).toBe(true);
     expect(found.some((f) => f.detail.includes("outside sRGB"))).toBe(true);
     expect([...new Set(found.map((f) => f.where))].sort()).toEqual([
       "--cp-accent-h, --cp-accent-c",
-      "--cp-brand-h, --cp-brand-c",
     ]);
   });
 
-  it("checks a brand of its own on the header only, and the accent apart from it", () => {
+  it("checks a brand of its own, and the accent apart from it", () => {
     const found = checkSeeds(":root { --cp-brand-h: 140; --cp-brand-c: 0.4; }");
     expect(wheres(":root { --cp-brand-h: 140; --cp-brand-c: 0.4; }")).toEqual([
       "--cp-brand-h, --cp-brand-c",
     ]);
-    expect(found.some((f) => f.detail.includes("header"))).toBe(true);
-    expect(found.every((f) => f.detail.includes("header"))).toBe(true);
+    expect(found.some((f) => f.detail.includes("outside sRGB"))).toBe(true);
   });
 
   it.each([

@@ -1,9 +1,4 @@
-import {
-  headerFailures,
-  ladderFailures,
-  failures,
-  type Shape,
-} from "../foundations/colour/contrast.js";
+import { ladderFailures, failures, type Shape } from "../foundations/colour/contrast.js";
 import { blocks, declarations, mask, NUMBER, selects } from "./check-css.js";
 import type { Finding } from "./finding.js";
 import { SEED_DEFAULTS } from "./lists.gen.js";
@@ -18,8 +13,8 @@ const LADDERS: readonly (readonly [string, Shape])[] = [
 
 /** Reports, as `seed` findings, every colour an app's seeds draw outside
  *  sRGB or under its contrast floor, in both themes and both contrast modes:
- *  each family's twelve steps, the header its brand draws (the accent's,
- *  unless the app sets a brand), and each tone of its own. A seed that is no
+ *  each family's twelve steps, its brand's where it sets one, and each tone of
+ *  its own. A seed that is no
  *  bare number is `checkCSS`'s finding, and ui's default stands for it. */
 export function checkSeeds(css: string): readonly Finding[] {
   const root = new Map<string, number>();
@@ -54,9 +49,11 @@ export function checkSeeds(css: string): readonly Finding[] {
         : ladderFailures(shape, seed(h), seed(c));
     report(`${h}, ${c}`, found);
   }
-  const brandH = root.get("--cp-brand-h") ?? seed("--cp-accent-h");
-  const brandC = root.get("--cp-brand-c") ?? seed("--cp-accent-c");
-  report("--cp-brand-h, --cp-brand-c", headerFailures(brandH, brandC));
+  if (root.has("--cp-brand-h") || root.has("--cp-brand-c")) {
+    const h = root.get("--cp-brand-h") ?? seed("--cp-accent-h");
+    const c = root.get("--cp-brand-c") ?? seed("--cp-accent-c");
+    report("--cp-brand-h, --cp-brand-c", ladderFailures("accent", h, c));
+  }
   for (const [tone, set] of tones) {
     const h = set.get("--cp-tone-h") ?? seed("--cp-accent-h");
     const c = set.get("--cp-tone-c") ?? seed("--cp-accent-c");

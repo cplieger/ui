@@ -1,17 +1,17 @@
 /* Seeds: the only colour values an app chooses, in its own unlayered :root.
  * Hue in degrees, chroma in oklch units, under docs/design.md's envelope. */
 :root {
-  --cp-neutral-h: 260;
-  --cp-neutral-c: 0.008;
+  --cp-neutral-h: 45;
+  --cp-neutral-c: 0.012;
   --cp-accent-h: 255;
-  --cp-accent-c: 0.13;
+  --cp-accent-c: 0.17;
   --cp-brand-h: var(--cp-accent-h);
   --cp-brand-c: var(--cp-accent-c);
-  --cp-danger-h: 27;
-  --cp-danger-c: 0.15;
-  --cp-warning-h: 75;
+  --cp-danger-h: 25;
+  --cp-danger-c: 0.17;
+  --cp-warning-h: 70;
   --cp-warning-c: 0.12;
-  --cp-success-h: 150;
+  --cp-success-h: 158;
   --cp-success-c: 0.12;
   --cp-tone-h: var(--cp-accent-h);
   --cp-tone-c: var(--cp-accent-c);

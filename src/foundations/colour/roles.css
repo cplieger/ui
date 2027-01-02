@@ -16,26 +16,24 @@
   --cp-white: oklch(100% 0 0deg);
   --cp-black: oklch(0% 0 0deg);
   --cp-surface: var(--cp-surface-page);
-  --cp-surface-page: light-dark(var(--cp-neutral-2), var(--cp-neutral-1));
-  --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-2));
+  --cp-surface-page: light-dark(var(--cp-neutral-4), var(--cp-neutral-1));
+  --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-3));
+  /* What stands beside a list: the thing that is chosen in it. */
+  --cp-surface-beside: light-dark(var(--cp-neutral-3), var(--cp-neutral-4));
   --cp-surface-sunken: light-dark(
-    var(--cp-neutral-3),
-    oklch(16% calc(var(--cp-neutral-c) * 0.8) var(--cp-neutral-h))
+    oklch(93% calc(var(--cp-neutral-c) * 0.6) var(--cp-neutral-h)),
+    oklch(14% calc(var(--cp-neutral-c) * 0.7) var(--cp-neutral-h))
   );
-  --cp-surface-overlay: light-dark(
-    oklch(99.6% calc(var(--cp-neutral-c) * 0.5) var(--cp-neutral-h)),
-    var(--cp-neutral-3)
-  );
-  /* Step 4, not 3: a grey fill on a raised surface stays findable on a
-   * 1x screen (about 1.2:1 in both themes, where step 3 is 1.1). */
-  --cp-fill: var(--cp-neutral-4);
-  --cp-fill-hover: var(--cp-neutral-5);
+  --cp-surface-overlay: light-dark(var(--cp-neutral-1), var(--cp-neutral-5));
+  /* Ink, so a fill is as easy to see on each surface. */
+  --cp-fill: color-mix(in oklab, var(--cp-ink) 8%, transparent);
+  --cp-fill-hover: color-mix(in oklab, var(--cp-ink) 12%, transparent);
   /* A control's hover and press: its own ink over whatever it paints, so the
    * step holds on every fill and surface, where a fixed grey is 1.07:1 on
    * the sunken surface. Unregistered, so currentcolor is the reader's. */
   --cp-wash-hover: color-mix(in oklch, currentcolor 10%, transparent);
   --cp-wash-active: color-mix(in oklch, currentcolor 16%, transparent);
-  --cp-line: var(--cp-neutral-6);
+  --cp-line: color-mix(in oklab, var(--cp-ink) 9%, transparent);
   --cp-border: var(--cp-neutral-7);
   --cp-border-strong: var(--cp-neutral-8);
   --cp-ink: var(--cp-neutral-12);
@@ -44,12 +42,15 @@
   --cp-accent-ink: var(--cp-accent-11);
   --cp-accent-wash: var(--cp-accent-3);
   --cp-selected: var(--cp-accent-4);
-  /* A done fill: a green dark enough for white words in both themes, about 5:1. */
-  --cp-done-fill: oklch(from var(--cp-success-9) min(l, 0.52) c h);
+  --cp-done-fill: var(--cp-success-fill);
   --cp-selection-bg: var(--cp-accent-5);
+  /* In the mark alone. */
   --cp-brand: oklch(var(--cp-brand-l) var(--cp-brand-c) var(--cp-brand-h));
   --cp-on-brand: contrast-color(var(--cp-brand));
-  --cp-backdrop: oklch(from var(--cp-neutral-12) 15% c h / 45%);
+  --cp-backdrop: light-dark(
+    oklch(from var(--cp-black) l c h / 16%),
+    oklch(from var(--cp-black) l c h / 45%)
+  );
 
   /* Syntax colours. String, number and key are fixed hues, apart from the
    * status seeds, so a string never reads as a success; each clears 7:1 on
@@ -63,26 +64,11 @@
   --cp-syntax-inserted: var(--cp-success-4);
   --cp-syntax-deleted: var(--cp-danger-4);
 
-  /* The shell carries the app's brand: the solid brand in light, a deep tone
-   * of it in dark. Its hover and current fills move away from its ink. */
-  --cp-shell-bg: light-dark(
-    var(--cp-brand),
-    oklch(var(--cp-shell-dark-l) calc(var(--cp-brand-c) * var(--cp-shell-dark-k)) var(--cp-brand-h))
-  );
-  --cp-shell-ink: light-dark(
-    var(--cp-on-brand),
-    oklch(var(--cp-shell-ink-l) calc(var(--cp-brand-c) * var(--cp-shell-ink-k)) var(--cp-brand-h))
-  );
-  --cp-shell-current: color-mix(
-    in oklab,
-    var(--cp-shell-bg),
-    contrast-color(var(--cp-shell-ink)) 24%
-  );
-  --cp-shell-hover: color-mix(
-    in oklab,
-    var(--cp-shell-bg),
-    contrast-color(var(--cp-shell-ink)) 12%
-  );
+  /* The menu and the bar: a quiet grey between the page and a list. */
+  --cp-shell-bg: var(--cp-neutral-2);
+  --cp-shell-ink: var(--cp-ink);
+  --cp-shell-current: var(--cp-selected);
+  --cp-shell-hover: var(--cp-fill);
 }
 
 /* What follows from a role, computed again on every .cp element, so that an
@@ -91,10 +77,10 @@
   --cp-ink-disabled: color-mix(in oklab, var(--cp-ink-muted), transparent 45%);
   --cp-accent-hover: color-mix(
     in oklab,
-    var(--cp-accent),
-    contrast-color(contrast-color(var(--cp-accent))) var(--cp-solid-hover-mix)
+    var(--cp-accent-fill),
+    contrast-color(contrast-color(var(--cp-accent-fill))) var(--cp-solid-hover-mix)
   );
-  --cp-on-accent: contrast-color(var(--cp-accent));
+  --cp-on-accent: contrast-color(var(--cp-accent-fill));
   --cp-focus-ring: var(--cp-accent);
 }
 
@@ -103,6 +89,7 @@
   --cp-tone-3: var(--cp-accent-wash);
   --cp-tone-4: var(--cp-selected);
   --cp-tone-9: var(--cp-accent);
+  --cp-tone-fill: var(--cp-accent-fill);
   --cp-tone-10: var(--cp-accent-hover);
   --cp-tone-11: var(--cp-accent-ink);
   --cp-tone-on: var(--cp-on-accent);
@@ -120,10 +107,8 @@
   --cp-tone-9: var(--cp-series-overflow);
 }
 
-/* At lightness 0.43 at most, white words on the done fill clear 7:1 in both
- * themes. */
 @media (prefers-contrast: more) {
   :root {
-    --cp-done-fill: oklch(from var(--cp-success-9) min(l, 0.43) c h);
+    --cp-line: color-mix(in oklab, var(--cp-ink) 40%, transparent);
   }
 }

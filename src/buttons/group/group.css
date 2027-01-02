@@ -50,7 +50,7 @@
   --cp-done-paint: transparent;
 
   border-radius: var(--cp-radius-control);
-  background: var(--cp-tone-9);
+  background: var(--cp-tone-fill);
   transition:
     background-color var(--cp-dur-slow) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out);

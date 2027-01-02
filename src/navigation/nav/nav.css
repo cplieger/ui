@@ -148,7 +148,7 @@
   }
 
   .cp-nav > .cp-nav-item > .cp-badge:not([data-variant]) {
-    background: var(--cp-accent);
+    background: var(--cp-accent-fill);
     color: var(--cp-on-accent);
   }
 

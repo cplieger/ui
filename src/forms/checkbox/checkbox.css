@@ -76,8 +76,8 @@ span.cp-checkbox::after {
 
 .cp-checkbox:is(:checked, :indeterminate),
 :is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox {
-  background: var(--cp-accent);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-accent);
+  background: var(--cp-accent-fill);
+  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-accent-fill);
 }
 
 .cp-checkbox:checked,

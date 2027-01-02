@@ -13,13 +13,14 @@ import {
   inGamut,
   inkIsWhite,
   LADDER,
+  isPale,
   lightSolidL,
   linearSrgb,
   luminance,
   type Mode,
+  PALE_CHROMA,
   ratio,
   type Shape,
-  SHELL,
   SOLID_DIP,
   SOLID_DIP_HUE,
   SOLID_DIP_POWER,
@@ -72,11 +73,13 @@ const TONE = ["cp-tone", "--cp-tone-h", "--cp-tone-c", "accent"] as const;
 const pct = (v: number) => `${String(Number((v * 100).toFixed(1)))}%`;
 
 function stepExpr(shape: Shape, i: number, theme: Theme, mode: Mode, h: string, c: string) {
-  const dips = i === 8 && theme === "light" && mode === "normal";
+  const dips = i === 8 && shape === "accent" && theme === "light" && mode === "normal";
   const l = dips
-    ? `calc(${pct(LADDER[mode][theme][i] ?? 0)} - ${pct(SOLID_DIP)} * pow(max(0, cos((var(${h}) - ${String(SOLID_DIP_HUE)}) * 1deg)), ${String(SOLID_DIP_POWER)}))`
-    : pct(LADDER[mode][theme][i] ?? 0);
-  return `oklch(${l} calc(var(${c}) * ${String(factor(shape, theme, mode, i))}) var(${h}))`;
+    ? `calc(${pct(LADDER[shape][mode][theme][i] ?? 0)} - ${pct(SOLID_DIP)} * pow(max(0, cos((var(${h}) - ${String(SOLID_DIP_HUE)}) * 1deg)), ${String(SOLID_DIP_POWER)}))`
+    : pct(LADDER[shape][mode][theme][i] ?? 0);
+  const chroma =
+    shape === "accent" && isPale(theme, i) ? `min(var(${c}), ${String(PALE_CHROMA)})` : `var(${c})`;
+  return `oklch(${l} calc(${chroma} * ${String(factor(shape, theme, mode, i))}) var(${h}))`;
 }
 
 function ladder(family: readonly [string, string, string, Shape], mode: Mode): string[] {
@@ -86,7 +89,7 @@ function ladder(family: readonly [string, string, string, Shape], mode: Mode): s
     if (i === 9) {
       // Hover on a solid moves away from its ink, so its contrast rises.
       out.push(
-        `--${p}-10: color-mix(in oklab, var(--${p}-9), contrast-color(contrast-color(var(--${p}-9))) var(--cp-solid-hover-mix));`,
+        `--${p}-10: color-mix(in oklab, var(--${p}-fill), contrast-color(contrast-color(var(--${p}-fill))) var(--cp-solid-hover-mix));`,
       );
       continue;
     }
@@ -94,20 +97,16 @@ function ladder(family: readonly [string, string, string, Shape], mode: Mode): s
     const dark = stepExpr(shape, i, "dark", mode, h, c);
     out.push(`--${p}-${String(i + 1)}: light-dark(${light}, ${dark});`);
   }
-  out.push(`--${p}-on: contrast-color(var(--${p}-9));`);
+  // The ground under words: the light theme's solid in both.
+  const fill =
+    mode === "normal" && shape === "accent"
+      ? stepExpr(shape, 8, "light", mode, h, c)
+      : `var(--${p}-9)`;
+  out.push(`--${p}-fill: ${fill};`, `--${p}-on: contrast-color(var(--${p}-fill));`);
   return out;
 }
 
-function shell(mode: Mode): string {
-  const { darkL, darkK, inkL, inkK } = SHELL[mode];
-  return [
-    `--cp-brand-l: ${pct(LADDER[mode].light[8] ?? 0)};`,
-    `--cp-shell-dark-l: ${pct(darkL)};`,
-    `--cp-shell-dark-k: ${String(darkK)};`,
-    `--cp-shell-ink-l: ${pct(inkL)};`,
-    `--cp-shell-ink-k: ${String(inkK)};`,
-  ].join(" ");
-}
+const brand = (mode: Mode): string => `--cp-brand-l: ${pct(LADDER.accent[mode].light[8] ?? 0)};`;
 
 // Harmony colours, the accent's split complement tuned after the method of
 // pro-color-harmonies (docs/design-colour.md states the rules). A partner
@@ -158,7 +157,7 @@ function turned(hue: number, turn: number): number {
 function harmony(hue: number, chroma: number, theme: Theme, mode: Mode = "normal"): Colour[] {
   const l9 = HARMONY.l9[theme];
   const { floor, more } = HARMONY;
-  const moreL9 = LADDER.more[theme][8] ?? 0;
+  const moreL9 = LADDER.accent.more[theme][8] ?? 0;
   const capOf = ([a, b, centre, power]: Cap, h: number) =>
     a - b * Math.max(0, cos(h - centre)) ** power;
   const partner = (turn: number): Colour => {
@@ -175,7 +174,11 @@ function harmony(hue: number, chroma: number, theme: Theme, mode: Mode = "normal
   };
   // The lead is the accent's own step 9, white-ink dip included.
   const lead =
-    mode === "more" ? moreL9 : theme === "light" ? lightSolidL(hue) : (LADDER.normal.dark[8] ?? 0);
+    mode === "more"
+      ? moreL9
+      : theme === "light"
+        ? lightSolidL(hue)
+        : (LADDER.accent.normal.dark[8] ?? 0);
   return [
     [lead, chroma, hue],
     ...HARMONY.turns.map(partner),
@@ -215,7 +218,7 @@ function partnerCss(theme: Theme, h: string): string {
 // The partner under prefers-contrast: more, as `harmony` computes it.
 function partnerMoreCss(theme: Theme, h: string): string {
   const { floor, more } = HARMONY;
-  const l9 = LADDER.more[theme][8] ?? 0;
+  const l9 = LADDER.accent.more[theme][8] ?? 0;
   const lift = `calc(${num(floor.base)} + ${num(floor.amp)} * pow(max(0, cos((${h} - ${String(floor.peak)}) * 1deg)), ${String(floor.power)}))`;
   const l =
     theme === "dark"
@@ -265,14 +268,14 @@ function harmonyBlock(): string {
 const SERIES = {
   turns: [0, 150, 210, 30, 60, 90, 120, 240, 270],
   // light bright: a + r1 * cos(h - p1) + r2 * cos(2 * (h - p2)); deep is step below
-  light: { a: 0.6276, r1: 0.019, p1: -7, r2: 0.0023, p2: 80, step: 0.18 },
+  light: { a: 0.615, r1: 0.019, p1: -7, r2: 0.0023, p2: 80, step: 0.18 },
   dark: { bright: 0.8, deep: 0.6 },
   chroma: { k: 1.3, min: 0.13, max: 0.2 },
   // a - b1 * max(0, cos(h - c1))^p1 - b2 * max(0, cos(h - c2))^p2
   cap: {
     light: {
-      bright: [0.18, 0.038, 91, 5, 0.073, 199, 3],
-      deep: [0.154, 0.034, 91, 7, 0.07, 199, 3],
+      bright: [0.175, 0.038, 91, 5, 0.073, 199, 3],
+      deep: [0.15, 0.034, 91, 7, 0.07, 199, 3],
     },
     dark: {
       bright: [0.169, 0.07, 255, 1, 0.059, 24, 4],
@@ -369,19 +372,19 @@ function seriesBlock(): string {
 // thresholds the rules were fitted to.
 const SCALE = {
   // step 1's lightness, then step 9's, in equal steps
-  sequential: { light: [0.86, 0.29], dark: [0.4, 0.92] },
+  sequential: { light: [0.835, 0.265], dark: [0.435, 0.95] },
   turn: { max: 30, light: HARMONY.floor.peak, dark: 265 },
-  // The slots' factor and floor. A ceiling of 0.18 puts dark neighbours
-  // 0.046 apart under protanopia; 0.17 is the highest that keeps 0.05.
-  chroma: { k: SERIES.chroma.k, min: SERIES.chroma.min, max: 0.17 },
+  // The slots' factor and floor, under a ceiling that keeps dark neighbours 0.05
+  // apart under protanopia.
+  chroma: { k: SERIES.chroma.k, min: SERIES.chroma.min, max: 0.15 },
   // above knee, chroma tapers linearly to top of itself at ceil: a vivid
   // light cyan reads as white to a protanope
   taper: { knee: 0.75, ceil: 0.94, top: 0.4 },
   // the arms' lightness outward from the middle; dark arms start 16 points
   // out, since a protanope's red darkens onto the grey
   diverging: {
-    middle: { light: 0.86, dark: 0.38 },
-    arm: { light: [0.75, 0.64, 0.53, 0.42], dark: [0.54, 0.63, 0.72, 0.81] },
+    middle: { light: 0.845, dark: 0.38 },
+    arm: { light: [0.735, 0.63, 0.525, 0.42], dark: [0.54, 0.63, 0.72, 0.81] },
   },
   // Gamut cap, Ottosson's cusp triangle
   // (https://bottosson.github.io/posts/gamutclipping/): the cusp's lightness
@@ -578,7 +581,7 @@ function scaleBlock(): string {
 
 function colourBlock(): string {
   const rules = (mode: Mode): string =>
-    `:root { ${mode === "normal" ? `--cp-solid-hover-mix: ${String(SOLID_HOVER_MIX * 100)}%;` : ""} ${shell(mode)} ${ROOT_FAMILIES.flatMap((f) => ladder(f, mode)).join(" ")} }
+    `:root { ${mode === "normal" ? `--cp-solid-hover-mix: ${String(SOLID_HOVER_MIX * 100)}%;` : ""} ${brand(mode)} ${ROOT_FAMILIES.flatMap((f) => ladder(f, mode)).join(" ")} }
      :root, [data-tone], [data-series] { ${ladder(TONE, mode).join(" ")} }`;
   return `${START}\n/* Written by npm run system:sync from src/system/system-css.node.test.ts. */\n${rules("normal")}\n\n@media (prefers-contrast: more) { ${rules("more")} }\n\n${harmonyBlock()}\n\n${seriesBlock()}\n\n${scaleBlock()}\n${END}`;
 }
@@ -656,13 +659,13 @@ const VISIONS = {
   },
 } as const;
 
-// The page, raised, sunken and overlay surfaces; the sunken dark and overlay
-// light ones are roles.css's own.
+// Each surface of a theme: a list, the menu, what stands beside a list, the
+// page, what opens, and the sunken one, which is roles.css's own.
 function surfaceColours(theme: Theme, hue: number, chroma: number): Colour[] {
   const st = steps("neutral", theme, "normal", hue, chroma, LADDER);
   return theme === "light"
-    ? [st[0] as Colour, st[1] as Colour, st[2] as Colour, [0.996, chroma * 0.5, hue]]
-    : [st[0] as Colour, st[1] as Colour, [0.16, chroma * 0.8, hue], st[2] as Colour];
+    ? [...st.slice(0, 4), [0.93, chroma * 0.6, hue]]
+    : [...st.slice(0, 5), [0.14, chroma * 0.7, hue]];
 }
 
 function surfacesOf(theme: Theme, hue: number, chroma: number): number[] {
@@ -823,7 +826,7 @@ function cpClasses(source: string): string[] {
 
 // The default neutral seed and twelve hues at the chroma every neutral may take.
 const NEUTRALS: readonly (readonly [number, number])[] = [
-  [260, 0.008],
+  [45, 0.012],
   ...Array.from({ length: 12 }, (_, i) => [i * 30, ENVELOPE.neutral] as const),
 ];
 
@@ -1387,12 +1390,12 @@ describe("css/system.css", () => {
   });
 
   it("passes with its own default seeds", () => {
-    expect(failures("neutral", 260, 0.008)).toEqual([]);
+    expect(failures("neutral", 45, 0.012)).toEqual([]);
     for (const [h, c] of [
-      [255, 0.13],
-      [27, 0.15],
-      [75, 0.12],
-      [150, 0.12],
+      [255, 0.17],
+      [25, 0.17],
+      [70, 0.12],
+      [158, 0.12],
     ] as const) {
       expect(failures("accent", h, c)).toEqual([]);
     }
@@ -1400,11 +1403,11 @@ describe("css/system.css", () => {
 
   it("finds a hue whose chroma leaves sRGB and a pair that falls under its floor", () => {
     expect(failures("accent", 195, 0.2).some((f) => f.includes("outside sRGB"))).toBe(true);
-    const faint = { ...LADDER, normal: { ...LADDER.normal, light: [...LADDER.normal.light] } };
-    // An achromatic oklch colour's luminance is L cubed: (0.993³ + 0.05) / (0.7³ + 0.05).
-    faint.normal.light[10] = 0.7;
+    const faint = structuredClone(LADDER) as Record<Shape, Record<Mode, Record<Theme, number[]>>>;
+    // An achromatic oklch colour's luminance is L cubed: (1 + 0.05) / (0.7³ + 0.05).
+    faint.neutral.normal.light[10] = 0.7;
     expect(failures("neutral", 0, 0, faint)).toContain(
-      "light normal 11 on 1 is 2.62:1, needs 4.5:1",
+      "light normal 11 on 1 is 2.67:1, needs 4.5:1",
     );
   });
 

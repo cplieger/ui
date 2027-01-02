@@ -43,14 +43,14 @@
 .cp-header-status[data-state="problem"] {
   --cp-status-glyph: url("../icons/svg/circle-x.svg");
 
-  background: var(--cp-danger-9);
+  background: var(--cp-danger-fill);
   color: var(--cp-danger-on);
 }
 
 .cp-header-status[data-state="warning"] {
   --cp-status-glyph: url("../icons/svg/triangle-alert.svg");
 
-  background: var(--cp-warning-9);
+  background: var(--cp-warning-fill);
   color: var(--cp-warning-on);
 }
 
@@ -61,7 +61,7 @@
 
   outline: 2px dashed oklch(from var(--cp-shell-ink) l c h / 70%);
   outline-offset: -2px;
-  background: var(--cp-danger-9);
+  background: var(--cp-danger-fill);
   color: var(--cp-danger-on);
 }
 

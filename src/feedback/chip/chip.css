@@ -51,7 +51,7 @@
 @keyframes cp-chip-flash {
   0%,
   18% {
-    background: var(--cp-tone-9);
+    background: var(--cp-tone-fill);
     color: var(--cp-tone-on);
   }
 }
