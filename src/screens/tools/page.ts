@@ -159,6 +159,7 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
       ],
       by: {
         of: (row) => tools.heading(row.group),
+        level: 2,
         order: [tools.heading("needed"), tools.heading("chosen")],
       },
       acts: (row) => row.acts.filter(({ name, inside }) => name !== "switch" && inside !== true),
@@ -249,6 +250,7 @@ export function mountTools(host: HTMLElement, options: ToolsPageOptions): void {
       },
       by: {
         of: (row) => tools.heading(row.group),
+        level: 2,
         order: [tools.heading("app"), tools.heading("image"), tools.heading("apt")],
       },
       empty: "",

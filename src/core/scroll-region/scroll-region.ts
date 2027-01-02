@@ -34,8 +34,9 @@ interface Observers {
  * While `scroller`'s content overflows it, it carries `tabindex="0"`,
  * `role="region"` and a name, so its arrow keys scroll it (Safari makes no
  * scroller a stop by itself). They start on; once the content fits and focus
- * has left, the page's own attributes come back, and a value the page writes
- * later is never rewound. With no `ResizeObserver` the call does nothing;
+ * has left, the page's own attributes come back, but for a name on a `div`,
+ * `pre`, `code` or `span` without a role, which waits for the region. A value
+ * the page writes later is never rewound. With no `ResizeObserver` the call does nothing;
  * the watch lasts until `signal` aborts, across the box's removal and return.
  */
 export function enhanceScrollRegion(
@@ -76,6 +77,16 @@ export function enhanceScrollRegion(
       put(name, value, false);
     }
   };
+  /** At rest the box is no region. A name on a box that says no role of its
+   *  own is one no reader has to say, so it waits until the box is one. */
+  const off = (): void => {
+    adopt();
+    const mute = own.get("role") === null && scroller.matches("div, pre, code, span");
+    for (const [name, value] of own) {
+      const held = mute && value !== null && NAMES.some((n) => n === name);
+      put(name, held ? null : value, held);
+    }
+  };
   const on = (): void => {
     adopt();
     put("tabindex", "0", true);
@@ -95,7 +106,7 @@ export function enhanceScrollRegion(
     if (over) {
       on();
     } else if (scroller !== scroller.ownerDocument.activeElement) {
-      restore();
+      off();
     }
   };
   const read = (): Write | undefined => {

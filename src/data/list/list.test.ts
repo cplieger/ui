@@ -309,6 +309,13 @@ describe("groups", () => {
     expect(head?.colSpan).toBe(5);
     expect(head?.querySelector("h3")?.textContent).toBe("fine 1");
   });
+
+  it("have a heading one level below the one the list stands under", () => {
+    make({ by: { of: (f) => f.state ?? "", level: 2 } }).show({
+      items: [{ id: "a", title: "A", state: "fine" }],
+    });
+    expect([...host.querySelectorAll("h2, h3")].map((el) => el.tagName)).toEqual(["H2"]);
+  });
 });
 
 describe("a group's head", () => {

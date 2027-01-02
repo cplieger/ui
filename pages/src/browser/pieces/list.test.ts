@@ -106,6 +106,10 @@ describe("rows of several kinds", () => {
     expect(named("Merge Fix")).toBeDefined();
     expect(named("Fix").getAttribute("href")).toBe("/pull/Fix");
     expect(named("More for Old library")).toBeUndefined();
+    // Under the page's title, since this list has none of its own.
+    expect(
+      new Set([...host.querySelectorAll(":is(h2, h3).cp-list-heading")].map((el) => el.tagName)),
+    ).toEqual(new Set(["H2"]));
   });
 
   const press = async (page: Sample): Promise<HTMLDialogElement> => {

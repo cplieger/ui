@@ -213,12 +213,16 @@ for (const button of all<HTMLButtonElement>("[data-full]")) {
   dialog.addEventListener("close", () => {
     screen.classList.remove("is-full");
     screen.tabIndex = -1;
+    screen.removeAttribute("role");
+    screen.removeAttribute("aria-label");
     place.after(screen);
     button.focus();
   });
   button.addEventListener("click", () => {
     screen.classList.add("is-full");
     screen.tabIndex = 0;
+    screen.setAttribute("role", "region");
+    screen.setAttribute("aria-label", app);
     dialog.append(screen);
     dialog.showModal();
     screen.focus();
