@@ -107,7 +107,9 @@ const PAGES = [
 /** A test for each page in each of these states, in a file of their own, so
  *  that the files run side by side. */
 export function axeTests(...states: (keyof typeof STATES)[]): void {
-  describe("axe finds nothing on any page of the gallery", { timeout: 60_000 }, () => {
+  // A page with sixty menus takes a while. Three minutes of silence would end
+  // the run (src/testing/test-helpers/silence-probe.ts).
+  describe("axe finds nothing on any page of the gallery", { timeout: 120_000 }, () => {
     let browser: Browser;
     let served: Served;
     beforeAll(async () => {
@@ -211,6 +213,7 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
             });
         }, OPENERS);
         add("at rest", await check(page, null, enhanced));
+        const seen = new Set<string>();
         for (const [n, words] of openers) {
           const open = await page.evaluate(async (at) => {
             document.querySelector<HTMLElement>(`[data-axe-opener="${String(at)}"]`)?.click();
@@ -229,11 +232,13 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
             for (const el of shown) {
               el.setAttribute("data-axe-at", "");
             }
-            return shown.length > 0;
+            return shown.map((el) => el.textContent).join("\n");
           }, n);
-          if (open) {
+          // A menu that says the same for each row is looked at once.
+          if (open !== "" && !seen.has(open)) {
+            seen.add(open);
             add(`"${words}" pressed`, await check(page, "[data-axe-at]", enhanced));
-          } else {
+          } else if (open === "") {
             add(`"${words}"`, ["opens nothing"]);
           }
           await page.evaluate(() => {
@@ -251,8 +256,11 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
         add("its script", broken);
         await page.close();
         expect(wrong).toEqual({});
-        expect([...served.missing]).toEqual([]);
       });
+    });
+
+    it("missed no file of a page", () => {
+      expect([...served.missing]).toEqual([]);
     });
   });
 }
