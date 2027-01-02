@@ -57,7 +57,7 @@ describe("the backups", () => {
     expect(rows()[1]).toContain("Of other data");
   });
 
-  it("say of one that the app may not read to leave it if it is another server's, and how to read it if not", async () => {
+  it("say of one that the app may not read to leave it alone unless this server made it", async () => {
     const b = bench();
     b.app.runs = [run("28", { refused: "backup_no_access" }), run("27")];
     open(b);
@@ -67,7 +67,7 @@ describe("the backups", () => {
     const bring = page.getByRole("menuitem", { name: /^Bring back/u });
     await expect.element(bring).toHaveAttribute("aria-disabled", "true");
     expect(bring.element().textContent).toContain(
-      "The app may not read it. If it belongs to another server that uses this folder, leave it alone. Else give it to the user the app runs as, on the machine whose disk it is on.",
+      "The app may not read it. Only if you are sure that this server made it, give it to the user the app runs as, on the machine whose disk it is on. Else leave it alone: it can belong to another server that uses this folder.",
     );
   });
 
