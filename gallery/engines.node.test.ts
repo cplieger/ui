@@ -1,7 +1,8 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
 import { expect, it } from "vitest";
 import { BaseSequencer, type TestSpecification, type Vitest } from "vitest/node";
@@ -29,13 +30,15 @@ const CHROMIUM_ONLY =
 
 /** What `vitest list` resolves with CI's environment and every configured
  *  engine: one entry per project and file with --filesOnly, else per test. */
-function ciList(...args: string[]): { name?: string; file: string; projectName: string }[] {
+async function ciList(
+  ...args: string[]
+): Promise<{ name?: string; file: string; projectName: string }[]> {
   const dir = mkdtempSync(join(tmpdir(), "engines-"));
   try {
     const env = Object.fromEntries(
       Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST")),
     );
-    execFileSync(
+    await promisify(execFile)(
       process.execPath,
       [
         join(ROOT, "node_modules/vitest/vitest.mjs"),
@@ -43,7 +46,7 @@ function ciList(...args: string[]): { name?: string; file: string; projectName: 
         ...args,
         `--json=${join(dir, "list.json")}`,
       ],
-      { cwd: ROOT, env: { ...env, CI: "1", CPLIEGER_BROWSERS: browsers.join(",") }, stdio: "pipe" },
+      { cwd: ROOT, env: { ...env, CI: "1", CPLIEGER_BROWSERS: browsers.join(",") } },
     );
     return JSON.parse(readFileSync(join(dir, "list.json"), "utf8")) as {
       name?: string;
@@ -58,18 +61,17 @@ function ciList(...args: string[]): { name?: string; file: string; projectName: 
 // See galleryTests' JSDoc in test-helpers/suite.ts. The suite names come
 // from collecting the files (--no-static-parse), because each wrapper
 // registers its checks through an imported function.
-it("runs each engine's gallery once, in three files on three CI shards, in parallel", () => {
-  const shards = Array.from(
-    { length: vitestShards },
-    (_, i) =>
-      new Set(
-        ciList("--filesOnly", `--shard=${String(i + 1)}/${String(vitestShards)}`).map(
-          ({ file }) => file,
-        ),
-      ),
-  );
+it("runs each engine's gallery once, in three files on three CI shards, in parallel", async () => {
+  // Each asks vitest anew, which takes seconds, so they ask side by side.
+  const [every, ...lists] = await Promise.all([
+    ciList("--no-static-parse", "--project", "node", "gallery/gallery."),
+    ...Array.from({ length: vitestShards }, (_, i) =>
+      ciList("--filesOnly", `--shard=${String(i + 1)}/${String(vitestShards)}`),
+    ),
+  ]);
+  const shards = lists.map((list) => new Set(list.map(({ file }) => file)));
   const names = new Map<string, string[]>();
-  for (const { name, file } of ciList("--no-static-parse", "--project", "node")) {
+  for (const { name, file } of every) {
     const engine = /^the gallery in (\w+) > /.exec(name ?? "")?.[1];
     if (engine !== undefined) {
       const key = JSON.stringify([engine, file]);
@@ -138,7 +140,9 @@ it("deals the gallery's files out to the CI shards evenly, whatever the other fi
     );
   const spec = (file: string, projectName: string) =>
     ({ moduleId: file, project: { name: projectName } }) as unknown as TestSpecification;
-  const real = ciList("--filesOnly").map(({ file, projectName }) => spec(file, projectName));
+  const real = (await ciList("--filesOnly")).map(({ file, projectName }) =>
+    spec(file, projectName),
+  );
   const galleries = real.filter((file) =>
     /\/gallery\/gallery\.\w+\.\d\.node\.test\.ts$/.test(file.moduleId),
   );
