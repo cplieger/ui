@@ -33,7 +33,14 @@ const onPart: readonly (readonly [...Seen, is?: string])[] = [
   ["--cp-line", COLOUR, LIST, "li + li", "border-top-color"],
   ["--cp-border-strong", COLOUR, INPUT, "input", "border-top-color"],
   ["--cp-fill", COLOUR, BUTTON, "button", "background-color"],
-  ["--cp-accent", COLOUR, PRIMARY, "button", "background-color"],
+  [
+    "--cp-accent",
+    COLOUR,
+    '<button class="cp-button" aria-pressed="true"></button>',
+    "button",
+    "--cp-tone-9",
+  ],
+  ["--cp-accent-fill", COLOUR, PRIMARY, "button", "background-color"],
   ["--cp-accent-ink", COLOUR, '<a href="#x">x</a>', "a", "color"],
   [
     "--cp-selected",
@@ -121,10 +128,10 @@ describe("the look an app gives a part of its page", () => {
       `${PRIMARY}<button class="cp-button" type="button" data-variant="primary" data-tone="danger">Remove</button>`,
     );
     const danger = getComputedStyle(q(el, "[data-tone]")).backgroundColor;
-    el.style.setProperty("--cp-accent", "rgb(255, 255, 200)");
+    el.style.setProperty("--cp-accent-fill", "rgb(255, 255, 200)");
     expect(getComputedStyle(q(el, "button")).color).toBe("rgb(0, 0, 0)");
     expect(getComputedStyle(q(el, "[data-tone]")).backgroundColor).toBe(danger);
-    el.style.setProperty("--cp-accent", "rgb(0, 0, 80)");
+    el.style.setProperty("--cp-accent-fill", "rgb(0, 0, 80)");
     expect(getComputedStyle(q(el, "button")).color).toBe("rgb(255, 255, 255)");
   });
 

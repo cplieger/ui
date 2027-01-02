@@ -119,7 +119,7 @@ Every page below ships in the package, without its images, under `docs/` on npm 
 ## Credits
 
 - The icons are [Lucide](https://lucide.dev)'s, redrawn in the package's stroke.
-- The fonts are [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next) and [Atkinson Hyperlegible Mono](https://github.com/googlefonts/atkinson-hyperlegible-next-mono).
+- The fonts are [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) and [Atkinson Hyperlegible Mono](https://github.com/googlefonts/atkinson-hyperlegible-next-mono).
 - The harmony colours follow the method of [pro-color-harmonies](https://github.com/meodai/pro-color-harmonies).
 
 ## Contributing

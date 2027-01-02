@@ -41,7 +41,6 @@ if (theme === "light" || theme === "dark") {
 const hue = look.get("hue") ?? "";
 if (/^\d{1,3}$/.test(hue) && Number(hue) < 360) {
   root.style.setProperty("--cp-accent-h", hue);
-  root.style.setProperty("--cp-neutral-h", hue);
 }
 const motion = look.get("motion");
 if (motion === "reduced" || motion === "full") {

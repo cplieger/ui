@@ -56,7 +56,6 @@ if (controls !== null) {
       root.dataset["motion"] = changed.checked ? "reduced" : "full";
     } else if (changed instanceof HTMLInputElement && changed.name === "hue") {
       root.style.setProperty("--cp-accent-h", changed.value);
-      root.style.setProperty("--cp-neutral-h", changed.value);
       root.style.removeProperty("--cp-accent-c");
     }
   });

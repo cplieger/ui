@@ -44,7 +44,7 @@ const RANKED =
 
 describe("the bar every measuring element draws", () => {
   it.each(["light", "dark"] as const)(
-    "is 8px tall with a 2px corner on the one bar track, in %s",
+    "is 8px tall with a 3px corner on the one bar track, in %s",
     (theme) => {
       const el = build(
         `<div style="inline-size: 30rem">${METER}${PROGRESS}${BARE}${TRACK}${RANKED}</div>`,
@@ -62,18 +62,18 @@ describe("the bar every measuring element draws", () => {
       for (const bar of bars) {
         const cs = getComputedStyle(bar);
         const name = bar.parentElement?.className ?? "bare";
-        expect([box(bar).height, cs.borderTopLeftRadius], name).toEqual([8, "2px"]);
+        expect([box(bar).height, cs.borderTopLeftRadius], name).toEqual([8, "3px"]);
         expect(cs.backgroundColor, name).toBe(fill);
       }
       const step = getComputedStyle(q(el, '.cp-track > [data-state="todo"]'), "::before");
       expect([step.height, step.borderTopLeftRadius, step.backgroundColor]).toEqual([
         "8px",
-        "2px",
+        "3px",
         fill,
       ]);
       const ranked = q(el, '[data-bar] > [data-part="bar"]');
       expect(box(ranked).height).toBe(8);
-      expect(getComputedStyle(q(ranked, "span")).borderTopLeftRadius).toBe("2px");
+      expect(getComputedStyle(q(ranked, "span")).borderTopLeftRadius).toBe("3px");
     },
   );
 
@@ -82,7 +82,7 @@ describe("the bar every measuring element draws", () => {
     const cs = getComputedStyle(q(el, ".cp-share-bar"));
     expect([cs.height, cs.borderTopLeftRadius, cs.backgroundColor]).toEqual([
       "24px",
-      "2px",
+      "3px",
       resolved("var(--cp-fill)"),
     ]);
   });

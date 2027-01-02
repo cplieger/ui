@@ -161,7 +161,7 @@ describe("a details", () => {
       content.overflowY,
     ]).toEqual([
       "block-size, content-visibility",
-      "0.24s, 0.24s",
+      "0.22s, 0.22s",
       ["0s, 0s", "0s, 0s"],
       true,
       "clip",

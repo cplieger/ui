@@ -1194,7 +1194,7 @@ describe("a face that loads after the drawing", () => {
   it("measures the chart again once the face has loaded, as a chart drawn after it measures", async () => {
     // A stylesheet face, as an app's is, so its fetch starts at the chart's
     // draw, after the page's fonts settled.
-    const url = new URL("../../../fonts/atkinson-hyperlegible-next-latin.woff2", import.meta.url);
+    const url = new URL("../../../fonts/hanken-grotesk-latin.woff2", import.meta.url);
     const faces = new CSSStyleSheet();
     // A query of its own, so no cached copy loads the face within the draw.
     url.searchParams.set("late", String(Date.now()));

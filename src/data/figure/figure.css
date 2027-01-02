@@ -47,7 +47,7 @@
   grid-column: 1;
   align-items: baseline;
   min-inline-size: 0;
-  font-size: var(--cp-text-2xl);
+  font-size: var(--cp-text-xl);
   font-weight: var(--cp-weight-heading);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -55,7 +55,7 @@
 
 .cp-figure [data-part="unit"] {
   color: var(--cp-ink-muted);
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
   font-weight: var(--cp-weight-medium);
 }
 

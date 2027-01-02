@@ -45,10 +45,7 @@ const FONTS = join(ROOT, "fonts");
 const require = createRequire(import.meta.url);
 // Literal specifiers, so knip sees the two devDependencies in use.
 const FAMILIES = [
-  [
-    "atkinson-hyperlegible-next",
-    require.resolve("@fontsource-variable/atkinson-hyperlegible-next/package.json"),
-  ],
+  ["hanken-grotesk", require.resolve("@fontsource-variable/hanken-grotesk/package.json")],
   [
     "atkinson-hyperlegible-mono",
     require.resolve("@fontsource-variable/atkinson-hyperlegible-mono/package.json"),
@@ -1159,7 +1156,7 @@ describe("css/system.css", () => {
     const H = "var(--cp-bar-h)";
     const R = "var(--cp-radius-bar)";
     expect(read(":root", "--cp-bar-h")).toBe("0.5rem");
-    expect(read(":root", "--cp-radius-bar")).toBe("2px");
+    expect(read(":root", "--cp-radius-bar")).toBe("3px");
     for (const [selector, prop, value] of [
       [".cp-meter meter", "block-size", H],
       [".cp-meter meter", "border-radius", R],
@@ -1634,7 +1631,7 @@ describe("css/system.css", () => {
       await expect(readFile(join(ROOT, "fonts", file ?? ""))).resolves.toBeInstanceOf(Buffer);
     }
     expect(await readFile(join(ROOT, "THIRD_PARTY_NOTICES.md"), "utf8")).toContain(
-      "fonts/LICENSE-atkinson-hyperlegible-next",
+      "fonts/LICENSE-hanken-grotesk",
     );
   });
 });

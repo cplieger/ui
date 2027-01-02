@@ -8,9 +8,9 @@
  * files src/system/manifest.txt lists, so edit those, never this file. */
 
 @font-face {
-  font-family: "Atkinson Hyperlegible Next";
-  src: url("../fonts/atkinson-hyperlegible-next-latin.woff2") format("woff2");
-  font-weight: 200 800;
+  font-family: "Hanken Grotesk";
+  src: url("../fonts/hanken-grotesk-latin.woff2") format("woff2");
+  font-weight: 100 900;
   font-display: swap;
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
@@ -18,9 +18,9 @@
 }
 
 @font-face {
-  font-family: "Atkinson Hyperlegible Next";
-  src: url("../fonts/atkinson-hyperlegible-next-latin-ext.woff2") format("woff2");
-  font-weight: 200 800;
+  font-family: "Hanken Grotesk";
+  src: url("../fonts/hanken-grotesk-latin-ext.woff2") format("woff2");
+  font-weight: 100 900;
   font-display: swap;
   unicode-range:
     U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
@@ -2381,9 +2381,9 @@
    * status seeds, so a string never reads as a success; each clears 7:1 on
    * the sunken, page and raised surfaces in both themes. */
   --cp-syntax-keyword: var(--cp-accent-11);
-  --cp-syntax-string: light-dark(oklch(42% 0.12 145deg), oklch(75% 0.14 145deg));
-  --cp-syntax-number: light-dark(oklch(43% 0.1 60deg), oklch(78% 0.13 60deg));
-  --cp-syntax-key: light-dark(oklch(45% 0.14 320deg), oklch(76% 0.13 320deg));
+  --cp-syntax-string: light-dark(oklch(39.5% 0.11 145deg), oklch(75% 0.14 145deg));
+  --cp-syntax-number: light-dark(oklch(41.5% 0.095 60deg), oklch(78% 0.13 60deg));
+  --cp-syntax-key: light-dark(oklch(43% 0.14 320deg), oklch(76% 0.13 320deg));
   --cp-syntax-comment: var(--cp-ink-muted);
   --cp-syntax-punctuation: var(--cp-ink-muted);
   --cp-syntax-inserted: var(--cp-success-4);
@@ -2439,24 +2439,24 @@
 }
 
 /* Type: one family for text, its mono for machine text (file and release
- * names, hashes, offsets). Sizes step by about 1.2. */
+ * names, hashes, offsets). Four sizes: 13 beside, 14 to read, 17 for the title
+ * of a thing, 24 for a page's. */
 :root {
-  --cp-font-body: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --cp-font-body: "Hanken Grotesk", system-ui, sans-serif;
   --cp-font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
   --cp-text-xs: 0.8125rem;
   --cp-text-sm: 0.875rem;
-  --cp-text-md: 1rem;
-  --cp-text-lg: 1.1875rem;
-  --cp-text-xl: 1.4375rem;
-  --cp-text-2xl: 1.75rem;
-  --cp-text-3xl: 2.125rem;
-  --cp-leading-tight: 1.2;
-  --cp-leading-ui: 1.35;
+  /* A small heading, told apart by its weight alone. */
+  --cp-text-md: 0.875rem;
+  --cp-text-lg: 1.0625rem;
+  --cp-text-xl: 1.5rem;
+  --cp-leading-tight: 1.25;
+  --cp-leading-ui: 1.43;
   --cp-leading-body: 1.55;
-  --cp-weight-body: 400;
+  --cp-weight-body: 450;
   --cp-weight-medium: 500;
   --cp-weight-strong: 600;
-  --cp-weight-heading: 700;
+  --cp-weight-heading: 650;
   --cp-tracking-display: -0.01em;
   --cp-measure: 68ch;
 }
@@ -2492,12 +2492,14 @@
 /* Geometry: one radius per nesting level; a child inside a padded parent
  * takes the parent's radius minus the inset. */
 :root {
-  --cp-radius-control: 0.25rem;
-  --cp-radius-surface: 0.375rem;
-  --cp-radius-overlay: 0.5rem;
-  --cp-radius-chip: 0.25rem;
+  --cp-radius-control: 0.5625rem;
+  --cp-radius-surface: 0.875rem;
+  --cp-radius-overlay: 0.75rem;
+  /* A word on a tint. */
+  --cp-radius-chip: 0.375rem;
   --cp-radius-round: 999px;
-  --cp-radius-bar: 2px;
+  /* A small piece: a bar, a cover in a row. */
+  --cp-radius-bar: 3px;
   --cp-line-w: 1px;
   --cp-control-pad-x: 0.75rem;
   --cp-cover-row-w: 2rem;
@@ -2505,7 +2507,7 @@
   --cp-focus-w: 2px;
   --cp-focus-offset: 2px;
   --cp-icon-sm: 0.875rem;
-  --cp-icon-ui: 1.125rem;
+  --cp-icon-ui: 1rem;
   --cp-icon-lg: 1.5rem;
   --cp-icon-hero: 3rem;
   --cp-rail-w: 15rem;
@@ -2538,7 +2540,7 @@
 
   :root:where(:not([data-pointer="coarse"], [data-targets="larger"])) {
     --cp-targets: fine;
-    --cp-control-h: var(--cp-look-control, 2rem);
+    --cp-control-h: var(--cp-look-control, 2.125rem);
     --cp-control-h-sm: var(--cp-look-control-sm, 1.625rem);
     --cp-hit-min: 24px;
     --cp-row-h: 2.25rem;
@@ -2558,7 +2560,7 @@
     :not([data-targets="larger"])
   ) {
   --cp-targets: fine;
-  --cp-control-h: var(--cp-look-control, 2rem);
+  --cp-control-h: var(--cp-look-control, 2.125rem);
   --cp-control-h-sm: var(--cp-look-control-sm, 1.625rem);
   --cp-hit-min: 24px;
   --cp-row-h: 2.25rem;
@@ -2806,6 +2808,7 @@
   font-family: var(--cp-font-body);
   line-height: var(--cp-leading-ui);
   font-weight: var(--cp-weight-body);
+  font-variant-numeric: tabular-nums;
   font-synthesis-weight: none;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -2879,13 +2882,13 @@
   margin: 0;
   font-family: var(--cp-font-display);
   font-weight: var(--cp-weight-heading);
-  line-height: var(--cp-leading-tight);
   letter-spacing: var(--cp-tracking-display);
   text-wrap: balance;
 }
 
 :where(.cp) :where(h1) {
   font-size: var(--cp-text-xl);
+  line-height: var(--cp-leading-tight);
 }
 
 :where(.cp) :where(h2) {
@@ -2897,7 +2900,7 @@
 }
 
 :where(.cp) :where(h4) {
-  font-size: var(--cp-text-sm);
+  font-size: var(--cp-text-xs);
 }
 
 :where(.cp) :where(p) {
@@ -3244,7 +3247,7 @@
   border-radius: var(--cp-radius-surface);
   background: var(--cp-shell-bg);
   color: var(--cp-shell-ink);
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
 }
 
 /* Off the shell, a logo in currentcolor takes the name's ink beside it: the
@@ -3737,7 +3740,7 @@ form:has(.cp-savebar:not([hidden])) {
   gap: var(--cp-space-2);
   font-family: var(--cp-font-display);
   font-weight: var(--cp-weight-heading);
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
   color: inherit;
   text-decoration: none;
   white-space: nowrap;
@@ -7094,7 +7097,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 .cp-chart > figcaption {
   grid-column: 1;
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
   font-weight: var(--cp-weight-heading);
   text-wrap: balance;
 }
@@ -7283,7 +7286,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* A donut's total in its hole; the script measures it by this face. */
 .cp-chart [data-part="plot"] [data-hole] {
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-lg);
 }
 
 /* Small multiples run left to right whatever the text direction, as the
@@ -11518,7 +11521,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 .cp-detail > header > :is(h2, h3) {
   flex: 1;
   min-inline-size: 0;
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-lg);
   overflow-wrap: anywhere;
 }
 
@@ -12150,7 +12153,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 }
 
 :where(.cp) :where(progress)::-webkit-progress-bar {
-  background: var(--cp-fill);
+  background: none;
 }
 
 :where(.cp) :where(progress)::-webkit-progress-value {
@@ -12528,7 +12531,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   grid-column: 1;
   align-items: baseline;
   min-inline-size: 0;
-  font-size: var(--cp-text-2xl);
+  font-size: var(--cp-text-xl);
   font-weight: var(--cp-weight-heading);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -12536,7 +12539,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 .cp-figure [data-part="unit"] {
   color: var(--cp-ink-muted);
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
   font-weight: var(--cp-weight-medium);
 }
 
@@ -13303,7 +13306,7 @@ button.cp-figure[aria-expanded="true"]::after {
   padding-block: var(--cp-space-6);
   gap: var(--cp-space-3);
   color: var(--cp-ink);
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
 }
 
 .cp-gate > .cp-loader {
@@ -14187,7 +14190,7 @@ button.cp-figure[aria-expanded="true"]::after {
   background: transparent;
   color: var(--cp-ink);
   font: inherit;
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
   outline: none;
 }
 
@@ -14374,7 +14377,7 @@ button.cp-figure[aria-expanded="true"]::after {
 .cp-status-panel > h2,
 .cp-status-panel > header > h2 {
   margin: 0;
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
 }
 
 .cp-status-panel > section {

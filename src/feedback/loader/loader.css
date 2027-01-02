@@ -280,7 +280,7 @@
   padding-block: var(--cp-space-6);
   gap: var(--cp-space-3);
   color: var(--cp-ink);
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
 }
 
 .cp-gate > .cp-loader {

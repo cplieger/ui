@@ -58,7 +58,7 @@
 
 .cp-chart > figcaption {
   grid-column: 1;
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
   font-weight: var(--cp-weight-heading);
   text-wrap: balance;
 }
@@ -247,7 +247,7 @@
 
 /* A donut's total in its hole; the script measures it by this face. */
 .cp-chart [data-part="plot"] [data-hole] {
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-lg);
 }
 
 /* Small multiples run left to right whatever the text direction, as the

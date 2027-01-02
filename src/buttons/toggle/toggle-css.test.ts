@@ -48,8 +48,8 @@ function at(icon: HTMLElement, ms: number): [rotate: number, clapper: number] {
 
 /** The angle halfway through one leg from `from` to `to` degrees, eased by
  *  the token `ease` names, from a reference animation. */
-function midLeg(ease: string, ms: number, from: number, to: number): number {
-  const easing = getComputedStyle(document.documentElement).getPropertyValue(ease).trim();
+function midLeg(el: Element, ease: string, ms: number, from: number, to: number): number {
+  const easing = getComputedStyle(el).getPropertyValue(ease).trim();
   const probe = build("<span></span>").firstElementChild as HTMLElement;
   // WebKit computes no rotate on a non-replaced inline box.
   probe.style.display = "inline-block";
@@ -70,7 +70,7 @@ describe("the bell's ring", () => {
     b.dataset["cpToggled"] = "on";
     const s = getComputedStyle(icon);
     expect(s.animationName).toBe("cp-toggle-ring, cp-toggle-clapper");
-    expect(s.transformOrigin).toBe("9px 1.5px");
+    expect(s.transformOrigin).toBe("8px 1.33333px");
     expect(
       icon.getAnimations().map((a) => (a.effect as KeyframeEffect).getComputedTiming().endTime),
     ).toEqual([900, 900]);
@@ -95,20 +95,25 @@ describe("the bell's ring", () => {
     for (const [ms, deg] of clapper) {
       expect(at(icon, ms)[1], `clapper at ${String(ms)}ms`).toBeCloseTo(deg, 1);
     }
-    // Halfway through a leg the easing shows: the first on --cp-ease-out,
-    // the next on --cp-ease-move.
-    expect(at(icon, 54)[0], "rotate at 54ms").toBeCloseTo(midLeg("--cp-ease-out", 108, 0, 16), 1);
-    expect(at(icon, 189)[0], "rotate at 189ms").toBeCloseTo(
-      midLeg("--cp-ease-move", 162, 16, -12),
+    // Halfway through a leg the easing shows: the first settles, the next swings.
+    expect(at(icon, 54)[0], "rotate at 54ms").toBeCloseTo(
+      midLeg(b, "--cp-toggle-settle", 108, 0, 16),
       1,
     );
-    expect(at(icon, 72)[1], "clapper at 72ms").toBeCloseTo(midLeg("--cp-ease-out", 144, 0, -11), 1);
+    expect(at(icon, 189)[0], "rotate at 189ms").toBeCloseTo(
+      midLeg(b, "--cp-toggle-swing", 162, 16, -12),
+      1,
+    );
+    expect(at(icon, 72)[1], "clapper at 72ms").toBeCloseTo(
+      midLeg(b, "--cp-toggle-settle", 144, 0, -11),
+      1,
+    );
     expect(at(icon, 225)[1], "clapper at 225ms").toBeCloseTo(
-      midLeg("--cp-ease-move", 162, -11, 8),
+      midLeg(b, "--cp-toggle-swing", 162, -11, 8),
       1,
     );
     // The clapper layer turns on the pivot: 18 of 24 units below it.
-    const reach = (18 * 18) / 24;
+    const reach = (16 * 18) / 24;
     at(icon, 144);
     const [x, y] = getComputedStyle(icon).maskPosition.split(",")[1]?.trim().split(" ") ?? [];
     const rad = (-11 * Math.PI) / 180;

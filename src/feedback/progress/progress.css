@@ -156,7 +156,7 @@
 }
 
 :where(.cp) :where(progress)::-webkit-progress-bar {
-  background: var(--cp-fill);
+  background: none;
 }
 
 :where(.cp) :where(progress)::-webkit-progress-value {

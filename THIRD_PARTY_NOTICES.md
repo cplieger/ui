@@ -2,7 +2,7 @@
 
 The drawings under `icons/svg/` named in `iconNames` are derived from [Lucide](https://github.com/lucide-icons/lucide)'s `lucide-static` release (ISC): the same lines, with a 2.25-unit stroke instead of 2 and one rewritten root element. Some of them derive from [Feather](https://github.com/feathericons/feather) (MIT). Both notices are reproduced in `icons/LICENSE-lucide`, which ships with the package. Of the eight drawings in `ownIconNames`, `pin-filled`, `heart-filled`, `bell-ring-filled`, `funnel-filled` and `tag-filled` are Lucide's `pin`, `heart`, `bell-ring`, `funnel` and `tag` filled, and `bell-body-filled` and `bell-clapper` are `bell-ring-filled`'s body and clapper alone, all under the same notice. `spinner-arc` is this package's own.
 
-The fonts under `fonts/` are [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next) and [Atkinson Hyperlegible Mono](https://github.com/googlefonts/atkinson-hyperlegible-next-mono), copied unchanged from the [Fontsource](https://fontsource.org) `@fontsource-variable` 5.3.0 releases (SIL Open Font License 1.1). Each license text ships beside the files as `fonts/LICENSE-atkinson-hyperlegible-next` and `fonts/LICENSE-atkinson-hyperlegible-mono`.
+The fonts under `fonts/` are [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) and [Atkinson Hyperlegible Mono](https://github.com/googlefonts/atkinson-hyperlegible-next-mono), copied unchanged from the [Fontsource](https://fontsource.org) `@fontsource-variable` 6.0 releases (SIL Open Font License 1.1). Each license text ships beside the files as `fonts/LICENSE-hanken-grotesk` and `fonts/LICENSE-atkinson-hyperlegible-mono`.
 
 The check and dash marks under `icons/marks/` are this package's own drawings.
 

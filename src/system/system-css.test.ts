@@ -1632,7 +1632,7 @@ describe("css/system.css", () => {
     root.setAttribute("data-theme", "dark");
     const button = host("plain");
     expect(getComputedStyle(root).colorScheme).toBe("normal");
-    expect(getComputedStyle(button).fontFamily).not.toContain("Atkinson");
+    expect(getComputedStyle(button).fontFamily).not.toContain("Hanken");
   });
 
   it("lets a .cp subtree take the page's colour scheme, or its own data-theme", () => {
@@ -4185,7 +4185,7 @@ describe("css/system.css", () => {
     const [pw, text] = [...el.querySelectorAll("input")].map((n) => getComputedStyle(n).fontFamily);
     expect(pw).toBe("system-ui, sans-serif");
     // Chromium quotes a family name with spaces; Firefox and WebKit do not.
-    expect(text).toMatch(/^"?Atkinson Hyperlegible Next"?,/);
+    expect(text).toMatch(/^"?Hanken Grotesk"?,/);
   });
 
   it("hides an element with the hidden attribute whatever display its class sets", () => {

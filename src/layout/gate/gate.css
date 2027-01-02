@@ -21,7 +21,7 @@
   border-radius: var(--cp-radius-surface);
   background: var(--cp-shell-bg);
   color: var(--cp-shell-ink);
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
 }
 
 /* Off the shell, a logo in currentcolor takes the name's ink beside it: the

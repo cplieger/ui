@@ -1,22 +1,22 @@
 /* Type: one family for text, its mono for machine text (file and release
- * names, hashes, offsets). Sizes step by about 1.2. */
+ * names, hashes, offsets). Four sizes: 13 beside, 14 to read, 17 for the title
+ * of a thing, 24 for a page's. */
 :root {
-  --cp-font-body: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --cp-font-body: "Hanken Grotesk", system-ui, sans-serif;
   --cp-font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
   --cp-text-xs: 0.8125rem;
   --cp-text-sm: 0.875rem;
-  --cp-text-md: 1rem;
-  --cp-text-lg: 1.1875rem;
-  --cp-text-xl: 1.4375rem;
-  --cp-text-2xl: 1.75rem;
-  --cp-text-3xl: 2.125rem;
-  --cp-leading-tight: 1.2;
-  --cp-leading-ui: 1.35;
+  /* A small heading, told apart by its weight alone. */
+  --cp-text-md: 0.875rem;
+  --cp-text-lg: 1.0625rem;
+  --cp-text-xl: 1.5rem;
+  --cp-leading-tight: 1.25;
+  --cp-leading-ui: 1.43;
   --cp-leading-body: 1.55;
-  --cp-weight-body: 400;
+  --cp-weight-body: 450;
   --cp-weight-medium: 500;
   --cp-weight-strong: 600;
-  --cp-weight-heading: 700;
+  --cp-weight-heading: 650;
   --cp-tracking-display: -0.01em;
   --cp-measure: 68ch;
 }

@@ -85,7 +85,7 @@
 .cp-detail > header > :is(h2, h3) {
   flex: 1;
   min-inline-size: 0;
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-lg);
   overflow-wrap: anywhere;
 }
 

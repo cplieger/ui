@@ -50,7 +50,7 @@
   background: transparent;
   color: var(--cp-ink);
   font: inherit;
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
   outline: none;
 }
 

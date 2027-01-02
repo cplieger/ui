@@ -269,7 +269,7 @@ describe("a built app", () => {
     ) as { version: string };
     for (const title of [
       "@cplieger/pages 0.0.0: LICENSE",
-      "@cplieger/ui 0.0.0: fonts/LICENSE-atkinson-hyperlegible-next",
+      "@cplieger/ui 0.0.0: fonts/LICENSE-hanken-grotesk",
       "@cplieger/ui 0.0.0: icons/LICENSE-lucide",
       `@cplieger/reactive ${version}: NOTICE`,
     ]) {
@@ -695,11 +695,11 @@ describe("a build is stopped by", () => {
     ],
     [
       "a home that asks for a font of the pages",
-      /\/home\/ahead: the home has no file with the name atkinson-hyperlegible-next-latin\.woff2/u,
+      /\/home\/ahead: the home has no file with the name hanken-grotesk-latin\.woff2/u,
       (root) => {
         withHome(
           root,
-          `{ "module": "@cplieger/moon/page.js", "ahead": ["atkinson-hyperlegible-next-latin.woff2"] }`,
+          `{ "module": "@cplieger/moon/page.js", "ahead": ["hanken-grotesk-latin.woff2"] }`,
         );
       },
     ],

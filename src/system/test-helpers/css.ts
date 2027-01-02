@@ -127,6 +127,19 @@ function luminance([r, g, b]: [number, number, number]): number {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
+/** `colour`, which may be translucent, as it shows on the opaque `under`. */
+export function over(colour: string, under: string): string {
+  const ctx = new OffscreenCanvas(1, 1).getContext("2d");
+  if (ctx === null) {
+    throw new Error("no 2d context");
+  }
+  for (const one of [under, colour]) {
+    ctx.fillStyle = one;
+    ctx.fillRect(0, 0, 1, 1);
+  }
+  return `rgb(${[...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].join(" ")})`;
+}
+
 /** The WCAG 2.2 contrast ratio of two opaque colours. */
 export function contrast(a: string, b: string): number {
   const [hi, lo] = [luminance(rgb(a)), luminance(rgb(b))].sort((x, y) => y - x) as [number, number];

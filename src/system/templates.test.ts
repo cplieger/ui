@@ -611,7 +611,7 @@ describe("the page templates", () => {
       }
       expect(view.getComputedStyle(probe).display).not.toBe("none");
       expect(doc.documentElement.hasAttribute("data-ran")).toBe(false);
-      for (const family of ["Atkinson Hyperlegible Next", "Atkinson Hyperlegible Mono"]) {
+      for (const family of ["Hanken Grotesk", "Atkinson Hyperlegible Mono"]) {
         expect(await doc.fonts.load(`16px "${family}"`)).not.toHaveLength(0);
       }
       await doc.fonts.ready;

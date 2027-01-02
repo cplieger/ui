@@ -6,6 +6,7 @@ import {
   contrast,
   drawing,
   maskUrl,
+  over,
   q,
   resolved,
   shipped,
@@ -245,10 +246,14 @@ describe("filter chip", () => {
     (theme) => {
       build("", theme);
       // WCAG 2.2: 4.5:1 for the words (1.4.3), 3:1 for the mark (1.4.11).
-      for (const surface of ["--cp-surface-page", "--cp-surface-raised", "--cp-fill"]) {
-        const under = resolved(`var(${surface})`);
-        expect(contrast(resolved("var(--cp-ink)"), under), surface).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(resolved("var(--cp-ink-muted)"), under), surface).toBeGreaterThanOrEqual(3);
+      for (const surface of ["--cp-surface-page", "--cp-surface-raised"]) {
+        const ground = resolved(`var(${surface})`);
+        for (const under of [ground, over(resolved("var(--cp-fill)"), ground)]) {
+          expect(contrast(resolved("var(--cp-ink)"), under), surface).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(resolved("var(--cp-ink-muted)"), under), surface).toBeGreaterThanOrEqual(
+            3,
+          );
+        }
       }
     },
   );

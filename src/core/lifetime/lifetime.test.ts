@@ -131,7 +131,7 @@ describe("until and whenAborted", () => {
 /** Starts a face of its own, by a stylesheet, as an app's faces load: a
  *  query of its own, so no cached copy loads it at once. */
 function lateFace(family: string): void {
-  const url = new URL("../../../fonts/atkinson-hyperlegible-next-latin.woff2", import.meta.url);
+  const url = new URL("../../../fonts/hanken-grotesk-latin.woff2", import.meta.url);
   url.searchParams.set("late", `${family}-${String(Date.now())}`);
   const faces = new CSSStyleSheet();
   faces.replaceSync(`@font-face { font-family: "${family}"; src: url("${url.href}"); }`);

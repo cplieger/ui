@@ -56,9 +56,9 @@
    * status seeds, so a string never reads as a success; each clears 7:1 on
    * the sunken, page and raised surfaces in both themes. */
   --cp-syntax-keyword: var(--cp-accent-11);
-  --cp-syntax-string: light-dark(oklch(42% 0.12 145deg), oklch(75% 0.14 145deg));
-  --cp-syntax-number: light-dark(oklch(43% 0.1 60deg), oklch(78% 0.13 60deg));
-  --cp-syntax-key: light-dark(oklch(45% 0.14 320deg), oklch(76% 0.13 320deg));
+  --cp-syntax-string: light-dark(oklch(39.5% 0.11 145deg), oklch(75% 0.14 145deg));
+  --cp-syntax-number: light-dark(oklch(41.5% 0.095 60deg), oklch(78% 0.13 60deg));
+  --cp-syntax-key: light-dark(oklch(43% 0.14 320deg), oklch(76% 0.13 320deg));
   --cp-syntax-comment: var(--cp-ink-muted);
   --cp-syntax-punctuation: var(--cp-ink-muted);
   --cp-syntax-inserted: var(--cp-success-4);

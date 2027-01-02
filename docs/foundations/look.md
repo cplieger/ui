@@ -37,7 +37,8 @@ These names stay. A name is removed or renamed only as an announced break, and a
 | `--cp-line` | the line between two rows and around a list |
 | `--cp-border-strong` | the edge of a field, a box to tick and a switch |
 | `--cp-fill` | the ground of a plain button |
-| `--cp-accent` | the main button, a tick, a switch that is on and the focus ring. The main button's words and its colour under a mouse are drawn from it |
+| `--cp-accent` | a switch that is on, a bar that fills and the focus ring |
+| `--cp-accent-fill` | the ground under words: the main button, a tick, a count. Its words and its colour under a mouse are drawn from it |
 | `--cp-accent-ink` | coloured words, such as a link |
 | `--cp-selected` | the ground of what is selected |
 | `--cp-font-body` | the font of all words |

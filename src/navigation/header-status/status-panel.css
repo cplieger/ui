@@ -24,7 +24,7 @@
 .cp-status-panel > h2,
 .cp-status-panel > header > h2 {
   margin: 0;
-  font-size: var(--cp-text-md);
+  font-size: var(--cp-text-sm);
 }
 
 .cp-status-panel > section {

@@ -7,6 +7,7 @@
   font-family: var(--cp-font-body);
   line-height: var(--cp-leading-ui);
   font-weight: var(--cp-weight-body);
+  font-variant-numeric: tabular-nums;
   font-synthesis-weight: none;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -80,13 +81,13 @@
   margin: 0;
   font-family: var(--cp-font-display);
   font-weight: var(--cp-weight-heading);
-  line-height: var(--cp-leading-tight);
   letter-spacing: var(--cp-tracking-display);
   text-wrap: balance;
 }
 
 :where(.cp) :where(h1) {
   font-size: var(--cp-text-xl);
+  line-height: var(--cp-leading-tight);
 }
 
 :where(.cp) :where(h2) {
@@ -98,7 +99,7 @@
 }
 
 :where(.cp) :where(h4) {
-  font-size: var(--cp-text-sm);
+  font-size: var(--cp-text-xs);
 }
 
 :where(.cp) :where(p) {

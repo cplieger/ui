@@ -114,8 +114,8 @@ describe("progress", () => {
     const success = resolved("var(--cp-success-9)");
     expect(resolved(stop(progress, "--cp-progress-from"))).toBe(success);
     expect(resolved(stop(progress, "--cp-progress-to"))).toBe(success);
-    expect(getComputedStyle(progress).transitionDelay).toBe("0.48s, 0.48s");
-    expect(getComputedStyle(wrap, "::before").transitionDelay).toBe("0.74s, 0.74s");
+    expect(getComputedStyle(progress).transitionDelay).toBe("0.56s, 0.56s");
+    expect(getComputedStyle(wrap, "::before").transitionDelay).toBe("0.86s, 0.86s");
   });
 
   it("puts the words under the bar in a box too narrow for both", () => {
