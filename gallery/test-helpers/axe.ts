@@ -1,10 +1,16 @@
 import { readdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type * as Axe from "axe-core";
-import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright";
+import {
+  chromium,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Page,
+} from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { frameNames, pageNames, templateNames } from "../build.js";
@@ -91,23 +97,21 @@ async function look(to: {
   ];
 }
 
-/** One test for each of these states, in a file of their own, so that the files
- *  run side by side. */
+const PAGES = [
+  ...[...pageNames, ...frameNames, ...templateNames].map((name) => `${name}.html`),
+  ...readdirSync(SYSTEM)
+    .filter((file) => file.endsWith(".html"))
+    .map((file) => `docs/system/${file}`),
+];
+
+/** A test for each page in each of these states, in a file of their own, so
+ *  that the files run side by side. */
 export function axeTests(...states: (keyof typeof STATES)[]): void {
-  describe("axe finds nothing on any page of the gallery", { timeout: 600_000 }, () => {
+  describe("axe finds nothing on any page of the gallery", { timeout: 60_000 }, () => {
     let browser: Browser;
     let served: Served;
-    let pages: Map<string, string>;
     beforeAll(async () => {
       [browser, served] = await Promise.all([chromium.launch(), serveGallery()]);
-      pages = new Map([
-        ...[...pageNames, ...frameNames, ...templateNames].map(
-          (name) => [name, `${served.origin}/${name}.html`] as const,
-        ),
-        ...readdirSync(SYSTEM)
-          .filter((file) => file.endsWith(".html"))
-          .map((file) => [`docs/system/${file}`, pathToFileURL(join(SYSTEM, file)).href] as const),
-      ]);
     }, 120_000);
     afterAll(async () => {
       await browser.close();
@@ -135,26 +139,36 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
       await page.close();
     });
 
-    it.for(states)("%s", async (state) => {
+    describe.for(states)("%s", (state) => {
       const options: BrowserContextOptions = STATES[state];
       const enhanced = options.contrast === "more";
-      const context = await browser.newContext({
-        ...options,
-        reducedMotion: "reduce",
-        bypassCSP: true,
+      let context: BrowserContext;
+      beforeAll(async () => {
+        context = await browser.newContext({
+          ...options,
+          reducedMotion: "reduce",
+          bypassCSP: true,
+        });
       });
-      const wrong: Record<string, string[]> = {};
-      const add = (at: string, found: string[]): void => {
-        if (found.length > 0) {
-          wrong[at] = found;
-        }
-      };
-      const left = [...pages];
-      const one = async ([name, url]: readonly [string, string]): Promise<void> => {
+      afterAll(async () => {
+        await context.close();
+      });
+
+      it.for(PAGES)("%s", async (name) => {
+        const wrong: Record<string, string[]> = {};
+        const add = (at: string, found: string[]): void => {
+          if (found.length > 0) {
+            wrong[at] = found;
+          }
+        };
         const page = await context.newPage();
         const broken: string[] = [];
         page.on("pageerror", (e) => broken.push(String(e)));
-        await page.goto(url);
+        await page.goto(
+          name.startsWith("docs/")
+            ? pathToFileURL(join(SYSTEM, basename(name))).href
+            : `${served.origin}/${name}`,
+        );
         // A gallery page is written in the light theme, whatever the device
         // asks for.
         await page.evaluate(
@@ -196,7 +210,7 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
               return [n, el.getAttribute("aria-label") ?? el.textContent.trim()] as const;
             });
         }, OPENERS);
-        add(name, await check(page, null, enhanced));
+        add("at rest", await check(page, null, enhanced));
         for (const [n, words] of openers) {
           const open = await page.evaluate(async (at) => {
             document.querySelector<HTMLElement>(`[data-axe-opener="${String(at)}"]`)?.click();
@@ -218,9 +232,9 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
             return shown.length > 0;
           }, n);
           if (open) {
-            add(`${name}, "${words}" pressed`, await check(page, "[data-axe-at]", enhanced));
+            add(`"${words}" pressed`, await check(page, "[data-axe-at]", enhanced));
           } else {
-            add(`${name}, "${words}"`, ["opens nothing"]);
+            add(`"${words}"`, ["opens nothing"]);
           }
           await page.evaluate(() => {
             for (const el of document.querySelectorAll<HTMLElement>("[data-axe-at]")) {
@@ -234,20 +248,11 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
             }
           });
         }
-        add(`${name}, its script`, broken);
+        add("its script", broken);
         await page.close();
-      };
-      await Promise.all(
-        // Two at a time leave the tests beside this one their share of the machine.
-        Array.from({ length: 2 }, async () => {
-          for (let next = left.shift(); next !== undefined; next = left.shift()) {
-            await one(next);
-          }
-        }),
-      );
-      await context.close();
-      expect(wrong).toEqual({});
-      expect([...served.missing]).toEqual([]);
+        expect(wrong).toEqual({});
+        expect([...served.missing]).toEqual([]);
+      });
     });
   });
 }
