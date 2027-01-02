@@ -238,7 +238,8 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
         await page.close();
       };
       await Promise.all(
-        Array.from({ length: 4 }, async () => {
+        // Two at a time leave the tests beside this one their share of the machine.
+        Array.from({ length: 2 }, async () => {
           for (let next = left.shift(); next !== undefined; next = left.shift()) {
             await one(next);
           }
