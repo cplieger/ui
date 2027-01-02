@@ -84,6 +84,7 @@ async function look(to: {
     ...rules
       .filter((id) => !ran.has(id) && !(id === "bypass" && to.within !== null))
       .map((id) => `${id} did not run`),
+    ...(run.passes.length === 0 ? ["nothing was there to look at"] : []),
     ...[...run.violations, ...run.incomplete.filter((r) => to.doubtFails.includes(r.id))].flatMap(
       (r) => r.nodes.map((n) => `${r.id}: ${n.target.join(" ")} (${n.html.slice(0, 120)})`),
     ),
@@ -210,11 +211,11 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
             );
             const shown = [
               ...document.querySelectorAll<HTMLElement>("[popover]:popover-open, dialog[open]"),
-            ]
-              .filter((el) => el.checkVisibility() && el.textContent.trim() !== "")
-              .at(-1);
-            shown?.setAttribute("data-axe-at", "");
-            return shown !== undefined;
+            ].filter((el) => el.checkVisibility() && el.textContent.trim() !== "");
+            for (const el of shown) {
+              el.setAttribute("data-axe-at", "");
+            }
+            return shown.length > 0;
           }, n);
           if (open) {
             add(`${name}, "${words}" pressed`, await check(page, "[data-axe-at]", enhanced));
@@ -245,6 +246,7 @@ export function axeTests(...states: (keyof typeof STATES)[]): void {
       );
       await context.close();
       expect(wrong).toEqual({});
+      expect([...served.missing]).toEqual([]);
     });
   });
 }

@@ -35,7 +35,7 @@ The list under each criterion says how it is tested:
 
 - `axe` names the rules of the [axe check](#the-axe-check) that test it.
 - `Unit` names the unit or browser tests in `src/`.
-- `SVG text` names the [SVG text check](#the-svg-text-check), the axe check's own measure of text inside SVG.
+- `SVG text` names the [SVG text check](#the-svg-text-check), the measure of text inside SVG, taken by hand.
 - `Manual` names the [checks by hand](#checks-by-hand), with the gallery pages they cover.
 
 ## Where ui falls short
