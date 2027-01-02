@@ -502,7 +502,6 @@ export const defaultAccountWords = {
   "password.ownersOnly": "Only an owner may use a password here.",
   "password.remove": "Remove password…",
   "password.changeTitle": "Change password",
-  /** While it is asked what a new password would end. */
   "password.setTitle": "Set a password",
   "password.current": "Current password",
   "password.new": "New password",

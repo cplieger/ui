@@ -562,9 +562,6 @@ export function drawMethods(
                 return d.waits(r);
             }
           });
-          if (ok === true || lost(got.answer)) {
-            ctx.keysChanged();
-          }
           if (ok !== true) {
             return;
           }

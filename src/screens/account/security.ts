@@ -83,8 +83,6 @@ export interface Ctx extends SignedInScreen {
    *  control marked `data-cp-action="<focus>"`, or the ⋯ button of the menu
    *  holding it, else the section's heading. */
   refresh(focus?: string): Promise<void>;
-  /** Reads the API keys again, some of which a new password has ended. */
-  keysChanged(): void;
 }
 
 /** What Account and security's methods draw from. */
@@ -314,9 +312,6 @@ export function mountSecurity(region: HTMLElement, options: SecurityOptions): Se
       keysElsewhere: options.keysCreatedElsewhere,
       keyNote: options.keyNote,
       refresh,
-      keysChanged: () => {
-        void keysView?.refresh();
-      },
     };
     ctx = c;
     if (has("profile")) {

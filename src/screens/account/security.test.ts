@@ -799,8 +799,12 @@ describe("mountSecurity: the password", () => {
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe("Password saved.");
     });
-    expect(fake.named("setPassword")[1]?.args).toMatchObject([
-      { current_password: "right words here", password: "lantern harbour quietly" },
+    expect(fake.named("setPassword")[1]?.args).toEqual([
+      {
+        current_password: "right words here",
+        password: "lantern harbour quietly",
+        keep_keys: true,
+      },
     ]);
     expect(fake.named("storePasswordCredential")[0]?.args).toEqual([
       "mika",
@@ -814,8 +818,11 @@ describe("mountSecurity: the password", () => {
     const fake = new Fake().always("me", me).always("keys", ok([BACKUP]));
     const { region } = mount(fake, { parts: ["password", "keys"] });
     await ready(region);
+    // The form opens at once: it waits for no list of them.
+    const release = fake.hold("keys");
     await press(rowOf(region, "Password"), "Change password…");
     const d = await dialogOf("Change password");
+    release();
     expect(d.querySelector("input[type=checkbox]")).toBeNull();
     expect(d.textContent).not.toMatch(/API key|invitation/u);
     await userEvent.fill(field(d, "current_password"), "right words here");
@@ -971,6 +978,9 @@ describe("mountSecurity: the password", () => {
     await userEvent.fill(field(d, "password"), "lantern harbour quietly");
     await userEvent.click(button(d, "Save password"));
     const shown = await dialogOf("Your recovery code");
+    expect(fake.named("setPassword")[0]?.args).toEqual([
+      { password: "lantern harbour quietly", keep_keys: true },
+    ]);
     expect(shown.querySelector(".cp-code code")?.textContent).toBe("H4NW-6PTB-7KQ2-M9XR");
     expect(noticeOf(region)).toBe("");
     await keepCode(shown);

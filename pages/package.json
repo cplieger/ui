@@ -57,7 +57,7 @@
     "prepack": "rm -rf dist && { test -x ../node_modules/.bin/tsc || npm --prefix .. ci --ignore-scripts --dry-run=false --json=false >&2; } && ../node_modules/.bin/tsc -p tsconfig.build.json >&2"
   },
   "peerDependencies": {
-    "@cplieger/access": "^1.0.0-dev.107",
+    "@cplieger/access": ">=1.0.0-dev.107 <1.0.0-dev.112",
     "@cplieger/httpwire": "^1.0.0-dev.121",
     "@cplieger/reactive": "^3.0.0-dev.21",
     "@cplieger/ui": "*",
