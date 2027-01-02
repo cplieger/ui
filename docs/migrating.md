@@ -9,7 +9,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Before and now.** "Change password…", "Set a password…" and "Temporary password…" had a box that ended the person's API keys and open invitations too, ticked at first. The box is gone, and they stay.
 - **Why.** Changing a password takes a minute. A new API key means going through every script and app that has it. Whoever wants to end one does it in the list of API keys. Somebody who changes a password because another person knew it looks through the API keys and the open invitations too, since those made with the old password go on working. An admin ends those of somebody else under "Every API key", and their open invitations in the list of invitations.
 - **Search for.** In your own words: `password.endToo`, `password.endWhy`, `password.opening` and `users.temporaryKeys`. Browser tests of yours that look for the box.
-- **Write instead.** Nothing. This version works with `@cplieger/access` 1.0.0-dev.107 to dev.111, in the page and on the server. A later server refuses each new password this page sends, so take it together with the version of ui after this one.
+- **Write instead.** Nothing. This version works with every `@cplieger/access` from 1.0.0-dev.107 on. It tells the server to keep the keys, which the server would end otherwise.
 - **Left alone.** TypeScript names a word that is gone.
 - **Apps affected.** Every app that mounts "Account and security" or the users list.
 - **Check.** Make an API key, change your password, and look at the list of API keys: it is still there.

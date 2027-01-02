@@ -522,8 +522,8 @@ export function drawMethods(
       const request = {
         ...(current === undefined ? {} : { current_password: current.input.value }),
         password: fresh.input.value,
-        // A new password touches no API key. Up to access 1.0.0-dev.111 the
-        // server ends them unless it is told so.
+        // A new password touches no API key. The server of @cplieger/access
+        // ends them unless it is told so.
         keep_keys: true,
       };
       void d
