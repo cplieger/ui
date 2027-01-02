@@ -51,6 +51,8 @@
  * holding the .cp-icon. It rises and settles once, within the 5 seconds a
  * moving part may run without a pause control (WCAG 2.2.2), then rests. */
 .cp-empty > .cp-float {
+  --cp-float-rise: 2.4s;
+
   display: grid;
   justify-items: center;
   gap: 0.375rem;
@@ -59,7 +61,7 @@
     --cp-icon-size: var(--cp-icon-hero);
 
     color: var(--cp-accent);
-    animation: cp-float 2.4s ease-in-out 2 alternate;
+    animation: cp-float var(--cp-float-rise) ease-in-out 2 alternate;
   }
 
   &::after {
@@ -68,7 +70,7 @@
     block-size: 0.375rem;
     border-radius: 50%;
     background: oklch(from var(--cp-neutral-12) l c h / 14%);
-    animation: cp-float-shadow 2.4s ease-in-out 2 alternate;
+    animation: cp-float-shadow var(--cp-float-rise) ease-in-out 2 alternate;
   }
 }
 

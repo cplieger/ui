@@ -18,8 +18,8 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 160ms var(--cp-ease-out),
-    border-color 160ms var(--cp-ease-out),
+    background-color var(--cp-dur-short) var(--cp-ease-out),
+    border-color var(--cp-dur-short) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
@@ -36,7 +36,7 @@
   transition:
     inline-size var(--cp-dur-medium) var(--cp-ease-spring),
     margin var(--cp-dur-medium) var(--cp-ease-spring),
-    opacity 160ms var(--cp-ease-out);
+    opacity var(--cp-dur-short) var(--cp-ease-out);
 }
 
 .cp-filter-chip[aria-pressed="true"] {
@@ -66,7 +66,7 @@
 /* Under reduced motion the check takes its width at once and only fades. */
 @media (prefers-reduced-motion: reduce) {
   .cp-filter-chip:where(:not(a)) > .cp-icon {
-    transition: opacity 160ms var(--cp-ease-out);
+    transition: opacity var(--cp-dur-short) var(--cp-ease-out);
   }
 }
 

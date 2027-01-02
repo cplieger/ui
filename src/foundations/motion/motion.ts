@@ -10,21 +10,25 @@ import { reducedMotion } from "../../core/lifetime/lifetime.js";
 
 /** `--cp-dur-<name>`, in ms. */
 export const DUR = {
-  micro: 90,
+  micro: 140,
   press: 60,
   short: 160,
-  medium: 240,
-  long: 360,
+  medium: 220,
+  long: 300,
+  close: 200,
   exit: 120,
+  draw: 360,
+  place: 420,
+  slow: 560,
+  glow: 1600,
   grace: 300,
-  spring: 520,
+  spring: 420,
 } as const;
 
 /** `--cp-ease-<name>`. */
 export const EASE = {
-  out: "cubic-bezier(0.2, 0, 0, 1)",
+  out: "cubic-bezier(0.25, 0.8, 0.25, 1)",
   in: "cubic-bezier(0.4, 0, 1, 1)",
-  move: "cubic-bezier(0.4, 0, 0.2, 1)",
   spring:
     "linear(0, 0.052, 0.18, 0.347, 0.526, 0.694, 0.839, 0.954, 1.038, 1.091, 1.119, 1.126, 1.119, 1.103, 1.081, 1.059, 1.038, 1.019, 1.005, 0.995, 0.988, 0.985, 0.984, 0.985, 0.987, 0.99, 0.993, 0.995, 0.998, 0.999, 1.001, 1.002, 1)",
   bounce:
@@ -39,7 +43,15 @@ const REDUCED: {
   readonly dur: Partial<Record<Dur, Dur>>;
   readonly ease: Partial<Record<Ease, Ease>>;
 } = {
-  dur: { medium: "short", long: "short", spring: "short" },
+  dur: {
+    medium: "short",
+    long: "short",
+    close: "short",
+    draw: "short",
+    place: "short",
+    slow: "short",
+    spring: "short",
+  },
   ease: { spring: "out", bounce: "out" },
 };
 

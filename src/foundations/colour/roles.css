@@ -11,6 +11,10 @@
 }
 
 :root {
+  /* The two that no theme turns: words and a knob on a filled ground, a film, a
+   * QR code. */
+  --cp-white: oklch(100% 0 0deg);
+  --cp-black: oklch(0% 0 0deg);
   --cp-surface: var(--cp-surface-page);
   --cp-surface-page: light-dark(var(--cp-neutral-2), var(--cp-neutral-1));
   --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-2));

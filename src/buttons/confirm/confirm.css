@@ -11,8 +11,8 @@
  * reaches past its border. */
 .cp-button:is([data-cp-confirm], .cp-copy) {
   transition:
-    background-color 600ms var(--cp-ease-out),
-    color 600ms var(--cp-ease-out),
+    background-color var(--cp-dur-slow) var(--cp-ease-out),
+    color var(--cp-dur-slow) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
@@ -93,8 +93,8 @@
  * the fill, so it sets --cp-done-paint to transparent for its parts. */
 button.cp-button:is([data-cp-confirm], .cp-copy)[data-async-status="success"]:not(:disabled) {
   background: var(--cp-done-paint, var(--cp-done-fill));
-  color: oklch(100% 0 0deg);
-  transition-duration: 160ms, 160ms, var(--cp-dur-press);
+  color: var(--cp-white);
+  transition-duration: var(--cp-dur-short), var(--cp-dur-short), var(--cp-dur-press);
 }
 
 button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled) {
@@ -125,7 +125,7 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
 
 .cp-button[data-async-status="success"] > .cp-icon[data-part="done"] {
   display: inline-block;
-  animation: cp-check-draw 320ms var(--cp-ease-out);
+  animation: cp-check-draw var(--cp-dur-draw) var(--cp-ease-out);
 }
 
 /* A busy button ignores a press, and a done one is showing its outcome, so

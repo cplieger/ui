@@ -37,9 +37,9 @@
   font-weight: var(--cp-weight-medium);
   font-variant-numeric: tabular-nums;
   transition:
-    background-color 200ms var(--cp-ease-out),
-    box-shadow 200ms var(--cp-ease-out),
-    color 200ms var(--cp-ease-out);
+    background-color var(--cp-dur-short) var(--cp-ease-out),
+    box-shadow var(--cp-dur-short) var(--cp-ease-out),
+    color var(--cp-dur-short) var(--cp-ease-out);
 }
 
 .cp-steps > li:not(:last-child)::after {
@@ -68,7 +68,7 @@
   box-shadow: none;
   mask:
     url("../icons/marks/check.svg") center / 1rem no-repeat,
-    linear-gradient(#000 0 0);
+    linear-gradient(var(--cp-black) 0 0);
   mask-composite: exclude;
 }
 

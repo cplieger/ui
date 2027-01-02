@@ -44,8 +44,8 @@
  * its new one. */
 .cp-chip[data-cp-flash] {
   animation:
-    cp-chip-flash 900ms var(--cp-ease-out),
-    cp-chip-pop 900ms var(--cp-ease-out);
+    cp-chip-flash var(--cp-dur-glow) var(--cp-ease-out),
+    cp-chip-pop var(--cp-dur-glow) var(--cp-ease-out);
 }
 
 @keyframes cp-chip-flash {
@@ -64,7 +64,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cp-chip[data-cp-flash] {
-    animation: cp-chip-flash 900ms var(--cp-ease-out);
+    animation: cp-chip-flash var(--cp-dur-glow) var(--cp-ease-out);
   }
 }
 

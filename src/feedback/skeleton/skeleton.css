@@ -7,7 +7,7 @@
   block-size: 0.75em;
   border-radius: var(--cp-radius-control);
   background: var(--cp-fill-hover);
-  animation: cp-skeleton var(--cp-skeleton-dur) var(--cp-ease-move) 2 alternate;
+  animation: cp-skeleton var(--cp-skeleton-dur) ease-in-out 2 alternate;
 }
 
 /* Lines that stand for text: a heading is short, and a paragraph's last

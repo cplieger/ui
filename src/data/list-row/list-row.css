@@ -1818,7 +1818,7 @@ div.cp-list-foot {
   background: var(--cp-fill-hover);
   color: transparent;
   mask: none;
-  animation: cp-skeleton var(--cp-skeleton-dur) var(--cp-ease-move) 2 alternate;
+  animation: cp-skeleton var(--cp-skeleton-dur) ease-in-out 2 alternate;
 }
 
 .cp-list-row[data-skeleton] > [data-part="end"] {

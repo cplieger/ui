@@ -67,7 +67,7 @@
   pointer-events: auto;
   touch-action: pan-y;
   cursor: pointer;
-  animation: cp-toast-in 560ms var(--cp-ease-spring);
+  animation: cp-toast-in var(--cp-dur-spring) var(--cp-ease-spring);
 }
 
 .cp-toast[data-kind="success"] {
@@ -155,6 +155,8 @@
 
 /* The draining line: a scale, so it runs on the compositor. */
 .cp-toast-time {
+  --cp-toast-life: 7s;
+
   position: absolute;
   inset-inline: 0;
   inset-block-end: 0;
@@ -162,7 +164,7 @@
   background: var(--cp-toast-tone);
   opacity: 0.55;
   transform-origin: left;
-  animation: cp-toast-drain var(--cp-toast-life, 7s) linear forwards;
+  animation: cp-toast-drain var(--cp-toast-life) linear forwards;
 }
 
 .cp-toast-time:dir(rtl) {

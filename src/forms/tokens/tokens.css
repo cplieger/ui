@@ -76,7 +76,7 @@
   color: var(--cp-token-ink, var(--cp-accent-12));
   font-size: var(--cp-text-sm);
   font-weight: var(--cp-weight-medium);
-  animation: cp-token-in 420ms var(--cp-ease-bounce);
+  animation: cp-token-in var(--cp-dur-spring) var(--cp-ease-bounce);
 }
 
 /* One long word breaks inside the chip, not out of the field. */
@@ -109,11 +109,11 @@
 }
 
 .cp-token[data-cp-leaving] {
-  animation: cp-token-out 180ms var(--cp-ease-out) forwards;
+  animation: cp-token-out var(--cp-dur-exit) var(--cp-ease-out) forwards;
 }
 
 .cp-token[data-cp-again] {
-  animation: cp-token-again 380ms var(--cp-ease-out);
+  animation: cp-token-again var(--cp-dur-draw) var(--cp-ease-out);
 }
 
 @keyframes cp-token-in {
@@ -166,7 +166,7 @@
 
   .cp-token[data-cp-again] {
     outline-offset: 1px;
-    animation: cp-token-ring 380ms var(--cp-ease-out);
+    animation: cp-token-ring var(--cp-dur-draw) var(--cp-ease-out);
   }
 }
 

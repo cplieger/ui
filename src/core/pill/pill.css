@@ -17,12 +17,12 @@
   translate: var(--cp-pill-x, 0) var(--cp-pill-y, 0);
   border-radius: var(--cp-radius-control);
   background: var(--cp-surface-raised);
-  box-shadow: 0 1px 2px oklch(from var(--cp-neutral-12) 20% c h / 15%);
+  box-shadow: var(--cp-shadow-knob);
   pointer-events: none;
   transition:
-    translate 460ms var(--cp-ease-spring),
-    inline-size 460ms var(--cp-ease-spring),
-    block-size 460ms var(--cp-ease-spring);
+    translate var(--cp-dur-spring) var(--cp-ease-spring),
+    inline-size var(--cp-dur-spring) var(--cp-ease-spring),
+    block-size var(--cp-dur-spring) var(--cp-ease-spring);
 }
 
 .cp-pill[data-cp-still] {

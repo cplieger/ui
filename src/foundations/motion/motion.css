@@ -1,20 +1,31 @@
 /* Motion: enter eases out; exit is shorter and eases in; colour changes are
- * micro. Reduced motion keeps fades and removes movement. */
+ * micro. Reduced motion keeps fades and removes movement. A time of one piece
+ * alone, such as a bell's swing, is a custom property of that piece. */
 :root {
-  --cp-dur-micro: 90ms;
+  --cp-dur-micro: 140ms;
   /* A press goes down and comes back fast enough to feel like a click. */
   --cp-dur-press: 60ms;
   --cp-dur-short: 160ms;
-  --cp-dur-medium: 240ms;
-  --cp-dur-long: 360ms;
+  /* What slides, such as a caret or a message. */
+  --cp-dur-medium: 220ms;
+  /* A surface that opens, and one that closes. */
+  --cp-dur-long: 300ms;
+  --cp-dur-close: 200ms;
   --cp-dur-exit: 120ms;
+  /* A mark that is drawn, such as a tick. */
+  --cp-dur-draw: 360ms;
+  /* A row on its way to another place. */
+  --cp-dur-place: 420ms;
+  /* A ring or a bar that fills, and a colour that goes back to rest. */
+  --cp-dur-slow: 560ms;
+  /* A row or a chip that lights up once. */
+  --cp-dur-glow: 1600ms;
   /* How long something the pointer left waits before it closes, long enough
    * for a slow move across a gap (WCAG 1.4.13 hoverable). It is a wait, not
    * motion, so reduced motion keeps it. */
   --cp-dur-grace: 300ms;
-  --cp-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --cp-ease-out: cubic-bezier(0.25, 0.8, 0.25, 1);
   --cp-ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --cp-ease-move: cubic-bezier(0.4, 0, 0.2, 1);
   /* A damped spring sampled into linear(), overshooting about 13%, for
    * something that travels or settles, such as a sliding pill or a dialog.
    * Never on an undo path, which eases out instead. */
@@ -98,7 +109,7 @@
     0.997,
     1
   );
-  --cp-dur-spring: 520ms;
+  --cp-dur-spring: 420ms;
   --cp-press-scale: 0.97;
   /* A busy indicator rests within 5 seconds, on the frame it started from,
    * while aria-busy and its words keep saying the work runs (WCAG 3 draft
@@ -107,6 +118,7 @@
    * back once, so --cp-skeleton-dur stays at 2.5s or less. */
   --cp-spin: cp-spin 0.8s linear 6;
   --cp-skeleton-dur: 1.6s;
+  --cp-pulse: cp-busy-pulse 2s ease-in-out 2;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -114,6 +126,10 @@
     --cp-press-scale: 1;
     --cp-dur-medium: var(--cp-dur-short);
     --cp-dur-long: var(--cp-dur-short);
+    --cp-dur-close: var(--cp-dur-short);
+    --cp-dur-draw: var(--cp-dur-short);
+    --cp-dur-place: var(--cp-dur-short);
+    --cp-dur-slow: var(--cp-dur-short);
     --cp-ease-spring: var(--cp-ease-out);
     --cp-ease-bounce: var(--cp-ease-out);
     --cp-dur-spring: var(--cp-dur-short);

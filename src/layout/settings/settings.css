@@ -15,7 +15,7 @@
 /* A dot ./settings adds after the first paint pops in; one already there
  * when the page loads stays still. */
 .cp-settings-nav .cp-dot[data-cp-added] {
-  animation: cp-token-in 300ms var(--cp-ease-bounce);
+  animation: cp-token-in var(--cp-dur-long) var(--cp-ease-bounce);
 }
 
 @media (prefers-reduced-motion: reduce) {

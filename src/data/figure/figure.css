@@ -147,7 +147,7 @@
 
 button.cp-figure[aria-expanded]::after {
   mask-image: url("../icons/svg/chevron-down.svg");
-  transition: rotate var(--cp-dur-short) var(--cp-ease-move);
+  transition: rotate var(--cp-dur-short) var(--cp-ease-out);
 }
 
 button.cp-figure[aria-expanded="true"] {

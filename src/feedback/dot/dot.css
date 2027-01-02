@@ -13,8 +13,10 @@
 }
 
 .cp-dot[data-live] {
+  --cp-dot-ring: 1.8s;
+
   box-shadow: 0 0 0 0 oklch(from var(--cp-tone-9) l c h / 50%);
-  animation: cp-dot-live 1.8s var(--cp-ease-out) 2;
+  animation: cp-dot-live var(--cp-dot-ring) var(--cp-ease-out) 2;
 }
 
 @keyframes cp-dot-live {

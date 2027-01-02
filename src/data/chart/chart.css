@@ -547,7 +547,7 @@
 }
 
 .cp-chart svg [data-part="rest"] > rect {
-  fill: #fff;
+  fill: var(--cp-white);
   fill-opacity: var(--cp-chart-rest);
 }
 
@@ -560,7 +560,7 @@
 }
 
 .cp-chart svg [data-part="rest"] > [data-part="kept"] {
-  fill: #fff;
+  fill: var(--cp-white);
 }
 
 .cp-chart [data-part="key"] [data-dim] {

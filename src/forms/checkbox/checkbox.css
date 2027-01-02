@@ -27,8 +27,8 @@
   transition:
     border-radius var(--cp-dur-spring) var(--cp-ease-spring),
     rotate var(--cp-dur-spring) var(--cp-ease-spring),
-    background-color 160ms var(--cp-ease-out),
-    box-shadow 160ms var(--cp-ease-out),
+    background-color var(--cp-dur-short) var(--cp-ease-out),
+    box-shadow var(--cp-dur-short) var(--cp-ease-out),
     scale var(--cp-checkbox-press-dur, var(--cp-dur-spring))
       var(--cp-checkbox-press-ease, var(--cp-ease-bounce));
 }
@@ -57,7 +57,7 @@
   background: var(--cp-on-accent);
   mask: url("../icons/marks/check.svg") center / contain no-repeat;
   clip-path: inset(0 100% 0 0);
-  transition: clip-path 120ms var(--cp-ease-out);
+  transition: clip-path var(--cp-dur-exit) var(--cp-ease-out);
 }
 
 /* The hit area reaches the tier's minimum around the box, which is
@@ -91,7 +91,7 @@ span.cp-checkbox::after {
 :is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox::before {
   rotate: -90deg;
   clip-path: inset(0);
-  transition: clip-path 200ms var(--cp-ease-out) 80ms;
+  transition: clip-path var(--cp-dur-draw) var(--cp-ease-out);
 }
 
 .cp-checkbox:indeterminate::before {

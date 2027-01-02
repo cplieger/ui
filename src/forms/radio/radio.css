@@ -18,8 +18,8 @@
   box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
   cursor: pointer;
   transition:
-    box-shadow 160ms var(--cp-ease-out),
-    background-color 0s 120ms,
+    box-shadow var(--cp-dur-short) var(--cp-ease-out),
+    background-color 0s var(--cp-dur-exit),
     scale var(--cp-radio-press-dur, var(--cp-dur-spring))
       var(--cp-radio-press-ease, var(--cp-ease-bounce));
 }
@@ -46,7 +46,7 @@
   border-radius: 50%;
   background: var(--cp-on-accent);
   scale: 0;
-  transition: scale 140ms var(--cp-ease-out);
+  transition: scale var(--cp-dur-micro) var(--cp-ease-out);
 }
 
 /* The hit area reaches the tier's minimum around the circle. */
@@ -63,7 +63,7 @@
 
 .cp-radio:checked::before {
   scale: 1;
-  transition: scale var(--cp-dur-spring) var(--cp-ease-bounce) 80ms;
+  transition: scale var(--cp-dur-spring) var(--cp-ease-bounce) var(--cp-dur-press);
 }
 
 .cp-radio:focus-visible {

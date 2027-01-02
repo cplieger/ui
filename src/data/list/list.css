@@ -56,7 +56,7 @@
 }
 
 .cp-list-row > [aria-expanded] > .cp-icon {
-  transition: rotate 220ms var(--cp-ease-spring);
+  transition: rotate var(--cp-dur-medium) var(--cp-ease-spring);
 }
 
 .cp-list-row > [aria-expanded="true"] > .cp-icon {

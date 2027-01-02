@@ -85,7 +85,7 @@
   mask: url("../icons/svg/arrow-up.svg") center / contain no-repeat;
   opacity: 0;
   transition:
-    rotate 260ms var(--cp-ease-spring),
+    rotate var(--cp-dur-medium) var(--cp-ease-spring),
     opacity var(--cp-dur-micro) var(--cp-ease-out);
 }
 
@@ -389,7 +389,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 .cp-table [data-col="expand"] [aria-expanded] > .cp-icon {
-  transition: rotate 220ms var(--cp-ease-spring);
+  transition: rotate var(--cp-dur-medium) var(--cp-ease-spring);
 }
 
 .cp-table [data-col="expand"] [aria-expanded="true"] > .cp-icon {

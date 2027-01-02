@@ -184,7 +184,7 @@
 }
 
 /* A sheet: the whole height at the inline end, sliding in, and sliding out
- * as it came, over 280ms and speeding up. */
+ * as it came, faster and speeding up. */
 .cp-dialog[data-variant="sheet"] {
   inline-size: min(26rem, 100vw);
   max-inline-size: 100vw;
@@ -197,7 +197,7 @@
   scale: 1;
   translate: 100% 0;
   opacity: 1;
-  transition-duration: 280ms;
+  transition-duration: var(--cp-dur-close);
   transition-timing-function: var(--cp-ease-in);
 }
 
@@ -208,7 +208,7 @@
 
 .cp-dialog[data-variant="sheet"][open] {
   translate: 0 0;
-  transition-duration: 300ms;
+  transition-duration: var(--cp-dur-long);
   transition-timing-function: var(--cp-ease-out);
 }
 
@@ -262,7 +262,7 @@
 /* A dialog that keeps typed changes says no to a press outside, and
  * @cplieger/ui/dialog says why to a screen reader. */
 .cp-dialog[data-cp-refused] {
-  animation: cp-refuse 420ms var(--cp-ease-out);
+  animation: cp-refuse var(--cp-dur-spring) var(--cp-ease-out);
 }
 
 @keyframes cp-refuse-still {

@@ -21,12 +21,12 @@
   inline-size: 100%;
   aspect-ratio: 16 / 9;
   border-radius: var(--cp-radius-surface);
-  background: oklch(0% 0 0deg);
+  background: var(--cp-black);
 }
 
 .cp-video > video::cue {
-  background: oklch(0% 0 0deg / 70%);
-  color: oklch(100% 0 0deg);
+  background: oklch(from var(--cp-black) l c h / 70%);
+  color: var(--cp-white);
   font-family: var(--cp-font-body);
 }
 

@@ -5,6 +5,10 @@
  * beside words that say what is loading. */
 .cp-loader {
   --cp-loader-shape: 1.125rem;
+  --cp-loader-ease: cubic-bezier(0.6, 0, 0.3, 1.2);
+  --cp-loader-beat: 2.4s cubic-bezier(0.6, 0, 0.3, 1.25);
+  --cp-loader-turn: 1.6s;
+  --cp-loader-delay: 0s;
 
   position: relative;
   isolation: isolate;
@@ -86,19 +90,19 @@
 }
 
 .cp-loader:not([data-variant]) > span {
-  animation: cp-twirl-loop 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) 2;
+  animation: cp-twirl-loop var(--cp-loader-beat) 2;
 }
 
 .cp-loader:not([data-variant]) > span::before {
-  animation: cp-twirl-first 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) 2;
+  animation: cp-twirl-first var(--cp-loader-beat) 2;
 }
 
 .cp-loader:not([data-variant]) > span::after {
-  animation: cp-twirl-third 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) 2;
+  animation: cp-twirl-third var(--cp-loader-beat) 2;
 }
 
 .cp-loader:not([data-variant])::after {
-  animation: cp-twirl-last 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) 2;
+  animation: cp-twirl-last var(--cp-loader-beat) 2;
 }
 
 @keyframes cp-twirl-loop {
@@ -209,11 +213,11 @@
 }
 
 .cp-loader[data-variant="trio"] > span {
-  animation: cp-twirl-quarter 1.6s var(--cp-loader-delay, 0s) 3;
+  animation: cp-twirl-quarter var(--cp-loader-turn) var(--cp-loader-delay) 3;
 }
 
 .cp-loader[data-variant="trio"] > span::before {
-  animation: cp-twirl-round 1.6s var(--cp-loader-delay, 0s) 3;
+  animation: cp-twirl-round var(--cp-loader-turn) var(--cp-loader-delay) 3;
 }
 
 /* A quarter turn, rounding into a circle halfway, then still for the rest
@@ -221,7 +225,7 @@
 @keyframes cp-twirl-quarter {
   0% {
     rotate: 0deg;
-    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1.2);
+    animation-timing-function: var(--cp-loader-ease);
   }
 
   25%,
@@ -233,12 +237,12 @@
 @keyframes cp-twirl-round {
   0% {
     opacity: 1;
-    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1.2);
+    animation-timing-function: var(--cp-loader-ease);
   }
 
   12.5% {
     opacity: 0;
-    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1.2);
+    animation-timing-function: var(--cp-loader-ease);
   }
 
   25%,
@@ -284,9 +288,11 @@
 }
 
 .cp-gate > .cp-loader ~ [role="status"] {
+  --cp-loader-wait: 1.5s;
+
   color: var(--cp-ink-muted);
   font-size: var(--cp-text-sm);
-  animation: cp-loader-status 400ms var(--cp-ease-out) 1.5s backwards;
+  animation: cp-loader-status var(--cp-dur-long) var(--cp-ease-out) var(--cp-loader-wait) backwards;
 }
 
 @keyframes cp-loader-status {
@@ -302,7 +308,7 @@
  * over both forms matches it, so these later rules win. */
 @media (prefers-reduced-motion: reduce) {
   .cp-loader {
-    animation: cp-busy-pulse 2s ease-in-out 2;
+    animation: var(--cp-pulse);
   }
 
   :is(.cp-loader:not([data-variant]), .cp-loader[data-variant]) > span,

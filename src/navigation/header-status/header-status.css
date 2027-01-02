@@ -71,8 +71,9 @@
  * all day is noise. */
 .cp-header-status[data-state="working"] {
   --cp-status-glyph: url("../icons/svg/spinner-arc.svg");
+  --cp-status-breath: 2.4s;
 
-  animation: cp-status-breathe 2.4s ease-in-out 2;
+  animation: cp-status-breathe var(--cp-status-breath) ease-in-out 2;
 }
 
 /* All good: a dot in the success tone, ringed so it reads on any shell. */

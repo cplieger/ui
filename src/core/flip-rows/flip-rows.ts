@@ -111,7 +111,7 @@ export function flipRows<T>(container: Element, apply: () => T): T {
     flipping.delete(container);
   }
   arrived(container, was);
-  const move = timing("medium", "move");
+  const move = timing("place", "out");
   for (const [row, top] of first) {
     if (row.parentElement !== container || !still(row)) {
       continue;

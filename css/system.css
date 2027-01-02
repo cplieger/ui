@@ -2320,6 +2320,10 @@
 }
 
 :root {
+  /* The two that no theme turns: words and a knob on a filled ground, a film, a
+   * QR code. */
+  --cp-white: oklch(100% 0 0deg);
+  --cp-black: oklch(0% 0 0deg);
   --cp-surface: var(--cp-surface-page);
   --cp-surface-page: light-dark(var(--cp-neutral-2), var(--cp-neutral-1));
   --cp-surface-raised: light-dark(var(--cp-neutral-1), var(--cp-neutral-2));
@@ -2590,22 +2594,33 @@
 }
 
 /* Motion: enter eases out; exit is shorter and eases in; colour changes are
- * micro. Reduced motion keeps fades and removes movement. */
+ * micro. Reduced motion keeps fades and removes movement. A time of one piece
+ * alone, such as a bell's swing, is a custom property of that piece. */
 :root {
-  --cp-dur-micro: 90ms;
+  --cp-dur-micro: 140ms;
   /* A press goes down and comes back fast enough to feel like a click. */
   --cp-dur-press: 60ms;
   --cp-dur-short: 160ms;
-  --cp-dur-medium: 240ms;
-  --cp-dur-long: 360ms;
+  /* What slides, such as a caret or a message. */
+  --cp-dur-medium: 220ms;
+  /* A surface that opens, and one that closes. */
+  --cp-dur-long: 300ms;
+  --cp-dur-close: 200ms;
   --cp-dur-exit: 120ms;
+  /* A mark that is drawn, such as a tick. */
+  --cp-dur-draw: 360ms;
+  /* A row on its way to another place. */
+  --cp-dur-place: 420ms;
+  /* A ring or a bar that fills, and a colour that goes back to rest. */
+  --cp-dur-slow: 560ms;
+  /* A row or a chip that lights up once. */
+  --cp-dur-glow: 1600ms;
   /* How long something the pointer left waits before it closes, long enough
    * for a slow move across a gap (WCAG 1.4.13 hoverable). It is a wait, not
    * motion, so reduced motion keeps it. */
   --cp-dur-grace: 300ms;
-  --cp-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --cp-ease-out: cubic-bezier(0.25, 0.8, 0.25, 1);
   --cp-ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --cp-ease-move: cubic-bezier(0.4, 0, 0.2, 1);
   /* A damped spring sampled into linear(), overshooting about 13%, for
    * something that travels or settles, such as a sliding pill or a dialog.
    * Never on an undo path, which eases out instead. */
@@ -2689,7 +2704,7 @@
     0.997,
     1
   );
-  --cp-dur-spring: 520ms;
+  --cp-dur-spring: 420ms;
   --cp-press-scale: 0.97;
   /* A busy indicator rests within 5 seconds, on the frame it started from,
    * while aria-busy and its words keep saying the work runs (WCAG 3 draft
@@ -2698,6 +2713,7 @@
    * back once, so --cp-skeleton-dur stays at 2.5s or less. */
   --cp-spin: cp-spin 0.8s linear 6;
   --cp-skeleton-dur: 1.6s;
+  --cp-pulse: cp-busy-pulse 2s ease-in-out 2;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2705,6 +2721,10 @@
     --cp-press-scale: 1;
     --cp-dur-medium: var(--cp-dur-short);
     --cp-dur-long: var(--cp-dur-short);
+    --cp-dur-close: var(--cp-dur-short);
+    --cp-dur-draw: var(--cp-dur-short);
+    --cp-dur-place: var(--cp-dur-short);
+    --cp-dur-slow: var(--cp-dur-short);
     --cp-ease-spring: var(--cp-ease-out);
     --cp-ease-bounce: var(--cp-ease-out);
     --cp-dur-spring: var(--cp-dur-short);
@@ -2769,6 +2789,8 @@
   --cp-shadow-overlay:
     0 1px 2px oklch(from var(--cp-neutral-12) 20% c h / 12%),
     0 8px 24px -4px oklch(from var(--cp-neutral-12) 20% c h / 18%);
+  /* A piece that slides on its track: a knob, a pill. */
+  --cp-shadow-knob: 0 1px 3px oklch(from var(--cp-neutral-12) 20% c h / 18%);
   /* A sticky bar over the page; anything floating is in the top layer. */
   --cp-z-sticky: 100;
 }
@@ -3304,7 +3326,7 @@
   background: var(--cp-border-strong);
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 200ms var(--cp-ease-out);
+  transition: background-color var(--cp-dur-short) var(--cp-ease-out);
 }
 
 @container style(--cp-targets: coarse) {
@@ -3333,8 +3355,8 @@
   inline-size: var(--cp-switch-thumb);
   block-size: var(--cp-switch-thumb);
   border-radius: var(--cp-radius-round);
-  background: oklch(100% 0 0deg);
-  box-shadow: 0 1px 2px oklch(0% 0 0deg / 25%);
+  background: var(--cp-white);
+  box-shadow: var(--cp-shadow-knob);
   transition: translate var(--cp-dur-spring) var(--cp-ease-spring);
 }
 
@@ -3414,7 +3436,7 @@
 /* A dot ./settings adds after the first paint pops in; one already there
  * when the page loads stays still. */
 .cp-settings-nav .cp-dot[data-cp-added] {
-  animation: cp-token-in 300ms var(--cp-ease-bounce);
+  animation: cp-token-in var(--cp-dur-long) var(--cp-ease-bounce);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4036,8 +4058,9 @@ a.cp-wordmark {
  * all day is noise. */
 .cp-header-status[data-state="working"] {
   --cp-status-glyph: url("../icons/svg/spinner-arc.svg");
+  --cp-status-breath: 2.4s;
 
-  animation: cp-status-breathe 2.4s ease-in-out 2;
+  animation: cp-status-breathe var(--cp-status-breath) ease-in-out 2;
 }
 
 /* All good: a dot in the success tone, ringed so it reads on any shell. */
@@ -4574,8 +4597,8 @@ form.cp-form:focus {
   transition:
     border-radius var(--cp-dur-spring) var(--cp-ease-spring),
     rotate var(--cp-dur-spring) var(--cp-ease-spring),
-    background-color 160ms var(--cp-ease-out),
-    box-shadow 160ms var(--cp-ease-out),
+    background-color var(--cp-dur-short) var(--cp-ease-out),
+    box-shadow var(--cp-dur-short) var(--cp-ease-out),
     scale var(--cp-checkbox-press-dur, var(--cp-dur-spring))
       var(--cp-checkbox-press-ease, var(--cp-ease-bounce));
 }
@@ -4604,7 +4627,7 @@ form.cp-form:focus {
   background: var(--cp-on-accent);
   mask: url("../icons/marks/check.svg") center / contain no-repeat;
   clip-path: inset(0 100% 0 0);
-  transition: clip-path 120ms var(--cp-ease-out);
+  transition: clip-path var(--cp-dur-exit) var(--cp-ease-out);
 }
 
 /* The hit area reaches the tier's minimum around the box, which is
@@ -4638,7 +4661,7 @@ span.cp-checkbox::after {
 :is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox::before {
   rotate: -90deg;
   clip-path: inset(0);
-  transition: clip-path 200ms var(--cp-ease-out) 80ms;
+  transition: clip-path var(--cp-dur-draw) var(--cp-ease-out);
 }
 
 .cp-checkbox:indeterminate::before {
@@ -4723,8 +4746,8 @@ span.cp-checkbox::after {
   box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
   cursor: pointer;
   transition:
-    box-shadow 160ms var(--cp-ease-out),
-    background-color 0s 120ms,
+    box-shadow var(--cp-dur-short) var(--cp-ease-out),
+    background-color 0s var(--cp-dur-exit),
     scale var(--cp-radio-press-dur, var(--cp-dur-spring))
       var(--cp-radio-press-ease, var(--cp-ease-bounce));
 }
@@ -4751,7 +4774,7 @@ span.cp-checkbox::after {
   border-radius: 50%;
   background: var(--cp-on-accent);
   scale: 0;
-  transition: scale 140ms var(--cp-ease-out);
+  transition: scale var(--cp-dur-micro) var(--cp-ease-out);
 }
 
 /* The hit area reaches the tier's minimum around the circle. */
@@ -4768,7 +4791,7 @@ span.cp-checkbox::after {
 
 .cp-radio:checked::before {
   scale: 1;
-  transition: scale var(--cp-dur-spring) var(--cp-ease-bounce) 80ms;
+  transition: scale var(--cp-dur-spring) var(--cp-ease-bounce) var(--cp-dur-press);
 }
 
 .cp-radio:focus-visible {
@@ -5257,7 +5280,7 @@ textarea.cp-input {
   background: var(--cp-surface-raised);
   box-shadow:
     0 0 0 2px var(--cp-accent),
-    0 1px 3px oklch(0% 0 0deg / 25%);
+    var(--cp-shadow-knob);
   transition: scale var(--cp-dur-micro) var(--cp-ease-out);
 }
 
@@ -5269,7 +5292,7 @@ textarea.cp-input {
   background: var(--cp-surface-raised);
   box-shadow:
     0 0 0 2px var(--cp-accent),
-    0 1px 3px oklch(0% 0 0deg / 25%);
+    var(--cp-shadow-knob);
 }
 
 .cp-range:active::-webkit-slider-thumb {
@@ -5441,7 +5464,7 @@ textarea.cp-input {
   color: var(--cp-token-ink, var(--cp-accent-12));
   font-size: var(--cp-text-sm);
   font-weight: var(--cp-weight-medium);
-  animation: cp-token-in 420ms var(--cp-ease-bounce);
+  animation: cp-token-in var(--cp-dur-spring) var(--cp-ease-bounce);
 }
 
 /* One long word breaks inside the chip, not out of the field. */
@@ -5474,11 +5497,11 @@ textarea.cp-input {
 }
 
 .cp-token[data-cp-leaving] {
-  animation: cp-token-out 180ms var(--cp-ease-out) forwards;
+  animation: cp-token-out var(--cp-dur-exit) var(--cp-ease-out) forwards;
 }
 
 .cp-token[data-cp-again] {
-  animation: cp-token-again 380ms var(--cp-ease-out);
+  animation: cp-token-again var(--cp-dur-draw) var(--cp-ease-out);
 }
 
 @keyframes cp-token-in {
@@ -5531,7 +5554,7 @@ textarea.cp-input {
 
   .cp-token[data-cp-again] {
     outline-offset: 1px;
-    animation: cp-token-ring 380ms var(--cp-ease-out);
+    animation: cp-token-ring var(--cp-dur-draw) var(--cp-ease-out);
   }
 }
 
@@ -5819,7 +5842,7 @@ textarea.cp-input {
   mask: url("../icons/svg/arrow-up.svg") center / contain no-repeat;
   opacity: 0;
   transition:
-    rotate 260ms var(--cp-ease-spring),
+    rotate var(--cp-dur-medium) var(--cp-ease-spring),
     opacity var(--cp-dur-micro) var(--cp-ease-out);
 }
 
@@ -6123,7 +6146,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 .cp-table [data-col="expand"] [aria-expanded] > .cp-icon {
-  transition: rotate 220ms var(--cp-ease-spring);
+  transition: rotate var(--cp-dur-medium) var(--cp-ease-spring);
 }
 
 .cp-table [data-col="expand"] [aria-expanded="true"] > .cp-icon {
@@ -7558,7 +7581,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 .cp-chart svg [data-part="rest"] > rect {
-  fill: #fff;
+  fill: var(--cp-white);
   fill-opacity: var(--cp-chart-rest);
 }
 
@@ -7571,7 +7594,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 .cp-chart svg [data-part="rest"] > [data-part="kept"] {
-  fill: #fff;
+  fill: var(--cp-white);
 }
 
 .cp-chart [data-part="key"] [data-dim] {
@@ -8361,12 +8384,12 @@ th[aria-sort="descending"] > .cp-sort::after {
   inline-size: var(--cp-qr-size, 12rem);
   block-size: var(--cp-qr-size, 12rem);
   border-radius: var(--cp-radius-control);
-  background: oklch(100% 0 0deg);
+  background: var(--cp-white);
   forced-color-adjust: none;
 }
 
 .cp-qr path {
-  fill: oklch(0% 0 0deg);
+  fill: var(--cp-black);
 }
 
 /* A video under the library's controls (@cplieger/ui/video): the native
@@ -8392,12 +8415,12 @@ th[aria-sort="descending"] > .cp-sort::after {
   inline-size: 100%;
   aspect-ratio: 16 / 9;
   border-radius: var(--cp-radius-surface);
-  background: oklch(0% 0 0deg);
+  background: var(--cp-black);
 }
 
 .cp-video > video::cue {
-  background: oklch(0% 0 0deg / 70%);
-  color: oklch(100% 0 0deg);
+  background: oklch(from var(--cp-black) l c h / 70%);
+  color: var(--cp-white);
   font-family: var(--cp-font-body);
 }
 
@@ -10245,7 +10268,7 @@ div.cp-list-foot {
   background: var(--cp-fill-hover);
   color: transparent;
   mask: none;
-  animation: cp-skeleton var(--cp-skeleton-dur) var(--cp-ease-move) 2 alternate;
+  animation: cp-skeleton var(--cp-skeleton-dur) ease-in-out 2 alternate;
 }
 
 .cp-list-row[data-skeleton] > [data-part="end"] {
@@ -10600,7 +10623,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 }
 
 .cp-list-row > [aria-expanded] > .cp-icon {
-  transition: rotate 220ms var(--cp-ease-spring);
+  transition: rotate var(--cp-dur-medium) var(--cp-ease-spring);
 }
 
 .cp-list-row > [aria-expanded="true"] > .cp-icon {
@@ -10691,7 +10714,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 /* During a drag the script shifts each item the lifted one passes, and
  * the shift slides on the row curve. */
 .cp-reorder[data-cp-dragging] > li {
-  transition: translate var(--cp-dur-medium) var(--cp-ease-move);
+  transition: translate var(--cp-dur-place) var(--cp-ease-out);
 }
 
 /* The item a drag lifted follows the pointer, above the others. */
@@ -10807,8 +10830,8 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
  * its new one. */
 .cp-chip[data-cp-flash] {
   animation:
-    cp-chip-flash 900ms var(--cp-ease-out),
-    cp-chip-pop 900ms var(--cp-ease-out);
+    cp-chip-flash var(--cp-dur-glow) var(--cp-ease-out),
+    cp-chip-pop var(--cp-dur-glow) var(--cp-ease-out);
 }
 
 @keyframes cp-chip-flash {
@@ -10827,7 +10850,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 @media (prefers-reduced-motion: reduce) {
   .cp-chip[data-cp-flash] {
-    animation: cp-chip-flash 900ms var(--cp-ease-out);
+    animation: cp-chip-flash var(--cp-dur-glow) var(--cp-ease-out);
   }
 }
 
@@ -10899,8 +10922,10 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 }
 
 .cp-dot[data-live] {
+  --cp-dot-ring: 1.8s;
+
   box-shadow: 0 0 0 0 oklch(from var(--cp-tone-9) l c h / 50%);
-  animation: cp-dot-live 1.8s var(--cp-ease-out) 2;
+  animation: cp-dot-live var(--cp-dot-ring) var(--cp-ease-out) 2;
 }
 
 @keyframes cp-dot-live {
@@ -11174,6 +11199,8 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 [data-cp-load="refreshing"]::before {
   content: "";
+  --cp-load-run: 1.2s cubic-bezier(0.3, 0.25, 0.7, 0.75);
+
   position: absolute;
   z-index: calc(var(--cp-z-sticky) + 1);
   inset-block-start: var(--cp-load-line-at, 0);
@@ -11188,7 +11215,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
       transparent
     )
     140% 0 / 40% 100% no-repeat;
-  animation: cp-load-line 1.2s cubic-bezier(0.3, 0.25, 0.7, 0.75) 4;
+  animation: cp-load-line var(--cp-load-run) 4;
   pointer-events: none;
 }
 
@@ -11217,7 +11244,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 @media (prefers-reduced-motion: reduce) {
   [data-cp-load="refreshing"]::before {
     background: var(--cp-accent);
-    animation: cp-busy-pulse 2s ease-in-out 2;
+    animation: var(--cp-pulse);
   }
 }
 
@@ -12008,8 +12035,8 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   block-size: var(--cp-bar-h);
   container-type: inline-size;
   transition:
-    --cp-progress-from 500ms var(--cp-ease-out),
-    --cp-progress-to 500ms var(--cp-ease-out);
+    --cp-progress-from var(--cp-dur-slow) var(--cp-ease-out),
+    --cp-progress-to var(--cp-dur-slow) var(--cp-ease-out);
 }
 
 /* Gecko sets the value's width in layout, so it moves to each step without
@@ -12018,7 +12045,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 .cp-progress > progress::-webkit-progress-value {
   background: linear-gradient(90deg, var(--cp-progress-from), var(--cp-progress-to)) left / 100cqi
     100% no-repeat;
-  transition: inline-size 480ms var(--cp-ease-out);
+  transition: inline-size var(--cp-dur-slow) var(--cp-ease-out);
 }
 
 .cp-progress > progress::-moz-progress-bar {
@@ -12056,15 +12083,15 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   --cp-progress-from: var(--cp-success-9);
   --cp-progress-to: var(--cp-success-9);
 
-  transition-delay: 480ms, 480ms;
+  transition-delay: var(--cp-dur-slow), var(--cp-dur-slow);
 }
 
 .cp-progress[data-state="done"]::before {
   scale: 1;
   opacity: 1;
   transition:
-    scale var(--cp-dur-spring) var(--cp-ease-bounce) 740ms,
-    opacity 120ms linear 740ms;
+    scale var(--cp-dur-spring) var(--cp-ease-bounce) calc(var(--cp-dur-slow) + var(--cp-dur-long)),
+    opacity var(--cp-dur-exit) linear calc(var(--cp-dur-slow) + var(--cp-dur-long));
 }
 
 /* The fill jumps to each step and the check only fades in, with no wait
@@ -12599,7 +12626,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 button.cp-figure[aria-expanded]::after {
   mask-image: url("../icons/svg/chevron-down.svg");
-  transition: rotate var(--cp-dur-short) var(--cp-ease-move);
+  transition: rotate var(--cp-dur-short) var(--cp-ease-out);
 }
 
 button.cp-figure[aria-expanded="true"] {
@@ -12857,7 +12884,7 @@ button.cp-figure[aria-expanded="true"]::after {
   block-size: 0.75em;
   border-radius: var(--cp-radius-control);
   background: var(--cp-fill-hover);
-  animation: cp-skeleton var(--cp-skeleton-dur) var(--cp-ease-move) 2 alternate;
+  animation: cp-skeleton var(--cp-skeleton-dur) ease-in-out 2 alternate;
 }
 
 /* Lines that stand for text: a heading is short, and a paragraph's last
@@ -12943,6 +12970,8 @@ button.cp-figure[aria-expanded="true"]::after {
  * holding the .cp-icon. It rises and settles once, within the 5 seconds a
  * moving part may run without a pause control (WCAG 2.2.2), then rests. */
 .cp-empty > .cp-float {
+  --cp-float-rise: 2.4s;
+
   display: grid;
   justify-items: center;
   gap: 0.375rem;
@@ -12951,7 +12980,7 @@ button.cp-figure[aria-expanded="true"]::after {
     --cp-icon-size: var(--cp-icon-hero);
 
     color: var(--cp-accent);
-    animation: cp-float 2.4s ease-in-out 2 alternate;
+    animation: cp-float var(--cp-float-rise) ease-in-out 2 alternate;
   }
 
   &::after {
@@ -12960,7 +12989,7 @@ button.cp-figure[aria-expanded="true"]::after {
     block-size: 0.375rem;
     border-radius: 50%;
     background: oklch(from var(--cp-neutral-12) l c h / 14%);
-    animation: cp-float-shadow 2.4s ease-in-out 2 alternate;
+    animation: cp-float-shadow var(--cp-float-rise) ease-in-out 2 alternate;
   }
 }
 
@@ -12997,6 +13026,10 @@ button.cp-figure[aria-expanded="true"]::after {
  * beside words that say what is loading. */
 .cp-loader {
   --cp-loader-shape: 1.125rem;
+  --cp-loader-ease: cubic-bezier(0.6, 0, 0.3, 1.2);
+  --cp-loader-beat: 2.4s cubic-bezier(0.6, 0, 0.3, 1.25);
+  --cp-loader-turn: 1.6s;
+  --cp-loader-delay: 0s;
 
   position: relative;
   isolation: isolate;
@@ -13078,19 +13111,19 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 .cp-loader:not([data-variant]) > span {
-  animation: cp-twirl-loop 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) 2;
+  animation: cp-twirl-loop var(--cp-loader-beat) 2;
 }
 
 .cp-loader:not([data-variant]) > span::before {
-  animation: cp-twirl-first 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) 2;
+  animation: cp-twirl-first var(--cp-loader-beat) 2;
 }
 
 .cp-loader:not([data-variant]) > span::after {
-  animation: cp-twirl-third 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) 2;
+  animation: cp-twirl-third var(--cp-loader-beat) 2;
 }
 
 .cp-loader:not([data-variant])::after {
-  animation: cp-twirl-last 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) 2;
+  animation: cp-twirl-last var(--cp-loader-beat) 2;
 }
 
 @keyframes cp-twirl-loop {
@@ -13201,11 +13234,11 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 .cp-loader[data-variant="trio"] > span {
-  animation: cp-twirl-quarter 1.6s var(--cp-loader-delay, 0s) 3;
+  animation: cp-twirl-quarter var(--cp-loader-turn) var(--cp-loader-delay) 3;
 }
 
 .cp-loader[data-variant="trio"] > span::before {
-  animation: cp-twirl-round 1.6s var(--cp-loader-delay, 0s) 3;
+  animation: cp-twirl-round var(--cp-loader-turn) var(--cp-loader-delay) 3;
 }
 
 /* A quarter turn, rounding into a circle halfway, then still for the rest
@@ -13213,7 +13246,7 @@ button.cp-figure[aria-expanded="true"]::after {
 @keyframes cp-twirl-quarter {
   0% {
     rotate: 0deg;
-    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1.2);
+    animation-timing-function: var(--cp-loader-ease);
   }
 
   25%,
@@ -13225,12 +13258,12 @@ button.cp-figure[aria-expanded="true"]::after {
 @keyframes cp-twirl-round {
   0% {
     opacity: 1;
-    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1.2);
+    animation-timing-function: var(--cp-loader-ease);
   }
 
   12.5% {
     opacity: 0;
-    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1.2);
+    animation-timing-function: var(--cp-loader-ease);
   }
 
   25%,
@@ -13276,9 +13309,11 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 .cp-gate > .cp-loader ~ [role="status"] {
+  --cp-loader-wait: 1.5s;
+
   color: var(--cp-ink-muted);
   font-size: var(--cp-text-sm);
-  animation: cp-loader-status 400ms var(--cp-ease-out) 1.5s backwards;
+  animation: cp-loader-status var(--cp-dur-long) var(--cp-ease-out) var(--cp-loader-wait) backwards;
 }
 
 @keyframes cp-loader-status {
@@ -13294,7 +13329,7 @@ button.cp-figure[aria-expanded="true"]::after {
  * over both forms matches it, so these later rules win. */
 @media (prefers-reduced-motion: reduce) {
   .cp-loader {
-    animation: cp-busy-pulse 2s ease-in-out 2;
+    animation: var(--cp-pulse);
   }
 
   :is(.cp-loader:not([data-variant]), .cp-loader[data-variant]) > span,
@@ -13385,7 +13420,7 @@ button.cp-figure[aria-expanded="true"]::after {
   pointer-events: auto;
   touch-action: pan-y;
   cursor: pointer;
-  animation: cp-toast-in 560ms var(--cp-ease-spring);
+  animation: cp-toast-in var(--cp-dur-spring) var(--cp-ease-spring);
 }
 
 .cp-toast[data-kind="success"] {
@@ -13473,6 +13508,8 @@ button.cp-figure[aria-expanded="true"]::after {
 
 /* The draining line: a scale, so it runs on the compositor. */
 .cp-toast-time {
+  --cp-toast-life: 7s;
+
   position: absolute;
   inset-inline: 0;
   inset-block-end: 0;
@@ -13480,7 +13517,7 @@ button.cp-figure[aria-expanded="true"]::after {
   background: var(--cp-toast-tone);
   opacity: 0.55;
   transform-origin: left;
-  animation: cp-toast-drain var(--cp-toast-life, 7s) linear forwards;
+  animation: cp-toast-drain var(--cp-toast-life) linear forwards;
 }
 
 .cp-toast-time:dir(rtl) {
@@ -13568,9 +13605,9 @@ button.cp-figure[aria-expanded="true"]::after {
   font-weight: var(--cp-weight-medium);
   font-variant-numeric: tabular-nums;
   transition:
-    background-color 200ms var(--cp-ease-out),
-    box-shadow 200ms var(--cp-ease-out),
-    color 200ms var(--cp-ease-out);
+    background-color var(--cp-dur-short) var(--cp-ease-out),
+    box-shadow var(--cp-dur-short) var(--cp-ease-out),
+    color var(--cp-dur-short) var(--cp-ease-out);
 }
 
 .cp-steps > li:not(:last-child)::after {
@@ -13599,7 +13636,7 @@ button.cp-figure[aria-expanded="true"]::after {
   box-shadow: none;
   mask:
     url("../icons/marks/check.svg") center / 1rem no-repeat,
-    linear-gradient(#000 0 0);
+    linear-gradient(var(--cp-black) 0 0);
   mask-composite: exclude;
 }
 
@@ -13895,7 +13932,7 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 /* A sheet: the whole height at the inline end, sliding in, and sliding out
- * as it came, over 280ms and speeding up. */
+ * as it came, faster and speeding up. */
 .cp-dialog[data-variant="sheet"] {
   inline-size: min(26rem, 100vw);
   max-inline-size: 100vw;
@@ -13908,7 +13945,7 @@ button.cp-figure[aria-expanded="true"]::after {
   scale: 1;
   translate: 100% 0;
   opacity: 1;
-  transition-duration: 280ms;
+  transition-duration: var(--cp-dur-close);
   transition-timing-function: var(--cp-ease-in);
 }
 
@@ -13919,7 +13956,7 @@ button.cp-figure[aria-expanded="true"]::after {
 
 .cp-dialog[data-variant="sheet"][open] {
   translate: 0 0;
-  transition-duration: 300ms;
+  transition-duration: var(--cp-dur-long);
   transition-timing-function: var(--cp-ease-out);
 }
 
@@ -13973,7 +14010,7 @@ button.cp-figure[aria-expanded="true"]::after {
 /* A dialog that keeps typed changes says no to a press outside, and
  * @cplieger/ui/dialog says why to a screen reader. */
 .cp-dialog[data-cp-refused] {
-  animation: cp-refuse 420ms var(--cp-ease-out);
+  animation: cp-refuse var(--cp-dur-spring) var(--cp-ease-out);
 }
 
 @keyframes cp-refuse-still {
@@ -14816,8 +14853,8 @@ button.cp-figure[aria-expanded="true"]::after {
  * reaches past its border. */
 .cp-button:is([data-cp-confirm], .cp-copy) {
   transition:
-    background-color 600ms var(--cp-ease-out),
-    color 600ms var(--cp-ease-out),
+    background-color var(--cp-dur-slow) var(--cp-ease-out),
+    color var(--cp-dur-slow) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
@@ -14898,8 +14935,8 @@ button.cp-figure[aria-expanded="true"]::after {
  * the fill, so it sets --cp-done-paint to transparent for its parts. */
 button.cp-button:is([data-cp-confirm], .cp-copy)[data-async-status="success"]:not(:disabled) {
   background: var(--cp-done-paint, var(--cp-done-fill));
-  color: oklch(100% 0 0deg);
-  transition-duration: 160ms, 160ms, var(--cp-dur-press);
+  color: var(--cp-white);
+  transition-duration: var(--cp-dur-short), var(--cp-dur-short), var(--cp-dur-press);
 }
 
 button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled) {
@@ -14930,7 +14967,7 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
 
 .cp-button[data-async-status="success"] > .cp-icon[data-part="done"] {
   display: inline-block;
-  animation: cp-check-draw 320ms var(--cp-ease-out);
+  animation: cp-check-draw var(--cp-dur-draw) var(--cp-ease-out);
 }
 
 /* A busy button ignores a press, and a done one is showing its outcome, so
@@ -15007,14 +15044,14 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
   border-radius: var(--cp-radius-control);
   background: var(--cp-tone-9);
   transition:
-    background-color 600ms var(--cp-ease-out),
+    background-color var(--cp-dur-slow) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
 .cp-split:has(> [data-async-status="success"]) {
   background: var(--cp-done-fill);
   transition:
-    background-color 160ms var(--cp-ease-out),
+    background-color var(--cp-dur-short) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
@@ -15049,7 +15086,7 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
   padding-inline: 0;
   transition:
     visibility 0s,
-    border-color 120ms var(--cp-ease-out) 120ms,
+    border-color var(--cp-dur-exit) var(--cp-ease-out) var(--cp-dur-exit),
     background-color var(--cp-dur-micro) var(--cp-ease-out);
 }
 
@@ -15063,8 +15100,8 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
 .cp-split > .cp-button:first-child {
   z-index: 1;
   transition:
-    background-color 600ms var(--cp-ease-out),
-    color 600ms var(--cp-ease-out),
+    background-color var(--cp-dur-slow) var(--cp-ease-out),
+    color var(--cp-dur-slow) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out),
     margin-inline-end var(--cp-dur-medium) var(--cp-ease-out),
     padding-inline-end var(--cp-dur-medium) var(--cp-ease-out),
@@ -15079,8 +15116,8 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
   border-start-end-radius: var(--cp-radius-control);
   border-end-end-radius: var(--cp-radius-control);
   transition:
-    background-color 600ms var(--cp-ease-out),
-    color 600ms var(--cp-ease-out),
+    background-color var(--cp-dur-slow) var(--cp-ease-out),
+    color var(--cp-dur-slow) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out),
     margin-inline-end var(--cp-dur-medium) var(--cp-ease-out),
     padding-inline-end var(--cp-dur-medium) var(--cp-ease-out),
@@ -15093,19 +15130,19 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
   border-inline-start-color: transparent;
   transition:
     visibility 0s var(--cp-dur-medium),
-    border-color 160ms var(--cp-ease-out);
+    border-color var(--cp-dur-short) var(--cp-ease-out);
 }
 
 /* The chevron fades ahead of the sliding edge, so half a chevron never
  * shows, and returns once the edge has passed back over it. */
 .cp-split > .cp-button:last-child > .cp-icon {
-  transition: opacity 120ms var(--cp-ease-out) 120ms;
+  transition: opacity var(--cp-dur-exit) var(--cp-ease-out) var(--cp-dur-exit);
 }
 
 /* stylelint-disable-next-line selector-max-specificity -- the chevron of that caret */
 .cp-split > [data-async-status] ~ :last-child:not(:focus, [data-async-status]) > .cp-icon {
   opacity: 0;
-  transition: opacity 90ms var(--cp-ease-out);
+  transition: opacity var(--cp-dur-exit) var(--cp-ease-out);
 }
 
 /* A part's own ring would cross the seam onto the other part, where it is
@@ -15149,6 +15186,8 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
 .cp-toggle {
   --cp-toggle-on: currentcolor;
   --cp-toggle-ink: currentcolor;
+  --cp-toggle-swing: cubic-bezier(0.4, 0, 0.2, 1);
+  --cp-toggle-settle: cubic-bezier(0.2, 0, 0, 1);
 
   padding-block: 1px;
 }
@@ -15178,7 +15217,7 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
   --cp-toggle-lift: 0 -2px;
   --cp-toggle-hint: currentcolor;
   --cp-toggle-in: cp-toggle-drop 640ms;
-  --cp-toggle-out: cp-toggle-lift 360ms var(--cp-ease-out);
+  --cp-toggle-out: cp-toggle-lift var(--cp-dur-draw) var(--cp-ease-out);
 }
 
 /* Beat: tints under a mouse, beats once as it turns on. */
@@ -15229,8 +15268,8 @@ button.cp-button[data-tone="danger"][data-async-status="success"]:not(:disabled)
 .cp-toggle[data-motion="turn"] {
   --cp-toggle-lift: none;
   --cp-toggle-hint: currentcolor;
-  --cp-toggle-in: cp-toggle-turn 420ms var(--cp-ease-spring);
-  --cp-toggle-out: cp-toggle-turn 420ms var(--cp-ease-spring);
+  --cp-toggle-in: cp-toggle-turn var(--cp-dur-spring) var(--cp-ease-spring);
+  --cp-toggle-out: cp-toggle-turn var(--cp-dur-spring) var(--cp-ease-spring);
 }
 
 /* (0,4,1) lifts the colour over a quiet button's hover ink, a (0,4,0)
@@ -15248,7 +15287,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 }
 
 .cp-toggle > .cp-icon {
-  transition: translate 180ms var(--cp-ease-out);
+  transition: translate var(--cp-dur-short) var(--cp-ease-out);
 }
 
 /* The hint tints the drawing alone, so the words keep the quiet hover's
@@ -15293,12 +15332,12 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 @keyframes cp-toggle-drop {
   30% {
     translate: 0 -7px;
-    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+    animation-timing-function: ease-in-out;
   }
 
   62% {
     translate: 0 3px;
-    animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   82% {
@@ -15342,37 +15381,37 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 @keyframes cp-toggle-ring {
   0% {
     rotate: 0deg;
-    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+    animation-timing-function: var(--cp-toggle-settle);
   }
 
   12% {
     rotate: 16deg;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   30% {
     rotate: -12deg;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   47% {
     rotate: 8deg;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   63% {
     rotate: -5deg;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   78% {
     rotate: 2.5deg;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   90% {
     rotate: -1deg;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   100% {
@@ -15386,37 +15425,37 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   0% {
     --cp-toggle-clapper: 0deg;
 
-    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+    animation-timing-function: var(--cp-toggle-settle);
   }
 
   16% {
     --cp-toggle-clapper: -11deg;
 
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   34% {
     --cp-toggle-clapper: 8deg;
 
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   51% {
     --cp-toggle-clapper: -5.5deg;
 
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   67% {
     --cp-toggle-clapper: 3.5deg;
 
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   82% {
     --cp-toggle-clapper: -1.5deg;
 
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   100% {
@@ -15465,8 +15504,8 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 160ms var(--cp-ease-out),
-    border-color 160ms var(--cp-ease-out),
+    background-color var(--cp-dur-short) var(--cp-ease-out),
+    border-color var(--cp-dur-short) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
@@ -15483,7 +15522,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   transition:
     inline-size var(--cp-dur-medium) var(--cp-ease-spring),
     margin var(--cp-dur-medium) var(--cp-ease-spring),
-    opacity 160ms var(--cp-ease-out);
+    opacity var(--cp-dur-short) var(--cp-ease-out);
 }
 
 .cp-filter-chip[aria-pressed="true"] {
@@ -15513,7 +15552,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 /* Under reduced motion the check takes its width at once and only fades. */
 @media (prefers-reduced-motion: reduce) {
   .cp-filter-chip:where(:not(a)) > .cp-icon {
-    transition: opacity 160ms var(--cp-ease-out);
+    transition: opacity var(--cp-dur-short) var(--cp-ease-out);
   }
 }
 
@@ -15667,7 +15706,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   overflow: hidden;
   vertical-align: top;
   text-align: start;
-  transition: inline-size 300ms var(--cp-ease-out);
+  transition: inline-size var(--cp-dur-long) var(--cp-ease-out);
 }
 
 .cp-roll > * {
@@ -15699,12 +15738,12 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   translate: var(--cp-pill-x, 0) var(--cp-pill-y, 0);
   border-radius: var(--cp-radius-control);
   background: var(--cp-surface-raised);
-  box-shadow: 0 1px 2px oklch(from var(--cp-neutral-12) 20% c h / 15%);
+  box-shadow: var(--cp-shadow-knob);
   pointer-events: none;
   transition:
-    translate 460ms var(--cp-ease-spring),
-    inline-size 460ms var(--cp-ease-spring),
-    block-size 460ms var(--cp-ease-spring);
+    translate var(--cp-dur-spring) var(--cp-ease-spring),
+    inline-size var(--cp-dur-spring) var(--cp-ease-spring),
+    block-size var(--cp-dur-spring) var(--cp-ease-spring);
 }
 
 .cp-pill[data-cp-still] {

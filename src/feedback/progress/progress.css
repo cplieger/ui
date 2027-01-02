@@ -43,8 +43,8 @@
   block-size: var(--cp-bar-h);
   container-type: inline-size;
   transition:
-    --cp-progress-from 500ms var(--cp-ease-out),
-    --cp-progress-to 500ms var(--cp-ease-out);
+    --cp-progress-from var(--cp-dur-slow) var(--cp-ease-out),
+    --cp-progress-to var(--cp-dur-slow) var(--cp-ease-out);
 }
 
 /* Gecko sets the value's width in layout, so it moves to each step without
@@ -53,7 +53,7 @@
 .cp-progress > progress::-webkit-progress-value {
   background: linear-gradient(90deg, var(--cp-progress-from), var(--cp-progress-to)) left / 100cqi
     100% no-repeat;
-  transition: inline-size 480ms var(--cp-ease-out);
+  transition: inline-size var(--cp-dur-slow) var(--cp-ease-out);
 }
 
 .cp-progress > progress::-moz-progress-bar {
@@ -91,15 +91,15 @@
   --cp-progress-from: var(--cp-success-9);
   --cp-progress-to: var(--cp-success-9);
 
-  transition-delay: 480ms, 480ms;
+  transition-delay: var(--cp-dur-slow), var(--cp-dur-slow);
 }
 
 .cp-progress[data-state="done"]::before {
   scale: 1;
   opacity: 1;
   transition:
-    scale var(--cp-dur-spring) var(--cp-ease-bounce) 740ms,
-    opacity 120ms linear 740ms;
+    scale var(--cp-dur-spring) var(--cp-ease-bounce) calc(var(--cp-dur-slow) + var(--cp-dur-long)),
+    opacity var(--cp-dur-exit) linear calc(var(--cp-dur-slow) + var(--cp-dur-long));
 }
 
 /* The fill jumps to each step and the check only fades in, with no wait

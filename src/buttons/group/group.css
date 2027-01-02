@@ -52,14 +52,14 @@
   border-radius: var(--cp-radius-control);
   background: var(--cp-tone-9);
   transition:
-    background-color 600ms var(--cp-ease-out),
+    background-color var(--cp-dur-slow) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
 .cp-split:has(> [data-async-status="success"]) {
   background: var(--cp-done-fill);
   transition:
-    background-color 160ms var(--cp-ease-out),
+    background-color var(--cp-dur-short) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out);
 }
 
@@ -94,7 +94,7 @@
   padding-inline: 0;
   transition:
     visibility 0s,
-    border-color 120ms var(--cp-ease-out) 120ms,
+    border-color var(--cp-dur-exit) var(--cp-ease-out) var(--cp-dur-exit),
     background-color var(--cp-dur-micro) var(--cp-ease-out);
 }
 
@@ -108,8 +108,8 @@
 .cp-split > .cp-button:first-child {
   z-index: 1;
   transition:
-    background-color 600ms var(--cp-ease-out),
-    color 600ms var(--cp-ease-out),
+    background-color var(--cp-dur-slow) var(--cp-ease-out),
+    color var(--cp-dur-slow) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out),
     margin-inline-end var(--cp-dur-medium) var(--cp-ease-out),
     padding-inline-end var(--cp-dur-medium) var(--cp-ease-out),
@@ -124,8 +124,8 @@
   border-start-end-radius: var(--cp-radius-control);
   border-end-end-radius: var(--cp-radius-control);
   transition:
-    background-color 600ms var(--cp-ease-out),
-    color 600ms var(--cp-ease-out),
+    background-color var(--cp-dur-slow) var(--cp-ease-out),
+    color var(--cp-dur-slow) var(--cp-ease-out),
     transform var(--cp-dur-press) var(--cp-ease-out),
     margin-inline-end var(--cp-dur-medium) var(--cp-ease-out),
     padding-inline-end var(--cp-dur-medium) var(--cp-ease-out),
@@ -138,19 +138,19 @@
   border-inline-start-color: transparent;
   transition:
     visibility 0s var(--cp-dur-medium),
-    border-color 160ms var(--cp-ease-out);
+    border-color var(--cp-dur-short) var(--cp-ease-out);
 }
 
 /* The chevron fades ahead of the sliding edge, so half a chevron never
  * shows, and returns once the edge has passed back over it. */
 .cp-split > .cp-button:last-child > .cp-icon {
-  transition: opacity 120ms var(--cp-ease-out) 120ms;
+  transition: opacity var(--cp-dur-exit) var(--cp-ease-out) var(--cp-dur-exit);
 }
 
 /* stylelint-disable-next-line selector-max-specificity -- the chevron of that caret */
 .cp-split > [data-async-status] ~ :last-child:not(:focus, [data-async-status]) > .cp-icon {
   opacity: 0;
-  transition: opacity 90ms var(--cp-ease-out);
+  transition: opacity var(--cp-dur-exit) var(--cp-ease-out);
 }
 
 /* A part's own ring would cross the seam onto the other part, where it is

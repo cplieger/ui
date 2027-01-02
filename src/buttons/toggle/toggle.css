@@ -20,6 +20,8 @@
 .cp-toggle {
   --cp-toggle-on: currentcolor;
   --cp-toggle-ink: currentcolor;
+  --cp-toggle-swing: cubic-bezier(0.4, 0, 0.2, 1);
+  --cp-toggle-settle: cubic-bezier(0.2, 0, 0, 1);
 
   padding-block: 1px;
 }
@@ -49,7 +51,7 @@
   --cp-toggle-lift: 0 -2px;
   --cp-toggle-hint: currentcolor;
   --cp-toggle-in: cp-toggle-drop 640ms;
-  --cp-toggle-out: cp-toggle-lift 360ms var(--cp-ease-out);
+  --cp-toggle-out: cp-toggle-lift var(--cp-dur-draw) var(--cp-ease-out);
 }
 
 /* Beat: tints under a mouse, beats once as it turns on. */
@@ -100,8 +102,8 @@
 .cp-toggle[data-motion="turn"] {
   --cp-toggle-lift: none;
   --cp-toggle-hint: currentcolor;
-  --cp-toggle-in: cp-toggle-turn 420ms var(--cp-ease-spring);
-  --cp-toggle-out: cp-toggle-turn 420ms var(--cp-ease-spring);
+  --cp-toggle-in: cp-toggle-turn var(--cp-dur-spring) var(--cp-ease-spring);
+  --cp-toggle-out: cp-toggle-turn var(--cp-dur-spring) var(--cp-ease-spring);
 }
 
 /* (0,4,1) lifts the colour over a quiet button's hover ink, a (0,4,0)
@@ -119,7 +121,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 }
 
 .cp-toggle > .cp-icon {
-  transition: translate 180ms var(--cp-ease-out);
+  transition: translate var(--cp-dur-short) var(--cp-ease-out);
 }
 
 /* The hint tints the drawing alone, so the words keep the quiet hover's
@@ -164,12 +166,12 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 @keyframes cp-toggle-drop {
   30% {
     translate: 0 -7px;
-    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+    animation-timing-function: ease-in-out;
   }
 
   62% {
     translate: 0 3px;
-    animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   82% {
@@ -213,37 +215,37 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 @keyframes cp-toggle-ring {
   0% {
     rotate: 0deg;
-    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+    animation-timing-function: var(--cp-toggle-settle);
   }
 
   12% {
     rotate: 16deg;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   30% {
     rotate: -12deg;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   47% {
     rotate: 8deg;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   63% {
     rotate: -5deg;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   78% {
     rotate: 2.5deg;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   90% {
     rotate: -1deg;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   100% {
@@ -257,37 +259,37 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   0% {
     --cp-toggle-clapper: 0deg;
 
-    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+    animation-timing-function: var(--cp-toggle-settle);
   }
 
   16% {
     --cp-toggle-clapper: -11deg;
 
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   34% {
     --cp-toggle-clapper: 8deg;
 
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   51% {
     --cp-toggle-clapper: -5.5deg;
 
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   67% {
     --cp-toggle-clapper: 3.5deg;
 
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   82% {
     --cp-toggle-clapper: -1.5deg;
 
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    animation-timing-function: var(--cp-toggle-swing);
   }
 
   100% {

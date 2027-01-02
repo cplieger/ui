@@ -7,10 +7,10 @@
   inline-size: var(--cp-qr-size, 12rem);
   block-size: var(--cp-qr-size, 12rem);
   border-radius: var(--cp-radius-control);
-  background: oklch(100% 0 0deg);
+  background: var(--cp-white);
   forced-color-adjust: none;
 }
 
 .cp-qr path {
-  fill: oklch(0% 0 0deg);
+  fill: var(--cp-black);
 }

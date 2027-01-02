@@ -59,7 +59,7 @@
   background: var(--cp-surface-raised);
   box-shadow:
     0 0 0 2px var(--cp-accent),
-    0 1px 3px oklch(0% 0 0deg / 25%);
+    var(--cp-shadow-knob);
   transition: scale var(--cp-dur-micro) var(--cp-ease-out);
 }
 
@@ -71,7 +71,7 @@
   background: var(--cp-surface-raised);
   box-shadow:
     0 0 0 2px var(--cp-accent),
-    0 1px 3px oklch(0% 0 0deg / 25%);
+    var(--cp-shadow-knob);
 }
 
 .cp-range:active::-webkit-slider-thumb {

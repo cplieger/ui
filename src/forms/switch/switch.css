@@ -18,7 +18,7 @@
   background: var(--cp-border-strong);
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 200ms var(--cp-ease-out);
+  transition: background-color var(--cp-dur-short) var(--cp-ease-out);
 }
 
 @container style(--cp-targets: coarse) {
@@ -47,8 +47,8 @@
   inline-size: var(--cp-switch-thumb);
   block-size: var(--cp-switch-thumb);
   border-radius: var(--cp-radius-round);
-  background: oklch(100% 0 0deg);
-  box-shadow: 0 1px 2px oklch(0% 0 0deg / 25%);
+  background: var(--cp-white);
+  box-shadow: var(--cp-shadow-knob);
   transition: translate var(--cp-dur-spring) var(--cp-ease-spring);
 }
 
