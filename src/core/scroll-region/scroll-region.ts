@@ -76,6 +76,16 @@ export function enhanceScrollRegion(
       put(name, value, false);
     }
   };
+  /** At rest the box is no region, and a name on a box without a role is
+   *  one no reader has to say. */
+  const off = (): void => {
+    restore();
+    if (own.get("role") === null) {
+      for (const name of NAMES) {
+        put(name, null, true);
+      }
+    }
+  };
   const on = (): void => {
     adopt();
     put("tabindex", "0", true);
@@ -95,7 +105,7 @@ export function enhanceScrollRegion(
     if (over) {
       on();
     } else if (scroller !== scroller.ownerDocument.activeElement) {
-      restore();
+      off();
     }
   };
   const read = (): Write | undefined => {

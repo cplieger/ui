@@ -347,8 +347,8 @@ export function tableHead<T>(
 }
 
 /** A group's head: a heading, and in a table across all its columns. */
-export function headRow(words: Thing, columns: number): Described {
-  const heading = h("h3", { class: "cp-list-heading" }, shown(words));
+export function headRow(words: Thing, columns: number, level: 2 | 3 | 4 = 3): Described {
+  const heading = h(`h${level}`, { class: "cp-list-heading" }, shown(words));
   return columns === 0 ? heading : h("td", { colspan: columns }, heading);
 }
 

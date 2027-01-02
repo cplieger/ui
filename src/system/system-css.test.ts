@@ -2129,6 +2129,11 @@ describe("css/system.css", () => {
       edge("--cp-line");
       expect(getComputedStyle(box).backgroundColor, box.className).toBe(token("--cp-fill"));
       expect(getComputedStyle(field).color, box.className).toBe(token("--cp-ink-disabled"));
+      const chip = box.querySelector(".cp-token");
+      if (chip !== null) {
+        // What the field holds stays readable while nobody can change it.
+        expect(getComputedStyle(chip).color).toBe(token("--cp-ink-muted"));
+      }
     }
   });
 

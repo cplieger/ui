@@ -264,6 +264,26 @@ describe("enhanceScrollRegion", () => {
     await expect.poll(() => r.panel.getAttribute("aria-labelledby")).toBe("other-h");
   });
 
+  it("holds back a name of the page's own while the box has no role to say it with", async () => {
+    const p = panel("60rem");
+    p.panel.setAttribute("aria-label", "Own");
+    const watch = new AbortController();
+    enhanceScrollRegion(p.panel, { signal: watch.signal });
+    await expect.poll(() => stop(p.panel)).toEqual(OFF);
+    p.box.style.inlineSize = "16rem";
+    await expect.poll(() => stop(p.panel)).toEqual(["0", "region", null, "Own"]);
+    p.box.style.inlineSize = "60rem";
+    await expect.poll(() => stop(p.panel)).toEqual(OFF);
+    watch.abort();
+    expect(stop(p.panel)).toEqual([null, null, null, "Own"]);
+
+    const q = panel("60rem");
+    q.panel.setAttribute("aria-label", "Own");
+    q.panel.setAttribute("role", "group");
+    enhanceScrollRegion(q.panel, { signal: life.signal });
+    await expect.poll(() => stop(q.panel)).toEqual([null, "group", null, "Own"]);
+  });
+
   it("gives back the page's own attributes when the content fits and when its signal aborts", async () => {
     const p = panel("16rem");
     p.panel.setAttribute("tabindex", "-1");

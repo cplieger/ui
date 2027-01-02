@@ -343,7 +343,7 @@ export function list<T>(host: HTMLElement, options: ListOptions<T>): List<T> {
   const fill = (el: HTMLElement, entry: Entry<T>): void => {
     if (isHead(entry)) {
       const words = by?.head?.(entry.head, entry.items, (item) => edits?.now(item) ?? {});
-      draw(el, headRow(words ?? entry.head, table ? wide() : 0));
+      draw(el, headRow(words ?? entry.head, table ? wide() : 0, by?.level));
       return;
     }
     const name = textOf(marked(asRows.title(entry.item)));

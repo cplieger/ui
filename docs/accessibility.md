@@ -11,7 +11,7 @@ This page is the accessibility bar that every part of `@cplieger/ui` is built an
 - An addition that makes a screen reader say more without telling the person more is refused. That covers a duplicate name, a description that repeats the name, and ARIA that restates what the HTML element already says. This page calls it the noise rule.
 - Contrast uses the WCAG 2 ratios, as [Contrast](#contrast) explains.
 
-Automated checks find only part of the problems, so the [axe check](#the-axe-check) is the floor and the [checks by hand](#checks-by-hand) cover the rest. The axe check is not in ui yet: until it lands, the checks by hand also run its rules and its own measures.
+Automated checks find only part of the problems, so the [axe check](#the-axe-check) is the floor and the [checks by hand](#checks-by-hand) cover the rest. The checks by hand also take what the axe check leaves out.
 
 ## Sources
 
@@ -288,7 +288,6 @@ Nothing is wider than a 320px window and nothing is clipped. A list row's state 
 
 - Unit: the 320px tests in src/system/system-css.test.ts, a step track's names kept inside their columns at 320 among them.
 - Manual: 320x256 and 640x360 per page.
-- Planned with the [axe check](#the-axe-check), which is not in ui yet: a 320px reflow assertion. Until it lands the Manual line covers it.
 
 ### 1.4.11 Non-text contrast
 
@@ -614,8 +613,7 @@ Level AA. Adopted, partly met, owed by `data/list-row` and `navigation/disclosur
 Every target is 24px at least on the fine tier, and links inside a line of text keep the inline exception. A smaller target passes when a 24px circle centred on its box crosses no other target and no other small target's circle. The links alone on the lines of an accordion's tight stack sit the tier's hit height apart. A timeline event's summary, whose press area lies over the event's link, falls short, as [Where ui falls short](#where-ui-falls-short) records. So do a compact list row's info glyph after a `<small>` or `.cp-meta` line in Firefox, and a two-line list row's second-line link or glyph over a part under its lines.
 
 - Unit: hit-area tests.
-- axe: `target-size` at 1440 and 390.
-- Planned with the [axe check](#the-axe-check), which is not in ui yet: a 24px target assertion.
+- Not in the [axe check](#the-axe-check): a 24px target assertion.
 - Manual: each target's box, or its 24px circle, on the fine tier at 1440 and 390.
 
 ### 3.1.1 Language of page
@@ -722,7 +720,7 @@ Level A. Adopted. Met by ui. [Understanding 3.3.1](https://www.w3.org/WAI/WCAG22
 A field in error gets `aria-invalid="true"` and a `.cp-field-error` sentence tied by `aria-describedby` while it shows. A hidden error is never in a field's `aria-describedby`, since a screen reader reads a description from hidden text too and the field would say an error it does not have. A required field is marked `aria-required="true"`, never `required`: Firefox and WebKit read an empty `required` field as an invalid entry before anything is typed, and Firefox keeps it under `aria-invalid="false"`.
 
 - Unit: src/forms/form and src/forms/pairs tests.
-- Planned with the [axe check](#the-axe-check), which is not in ui yet: no field is described by an error it hides, and no empty field is `required` unless the app marked it invalid, on every page in every state.
+- Not in the [axe check](#the-axe-check): no field is described by an error it hides, and no empty field is `required` unless the app marked it invalid, on every page in every state.
 - Manual: each form's error flow.
 
 ### 3.3.2 Labels or instructions
@@ -797,8 +795,8 @@ Level A. Adopted. Met by ui. [Understanding 4.1.2](https://www.w3.org/WAI/WCAG22
 
 Native elements first. A custom widget has its APG role, its name, and each state and value in ARIA 1.2, kept current by its module. A list row's cut line is a button named by its whole text. A key shown for copying takes focus only while it overflows, as a region named by its field's label, and a finished upload's row that takes focus when its Retry leaves is a group named by its file and its state.
 
-- axe: `aria-*`, `button-name`, `input-button-name`, `input-image-alt`, `link-name`, `area-alt`, `label`, `select-name`, `summary-name`, `nested-interactive`, `presentation-role-conflict`, `focus-order-semantics`, `duplicate-id`, `duplicate-id-active`, `duplicate-id-aria`, `frame-title`, `frame-title-unique`.
-- Planned with the [axe check](#the-axe-check), which is not in ui yet: its own measure of an `aria-disabled` element with no role.
+- axe: `aria-*`, `button-name`, `input-button-name`, `input-image-alt`, `link-name`, `area-alt`, `label`, `select-name`, `summary-name`, `nested-interactive`, `presentation-role-conflict`, `duplicate-id`, `duplicate-id-active`, `duplicate-id-aria`, `frame-title`, `frame-title-unique`.
+- Not in the [axe check](#the-axe-check): its own measure of an `aria-disabled` element with no role.
 - The gallery test's check that every exposed tip toggle, info glyphs, compact step tracks and cut lines included, is a `button type="button"` named by its own words, and that one under `aria-hidden` takes no focus.
 - Unit: a figure link's and button's name in Chromium's own accessibility tree, each part and badge apart and the value followed as it changes (src/system/system-css.test.ts, "names a figure link and button by each part and badge apart, the value as it changes"). Firefox and WebKit are read by hand.
 - Unit: a tip toggle is reached by Tab as a button and Enter, Space or a press toggles its tip.
@@ -1958,23 +1956,20 @@ Contrast uses the WCAG 2 ratios: 4.5:1 for text, 3:1 for large text, boundaries 
 
 ### The axe check
 
-The axe check is not in ui yet. It lands once every page passes it, since it starts with [no tolerated violations](#no-tolerated-violations). This section and the next say what it does once it lands. Until then, the review of each element runs the rules in the [table of rules](#axe-rules) with axe-core 4.13.0 in each engine and in the states below, and takes the SVG text check and the check's own measures by hand.
+`gallery/test-helpers/axe.ts` runs axe-core over every gallery page and frame and every reference page in `docs/system/`, in Chromium. CI runs it with the other tests, and any violation fails the pull request.
 
-The check runs axe-core over every gallery page and frame and every reference page in `docs/system/`, in Chromium, Firefox and WebKit, one test per page and state. CI runs it with the other tests, and any violation fails the pull request.
-
-- The check pins axe-core to 4.13.0 as an exact dev dependency. A bump comes as a dependency update, and the check fails until each rule the new version adds is ruled in the table below.
-- The check selects rules by id, never by tag, so a rule that tests an adopted criterion runs even when axe marks it experimental. It also asserts that the rules it runs and the rules it leaves out together equal `axe.getRules()`.
-- Each page runs in the light and dark themes at 1440 by 900 and 390 by 844 CSS pixels. Both themes at 1440 also run under `prefers-contrast: more`, where `color-contrast-enhanced` and the SVG text check hold the 7:1 pairs and the other rules have nothing new to find.
-- Each overlay, every `[popover]` and `dialog`, is opened the way a person opens it and checked alone, in each of the page's six states. A dialog becomes a bottom sheet at 390, and the overlays' text must hold 7:1 under more contrast. A menu or panel opens by its button, a list of suggestions by ArrowDown in its field, and the tooltip by the pointer resting on a control with a tip. An overlay inside another opens after the one holding it. The tooltip is skipped on a page with no control that has a tip, since it never shows there. Any other overlay with nothing on the page to open it is opened by script, and the check's report names it. A button whose overlay is built when it is pressed, such as a question or a toast, is pressed on a fresh page, and what it opens is checked.
-- Every closed `details` is opened and checked in a pass of its own in each of the six page states. The members of a group that share a `name` open one per pass, since opening one closes the others.
-- A run fails unless axe reports every rule it was given, but for `bypass`, its one page-level rule, which it runs only on a whole page. A test page with a button that has no name must report `button-name` in every engine, so a run where axe did not start cannot pass.
-- axe reports some failures only as needs review. The check fails on those results for `aria-braille-equivalent`, `aria-prohibited-attr`, `bypass`, `duplicate-id-aria`, `frame-title-unique`, `identical-links-same-purpose` and `no-autoplay-audio`, because axe files their real failures there. Every other needs-review result is written to the check's report as a notice, and the review of each pull request reads them against this page.
+- The check pins axe-core as an exact dev dependency and runs every rule axe has, but for those the [table of rules](#axe-rules) leaves out. A rule that a new version adds runs by itself, and one that axe marks experimental runs too.
+- Each page runs in the light and dark themes at 1440 by 900 and 390 by 844 CSS pixels. Both themes at 1440 also run under `prefers-contrast: more`, where `color-contrast-enhanced` holds the 7:1 pairs and the other rules have nothing new to find.
+- A page is looked at once it has come to rest, with every `details` open. Each button that opens a menu, a panel, a question or a toast is pressed, and what it opened is checked on its own once it has stopped fading.
+- A run fails unless axe reports every rule it was given, but for `bypass`, which it runs only on a whole page.
+- axe reports some failures only as needs review. The check fails on those results for `aria-braille-equivalent`, `aria-prohibited-attr`, `bypass`, `duplicate-id-aria`, `frame-title-unique`, `identical-links-same-purpose` and `no-autoplay-audio`, because axe files their real failures there.
+- Firefox and WebKit, a list of suggestions, the tooltip and text inside SVG are left to the [checks by hand](#checks-by-hand).
 
 ### The SVG text check
 
-axe files text inside SVG, such as a chart's axis labels, as needs review, so the check measures it itself, in every page, overlay and details state. It scrolls each visible `svg text` into view and takes three screenshots: one with the text's fill transparent, which shows what is behind the glyphs, and one each with the fill magenta and green, which show the pixels the glyphs cover. Each pixel is read against whichever of the two differs more from what is behind it, so a magenta-like or green-like background hides no glyph. Each pixel the glyphs cover at least half of must hold 4.5:1 between the text's fill and what is behind it, or 3:1 for large text. For text on a wide opaque halo, a stroke painted under its fill at least a quarter of the font size wide, the halo is what is behind it. A narrower stroke is part of the letter, as WCAG's definition of the contrast ratio says in its Note 5, so the fill is measured against what is under the glyphs. A text under a fixed or sticky bar waits for a view where it is clear. Under `prefers-contrast: more` the ratios are 7:1 and 4.5:1. A test page with text that falls short, text on a halo, text with a narrow stroke, faded text, text half over a magenta-like fill and text off screen in a scrolling box proves the measure in each engine.
+axe files text inside SVG, such as a chart's axis labels, as needs review, so its contrast is measured by hand in each theme: 4.5:1 between the text's fill and what is behind the glyphs, or 3:1 for large text, and 7:1 and 4.5:1 under `prefers-contrast: more`. For text on a wide opaque halo, a stroke painted under its fill at least a quarter of the font size wide, the halo is what is behind it. A narrower stroke is part of the letter, as WCAG's definition of the contrast ratio says in its Note 5.
 
-Of axe 4.13.0's 105 rules, 100 run in every state, 1 runs only under `prefers-contrast: more`, and 4 do not run: `aria-roledescription`, `audio-caption`, `hidden-content` and `landmark-complementary-is-top-level`. The [table of rules](#axe-rules) gives the reason for each.
+Of axe 4.13.0's 105 rules, 97 run in every state, 1 runs only under `prefers-contrast: more`, and 7 do not run: `aria-roledescription`, `audio-caption`, `focus-order-semantics`, `frame-tested`, `hidden-content`, `landmark-complementary-is-top-level` and `target-size`. The [table of rules](#axe-rules) gives the reason for each.
 
 ### No tolerated violations
 
@@ -2066,10 +2061,10 @@ The flows below depend on what is spoken, so only the owner can check them, by e
 | [`duplicate-id`](https://dequeuniversity.com/rules/axe/4.13/duplicate-id) | every state | no | [4.1.2](#412-name-role-value) | Deprecated and off in axe with 4.1.1 ([axe-core #4071](https://github.com/dequelabs/axe-core/pull/4071)). Kept for the same reason as duplicate-id-active: it covers the ids neither duplicate-id-active nor duplicate-id-aria checks, among them a popover's own id that `popovertarget` and `commandfor` resolve. |
 | [`empty-heading`](https://dequeuniversity.com/rules/axe/4.13/empty-heading) | every state | no | [1.3.1](#131-info-and-relationships), [2.4.6](#246-headings-and-labels) | An empty heading is a stop in the headings list with nothing to read. |
 | [`empty-table-header`](https://dequeuniversity.com/rules/axe/4.13/empty-table-header) | every state | no | [1.3.1](#131-info-and-relationships) | An empty header cell gives every cell under it no header to read. |
-| [`focus-order-semantics`](https://dequeuniversity.com/rules/axe/4.13/focus-order-semantics) | every state | no | [4.1.2](#412-name-role-value) | Experimental in 4.13.0. A focusable `div`, `span`, `p` or heading with no widget role is a tab stop a screen reader cannot name or describe. A scroll region must carry its region role and name. axe is pinned, so a change to it arrives in a reviewed bump. |
+| [`focus-order-semantics`](https://dequeuniversity.com/rules/axe/4.13/focus-order-semantics) | no | no | [4.1.2](#412-name-role-value) | Experimental in 4.13.0. It takes a focusable `separator` for plain structure, while ARIA 1.2 makes it a widget, so it fails the splitter. Each focus stop that is no native control is checked by hand against its APG pattern. |
 | [`form-field-multiple-labels`](https://dequeuniversity.com/rules/axe/4.13/form-field-multiple-labels) | every state | no | [3.3.2](#332-labels-or-instructions) | Tests an adopted A or AA criterion. |
 | [`frame-focusable-content`](https://dequeuniversity.com/rules/axe/4.13/frame-focusable-content) | every state | no | [2.1.1](#211-keyboard) | Tests an adopted A or AA criterion. |
-| [`frame-tested`](https://dequeuniversity.com/rules/axe/4.13/frame-tested) | every state | no | none | It checks that axe ran inside every frame, such as the gallery's frame cards. The check injects axe into each frame and sets the rule's `isViolation` option, so an untested frame fails the run. |
+| [`frame-tested`](https://dequeuniversity.com/rules/axe/4.13/frame-tested) | no | no | none | It checks that axe ran inside every frame. The gallery's frames are pages of their own, and the check opens each of them. |
 | [`frame-title-unique`](https://dequeuniversity.com/rules/axe/4.13/frame-title-unique) | every state | yes | [4.1.2](#412-name-role-value) | axe files its failures as needs review. Two frames with one title cannot be told apart in a frames list, so the check counts them. |
 | [`frame-title`](https://dequeuniversity.com/rules/axe/4.13/frame-title) | every state | no | [4.1.2](#412-name-role-value) | Tests an adopted A or AA criterion. |
 | [`heading-order`](https://dequeuniversity.com/rules/axe/4.13/heading-order) | every state | no | [1.3.1](#131-info-and-relationships), [2.4.10](#2410-section-headings) | A skipped heading level misstates the structure a screen-reader user navigates by. |
@@ -2121,7 +2116,7 @@ The flows below depend on what is spoken, so only the owner can check them, by e
 | [`tabindex`](https://dequeuniversity.com/rules/axe/4.13/tabindex) | every state | no | [2.4.3](#243-focus-order) | A positive `tabindex` breaks the order the layout shows. |
 | [`table-duplicate-name`](https://dequeuniversity.com/rules/axe/4.13/table-duplicate-name) | every state | no | [1.3.1](#131-info-and-relationships) | A summary that repeats the caption is read twice: the noise rule. |
 | [`table-fake-caption`](https://dequeuniversity.com/rules/axe/4.13/table-fake-caption) | every state | no | [1.3.1](#131-info-and-relationships) | Experimental in 4.13.0. A caption set in a cell is read as data. axe is pinned, so a change to it arrives in a reviewed bump. |
-| [`target-size`](https://dequeuniversity.com/rules/axe/4.13/target-size) | every state | no | [2.5.8](#258-target-size-minimum) | Off in axe by default, so it runs only by id or tag. 2.5.8 is AA and adopted. Its needs-review results, a target partly covered by another, go to the target check by hand. |
+| [`target-size`](https://dequeuniversity.com/rules/axe/4.13/target-size) | no | no | [2.5.8](#258-target-size-minimum) | It measures an element's own box. ui widens a small target's press area with a box drawn around it, which axe does not see, so the element tests and the checks by hand measure what a press really meets. |
 | [`td-has-header`](https://dequeuniversity.com/rules/axe/4.13/td-has-header) | every state | no | [1.3.1](#131-info-and-relationships) | Experimental in 4.13.0. A data cell with no header is read without its column or row. axe is pinned, so a change to it arrives in a reviewed bump. |
 | [`td-headers-attr`](https://dequeuniversity.com/rules/axe/4.13/td-headers-attr) | every state | no | [1.3.1](#131-info-and-relationships) | Tests an adopted A or AA criterion. |
 | [`th-has-data-cells`](https://dequeuniversity.com/rules/axe/4.13/th-has-data-cells) | every state | no | [1.3.1](#131-info-and-relationships) | Tests an adopted A or AA criterion. |
