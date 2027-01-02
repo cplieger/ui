@@ -146,7 +146,7 @@
     "fast-check": "5.0.1",
     "html-validate": "11.30.0",
     "knip": "6.59.0",
-    "lucide-static": "1.96.0",
+    "lucide-static": "1.97.0",
     "playwright": "1.66.0",
     "postcss": "8.5.35",
     "postcss-selector-parser": "7.2.1",
