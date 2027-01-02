@@ -140,13 +140,13 @@
     "@typescript/native": "npm:typescript@7.1.2",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
-    "axe-core": "4.13.0",
+    "axe-core": "4.14.1",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "fast-check": "5.0.1",
     "html-validate": "11.30.0",
     "knip": "6.59.0",
-    "lucide-static": "1.96.0",
+    "lucide-static": "1.97.0",
     "playwright": "1.66.0",
     "postcss": "8.5.35",
     "postcss-selector-parser": "7.2.1",
@@ -181,7 +181,7 @@
   },
   "overrides": {
     "qs": "^6.17.2",
-    "minimatch": "^11.0.29"
+    "minimatch": "^11.0.31"
   },
   "files": [
     "bin/",
