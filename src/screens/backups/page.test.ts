@@ -57,6 +57,20 @@ describe("the backups", () => {
     expect(rows()[1]).toContain("Of other data");
   });
 
+  it("say who has to let the app read one that was copied as somebody else", async () => {
+    const b = bench();
+    b.app.runs = [run("28", { refused: "backup_no_access" }), run("27")];
+    open(b);
+    await until(() => expect(rows()).toHaveLength(2));
+    expect(rows()[0]).toContain("Not readable for the app");
+    await press(/^More for/u);
+    const bring = page.getByRole("menuitem", { name: /^Bring back/u });
+    await expect.element(bring).toHaveAttribute("aria-disabled", "true");
+    expect(bring.element().textContent).toContain(
+      "The app may not read it. On the host, give it to the user the app runs as.",
+    );
+  });
+
   it("say it of each where they differ in what they do not hold, and why one cannot come back", async () => {
     const b = bench();
     b.app.runs = [run("28", { refused: "backup_damaged" }), run("27", { without: [] })];
@@ -142,6 +156,19 @@ describe("the backups", () => {
     expect(host.textContent).not.toContain("The backup is made.");
   });
 
+  it("say why none is made while the data is gone and nobody has chosen yet", async () => {
+    const b = bench();
+    open(b);
+    await until(() => expect(rows()).toHaveLength(2));
+    await press("Make a backup now");
+    b.app.attempts["a1"] = { ended: "2026-12-30T10:00:03Z", failed: "store_lost" };
+    await until(() =>
+      expect(host.textContent).toContain(
+        "No backup was made. The data that was here is gone. Look whether the right disk and folder are mounted. If they are, bring a backup back, or start fresh. Until then none is made.",
+      ),
+    );
+  });
+
   it("are deleted only after a question", async () => {
     const b = bench();
     open(b);
@@ -213,7 +240,7 @@ describe("bringing one back", () => {
     open(b, { accounts: "accounts", again: () => Promise.resolve([]) });
     const dialog = await ask();
     expect(dialog.querySelector("label")?.textContent).toBe(
-      'Today\'s file "accounts" cannot be read. What only it holds is lost. Bring it back all the same.',
+      'Today\'s file "accounts" cannot be read. What only it holds is lost then. Bring it back all the same.',
     );
     expect(dialog.textContent).toContain("Nobody can sign in then");
     expect(dialog.textContent).not.toContain("Stays as it is today");

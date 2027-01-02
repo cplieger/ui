@@ -77,7 +77,7 @@ export function followUp(
 /** What the box of an agreement says. */
 export const askText = (one: string): string => {
   const why = one.startsWith(UNREADABLE)
-    ? `Today's file "${one.slice(UNREADABLE.length)}" cannot be read. What only it holds is lost.`
+    ? `Today's file "${one.slice(UNREADABLE.length)}" cannot be read. What only it holds is lost then.`
     : Object.hasOwn(ASKS, one)
       ? ASKS[one]
       : one;

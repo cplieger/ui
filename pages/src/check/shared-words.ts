@@ -140,6 +140,8 @@ const ERRORS = {
     "This version does not take a setting that is stored. Look at it and save it again.",
   store_damaged: "The stored data is damaged. Restore a backup.",
   store_full: "The disk is full. Nothing was saved.",
+  store_saves_failing:
+    "Nothing was saved: the disk takes no changes. Look whether it is there and in order, and whether the app may write to it. Then try again. If it stays so, restart the app.",
   store_unavailable: "The stored data cannot be reached right now. Try again.",
   timeout: "This took too long. Try again.",
   too_many_auth_failures: "Too many tries. Wait a while and try again.",
@@ -357,13 +359,35 @@ const CONDITIONS = {
   store_limit_near: "The stored data is near its limit: {in_use_bytes} of {max_bytes}.",
   store_limit_reached:
     "The stored data has reached its limit: {in_use_bytes} of {max_bytes}. Soon nothing more can be saved.",
-  store_lost: "The data that was here is gone. Bring a backup back, or start fresh.",
+  store_lost:
+    "The data that was here is gone. Look whether the right disk and folder are mounted. If they are, bring a backup back, or start fresh.",
   store_log_long:
     "The disk is slow, or something reads without an end: {log_bytes} wait to be put in order.",
-  store_saves_failing: "Nothing can be saved. Look at the disk.",
+  store_saves_failing:
+    "Nothing can be saved: the disk takes no changes. Look whether it is there and has room, and whether the app may write to it.",
   store_unavailable: "The stored data does not open. The app's log says why.",
   store_unreadable:
-    "The file {id} cannot be read, so nothing in it can be shown or saved. Bring a backup back.",
+    "The file {id} did not open, so nothing in it can be shown or saved. The app's log says why.",
+  "store_unreadable.copied":
+    "The file {id} was moved or copied here before the app had closed it. If nothing used the file at that moment, and its own log lies beside it, with a name that ends in -wal, stop the app and use the command “store confirm {id}” on the server. That is also right after you have put the file back beside its log. Otherwise changes can be missing in the file, so bring a backup back.",
+  "store_unreadable.damaged":
+    "The file {id} is damaged, so nothing in it can be shown or saved. Bring a backup back.",
+  "store_unreadable.full":
+    "The disk has too little room, so the file {id} did not open. An update also needs room for a copy of it. Make room, then restart the app. Nothing in the file is lost.",
+  "store_unreadable.log_alone":
+    "The file {id} is gone. Its log is still there, with a name that ends in -wal, and can hold the newest changes. First copy the log to another folder and keep it. Then put back the very file that was here, no older copy and no backup, and restart the app. If that file is lost, move the log away, then bring a backup back.",
+  "store_unreadable.log_missing":
+    "The log of the file {id} is missing or empty. Its name ends in -wal, and it can hold the newest changes. If you still have the very log that was here, put it back beside the file and restart the app. Never take one from an older copy or a backup, since it would undo newer changes. If you opened the file with another SQLite program and closed it in order, the log is in the file now: stop the app and use the command “store confirm {id} --without-log” on the server. Otherwise the newest changes are gone, so bring a backup back.",
+  "store_unreadable.missing":
+    "The file {id} is not in its place. Look whether its disk is there. If somebody moved the file, put it back. Then restart the app. If the file is lost, bring a backup back.",
+  "store_unreadable.newer":
+    "A newer version of the app wrote the file {id}, and this one cannot open it. Install the newer version again. To stay with this one, stop the app and use the command “store back” on the server. What was saved since the update is then set aside for 30 days.",
+  "store_unreadable.next_start":
+    "The file {id} could not be read for a moment, so it has missed the update. Restart the app.",
+  "store_unreadable.no_access":
+    "The app may not open the file {id}. On the host, give the data folder and everything in it to the user the app runs as, then restart the app. Nothing in the file is lost.",
+  "store_unreadable.read_only":
+    "The app cannot write to the folder of the file {id}. In Docker, look whether the folder is mounted read-only, and mount it so that the app can write. If it is mounted so already, look whether its disk is in order, since a failing one takes no changes. Then restart the app.",
   tls_candidate_root_invalid: "The new certificate authority cannot be read.",
   tls_files_expiring: "Your own certificate runs out: {not_after_at}.",
   tls_files_failing:
