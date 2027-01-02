@@ -23,18 +23,18 @@ a.cp-wordmark {
   inline-size: 1.5rem;
   block-size: 1.5rem;
   border-radius: var(--cp-radius-control);
-  background: var(--cp-shell-ink);
-  color: var(--cp-shell-bg);
+  background: var(--cp-brand);
+  color: var(--cp-on-brand);
   font-size: var(--cp-text-xs);
   font-weight: 700;
 }
 
 /* A logo in place of the letter: an <img> or an inline <svg> fills the box
  * at its own aspect ratio, and an svg drawn in currentcolor takes the colour
- * the fill had, so it reads on the header in both themes. */
+ * the fill had. */
 .cp-mark:has(> img, > svg) {
   background: none;
-  color: var(--cp-shell-ink);
+  color: var(--cp-brand);
 }
 
 .cp-mark > :is(img, svg) {

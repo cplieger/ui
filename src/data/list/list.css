@@ -13,6 +13,14 @@
   background: var(--cp-look-list-surface, transparent);
 }
 
+@container style(--cp-surface: var(--cp-surface-page)) {
+  .cp-list-frame > .cp-panel {
+    --cp-surface: var(--cp-look-list-surface, var(--cp-surface-raised));
+
+    background: var(--cp-look-list-surface, var(--cp-surface-raised));
+  }
+}
+
 /* A group's head across a table's columns stands in the middle of its row. */
 .cp-table td > .cp-list-heading {
   margin: 0;

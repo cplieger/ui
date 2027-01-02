@@ -36,6 +36,14 @@
   background: var(--cp-look-list-surface, transparent);
 }
 
+@container style(--cp-surface: var(--cp-surface-page)) {
+  .cp-list:not([data-surface="plain"], [data-surface="card"]) {
+    --cp-surface: var(--cp-look-list-surface, var(--cp-surface-raised));
+
+    background: var(--cp-look-list-surface, var(--cp-surface-raised));
+  }
+}
+
 /* The :where keeps a grid's own gap. */
 .cp-list[data-surface="card"]:where(:not([data-layout="grid"])) {
   gap: var(--cp-space-2);

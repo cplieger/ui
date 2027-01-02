@@ -145,7 +145,7 @@ it("names a mark-only link home by its hidden svg's label", async () => {
 
 it("keeps the letter's fill when the mark holds a letter", () => {
   const mark = q(build(header('<span class="cp-mark" aria-hidden="true">R</span>')), ".cp-mark");
-  expect(getComputedStyle(mark).backgroundColor).toBe(resolved("var(--cp-shell-ink)"));
+  expect(getComputedStyle(mark).backgroundColor).toBe(resolved("var(--cp-brand)"));
 });
 
 it.each(["light", "dark"] as const)(
@@ -154,7 +154,7 @@ it.each(["light", "dark"] as const)(
     const host = build(header(`<span class="cp-mark">${SVG}</span>`), theme);
     const mark = q(host, ".cp-mark");
     expect(getComputedStyle(mark).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-    expect(getComputedStyle(q(host, "svg")).color).toBe(resolved("var(--cp-shell-ink)"));
+    expect(getComputedStyle(q(host, "svg")).color).toBe(resolved("var(--cp-brand)"));
     expect(size(q(host, "svg"))).toEqual([24, 24]);
   },
 );

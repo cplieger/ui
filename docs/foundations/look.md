@@ -53,7 +53,7 @@ These names stay. A name is removed or renamed only as an announced break, and a
 | `--cp-look-control`, `--cp-look-control-sm` | the height of a button and a field, and of a small one, under a mouse. Under a finger both are 44px |
 | `--cp-look-row` | the height of a list's row. Under a finger it is 44px at least |
 | `--cp-look-row-pad`, `--cp-look-row-inset` | the space above and below a row's words, and beside them |
-| `--cp-look-list-surface` | a ground for a list in a box. Without it a list has none |
+| `--cp-look-list-surface` | the ground of a list in a box. Without it the list has the raised surface on the page, and none inside another surface |
 | `--cp-look-title-font` | the font of the names in a list, such as the mono for tools |
 
 The names with `look` have no value of their own: without one, the part is drawn as everywhere else.

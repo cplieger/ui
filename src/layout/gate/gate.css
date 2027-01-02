@@ -18,17 +18,8 @@
 .cp-gate .cp-mark {
   inline-size: 2.25rem;
   block-size: 2.25rem;
-  border-radius: var(--cp-radius-surface);
-  background: var(--cp-shell-bg);
-  color: var(--cp-shell-ink);
+  border-radius: var(--cp-radius-control);
   font-size: var(--cp-text-sm);
-}
-
-/* Off the shell, a logo in currentcolor takes the name's ink beside it: the
- * shell's ink would vanish on the page's surface in light. */
-.cp-gate .cp-mark:has(> img, > svg) {
-  background: none;
-  color: inherit;
 }
 
 .cp-gate > .cp-panel {

@@ -3244,17 +3244,8 @@
 .cp-gate .cp-mark {
   inline-size: 2.25rem;
   block-size: 2.25rem;
-  border-radius: var(--cp-radius-surface);
-  background: var(--cp-shell-bg);
-  color: var(--cp-shell-ink);
+  border-radius: var(--cp-radius-control);
   font-size: var(--cp-text-sm);
-}
-
-/* Off the shell, a logo in currentcolor takes the name's ink beside it: the
- * shell's ink would vanish on the page's surface in light. */
-.cp-gate .cp-mark:has(> img, > svg) {
-  background: none;
-  color: inherit;
 }
 
 .cp-gate > .cp-panel {
@@ -3758,18 +3749,18 @@ a.cp-wordmark {
   inline-size: 1.5rem;
   block-size: 1.5rem;
   border-radius: var(--cp-radius-control);
-  background: var(--cp-shell-ink);
-  color: var(--cp-shell-bg);
+  background: var(--cp-brand);
+  color: var(--cp-on-brand);
   font-size: var(--cp-text-xs);
   font-weight: 700;
 }
 
 /* A logo in place of the letter: an <img> or an inline <svg> fills the box
  * at its own aspect ratio, and an svg drawn in currentcolor takes the colour
- * the fill had, so it reads on the header in both themes. */
+ * the fill had. */
 .cp-mark:has(> img, > svg) {
   background: none;
-  color: var(--cp-shell-ink);
+  color: var(--cp-brand);
 }
 
 .cp-mark > :is(img, svg) {
@@ -8491,6 +8482,14 @@ th[aria-sort="descending"] > .cp-sort::after {
   background: var(--cp-look-list-surface, transparent);
 }
 
+@container style(--cp-surface: var(--cp-surface-page)) {
+  .cp-list:not([data-surface="plain"], [data-surface="card"]) {
+    --cp-surface: var(--cp-look-list-surface, var(--cp-surface-raised));
+
+    background: var(--cp-look-list-surface, var(--cp-surface-raised));
+  }
+}
+
 /* The :where keeps a grid's own gap. */
 .cp-list[data-surface="card"]:where(:not([data-layout="grid"])) {
   gap: var(--cp-space-2);
@@ -10585,6 +10584,14 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   background: var(--cp-look-list-surface, transparent);
 }
 
+@container style(--cp-surface: var(--cp-surface-page)) {
+  .cp-list-frame > .cp-panel {
+    --cp-surface: var(--cp-look-list-surface, var(--cp-surface-raised));
+
+    background: var(--cp-look-list-surface, var(--cp-surface-raised));
+  }
+}
+
 /* A group's head across a table's columns stands in the middle of its row. */
 .cp-table td > .cp-list-heading {
   margin: 0;
@@ -11142,8 +11149,9 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   display: none;
 }
 
-/* Every in-flow surface is one line and no fill (design.md), so a chart in
- * one takes the surface around it. */
+/* An in-flow surface inside another is one line and no fill (design.md), so a
+ * chart in one takes the surface around it. On the page itself it is a fill and
+ * no line, below. */
 .cp-panel,
 .cp-figure,
 .cp-accordion,
@@ -11153,6 +11161,26 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 .cp-list {
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-surface);
+}
+
+/* Lists and the box of a table have an app's own ground first, in list-row.css
+ * and list.css. */
+@container style(--cp-surface: var(--cp-surface-page)) {
+  .cp-panel,
+  .cp-figure,
+  .cp-accordion,
+  .cp-list-detail > .cp-detail,
+  .cp-table-scroll,
+  .cp-list-scroll {
+    --cp-surface: var(--cp-surface-raised);
+
+    border-color: transparent;
+    background: var(--cp-surface-raised);
+  }
+
+  .cp-list {
+    border-color: transparent;
+  }
 }
 
 /* A flush panel scrolls a wide table inside itself so the page never

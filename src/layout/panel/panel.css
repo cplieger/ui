@@ -1,5 +1,6 @@
-/* Every in-flow surface is one line and no fill (design.md), so a chart in
- * one takes the surface around it. */
+/* An in-flow surface inside another is one line and no fill (design.md), so a
+ * chart in one takes the surface around it. On the page itself it is a fill and
+ * no line, below. */
 .cp-panel,
 .cp-figure,
 .cp-accordion,
@@ -9,6 +10,26 @@
 .cp-list {
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-surface);
+}
+
+/* Lists and the box of a table have an app's own ground first, in list-row.css
+ * and list.css. */
+@container style(--cp-surface: var(--cp-surface-page)) {
+  .cp-panel,
+  .cp-figure,
+  .cp-accordion,
+  .cp-list-detail > .cp-detail,
+  .cp-table-scroll,
+  .cp-list-scroll {
+    --cp-surface: var(--cp-surface-raised);
+
+    border-color: transparent;
+    background: var(--cp-surface-raised);
+  }
+
+  .cp-list {
+    border-color: transparent;
+  }
 }
 
 /* A flush panel scrolls a wide table inside itself so the page never
